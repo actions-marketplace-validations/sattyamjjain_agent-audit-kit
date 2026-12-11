@@ -6,30 +6,45 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: actions/python-versions has no 3.9 build for Ubuntu 26.04, so
+    # the 3.9 leg stopped at setup-python and fail-fast took the other legs with it.
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        # Every version the pyproject classifiers claim, and the one the Docker
+        # image (and so the GitHub Action) runs: tests/test_python_versions.py
+        # holds the classifiers, requires-python, the Dockerfile and release.yml
+        # to this list.
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # Fetch tags so test_version_consistency's newest-tag guard can verify
           # the README's Action pin resolves to a real released tag.
           fetch-tags: true
           fetch-depth: 0
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 
+      # pip, then the dev extra's whole tree, each by the hashes a requirements/*.txt
+      # names, then the package itself with --no-deps (tests/test_ci_requirements.py
+      # says why and holds every install to it). The one download no hash names is
+      # hatchling, which pip fetches to build the package.
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          python -m pip install --require-hashes -r requirements/pip.txt
+          pip install --require-hashes -r requirements/dev.txt
+          pip install --no-deps -e .
 
       - name: Run linting
         run: ruff check agent_audit_kit/ tests/
@@ -65,18 +80,102 @@ jobs:
       - name: Verify score
         run: agent-audit-kit score .
 
+      # `aak proxy`'s real-client tests with the second, independent MCP client,
+      # the TypeScript SDK at the version the fixture's lockfile pins, on one leg.
+      # Last, so the suite and the self-scans above never see its node_modules.
+      # AAK_TEST_TS_CLIENT=required makes a skip fail: docs/proxy.md states that
+      # this client passes, and a skipped test would leave that unchecked.
+      - name: Set up Node.js (proxy TypeScript client)
+        if: matrix.python-version == '3.12'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install the pinned MCP TypeScript SDK client
+        if: matrix.python-version == '3.12'
+        working-directory: tests/fixtures/proxy_stdio/ts_client
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Proxy real-client tests (TypeScript SDK client)
+        if: matrix.python-version == '3.12'
+        env:
+          AAK_TEST_TS_CLIENT: required
+        run: pytest -v --tb=short -p no:cacheprovider tests/test_proxy_stdio_real_client.py tests/test_proxy_real_client.py
+
+  # The suite on Windows and macOS, one Python each; the Linux legs above keep the
+  # version spread. Labels are pinned, as ubuntu-24.04 is above, so an image
+  # change arrives as a commit here rather than as a red build.
+  test-os:
+    name: Tests (${{ matrix.os }}, Python 3.12)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    defaults:
+      run:
+        # Git Bash on Windows, so a comma list stays one argument (PowerShell
+        # would split it into an array) and every step reads the same on both.
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # test_version_consistency resolves the README's Action pin to a tag.
+          fetch-tags: true
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --require-hashes -r requirements/pip.txt
+          pip install --require-hashes -r requirements/dev.txt
+          pip install --no-deps -e .
+
+      - name: Run tests
+        # The tests that bound elapsed time are left to the Linux legs
+        # (tests/_os_legs.py). PYTHONUTF8: the tests write and read their own
+        # files without naming an encoding, which on Windows means the ANSI code
+        # page; the package names UTF-8 itself (tests/test_posix_paths.py), and
+        # the steps below run it without this.
+        env:
+          PYTHONUTF8: "1"
+        run: pytest -q --tb=short -m "not timing"
+
+      # The console report prints emoji to a pipe here, which Windows encodes
+      # with the ANSI code page: the step proves `aak` replaces what it cannot
+      # write instead of stopping.
+      - name: Self-scan (console report)
+        run: agent-audit-kit scan . --fail-on none --ignore-paths tests/fixtures,benchmarks/sample_configs
+
+      - name: Self-scan (JSON report)
+        run: agent-audit-kit scan . --format json --fail-on none --ignore-paths tests/fixtures,benchmarks/sample_configs -o self-scan.json
+
+      - name: Verify discovery
+        run: agent-audit-kit discover
+
   counts:
     name: Rendered counts match the registry
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install -e ".[dev]"
+        run: |
+          pip install --require-hashes -r requirements/dev.txt
+          pip install --no-deps -e .
 
       # The matrix job above already runs these via pytest. This job exists so a
       # count failure is legible: "Rendered counts match the registry" names the
@@ -101,6 +200,32 @@ jobs:
       # names the surface when it is the thing that rotted.
       - name: Crosswalk page matches its generator
         run: make crosswalk-check
+
+      # docs/cli.md listed 18 of the 27 commands and six of the nine --compliance
+      # values while every check was green, because nothing compared the page with
+      # the commands. Its command table, option tables and --compliance values are
+      # now generated from the Click objects; pytest asserts the same equality, and
+      # this step names the surface when it is the thing that went stale.
+      - name: CLI reference matches the commands
+        run: make cli-reference-check
+
+      # docs/reference/configuration.md and environment.md list every config key and
+      # environment variable; their tables are written from the two registries, and
+      # pytest also fails on a key or variable the code reads without a row.
+      - name: Configuration and environment pages match the registries
+        run: make reference-check
+
+      # docs/trust/data-handling.md tells a reviewer what AAK sends where. Its table
+      # is written from scripts/network_surfaces.py, the list the CLI reference's
+      # Network column comes from; pytest also fails on a module that opens a
+      # connection without a row there.
+      - name: Trust pages match the network table
+        run: make trust-pages-check
+
+      # docs/coverage/clients.md is the per-client surface table written out; a row
+      # added to agent_audit_kit/surfaces.py without regenerating it shows here.
+      - name: Client surface page matches the table
+        run: make surfaces-check
 
       # The marker test can only see numbers that already carry a marker, so an
       # unmarked second copy is invisible to it. That is not theoretical: four

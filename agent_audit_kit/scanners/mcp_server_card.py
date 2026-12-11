@@ -7,8 +7,8 @@ document with ``serverInfo``, ``transport`` (``type`` + ``endpoint``),
 of ``tools`` (each with a ``description``). A client fetches the card *before*
 connecting and trusts what it declares, so the card itself is an attack surface.
 
-This scanner statically audits a server card (from a committed file, or an
-opt-in fetch via ``discover``) and emits four deterministic rules:
+This scanner statically audits a server card (from a committed file, or the one
+card ``AAK_FETCH_SERVER_CARD_URL`` points at) and emits four deterministic rules:
 
 - **AAK-MCP-CARD-001** — tool-description poisoning / imperative-injection in a
   ``tools[].description``. Reuses the ``tool_poisoning`` detectors (invisible
@@ -25,17 +25,19 @@ opt-in fetch via ``discover``) and emits four deterministic rules:
   claims, ``capabilities`` asserting everything, or ``authentication.required``
   true with an empty ``schemes`` list).
 
-stdlib-only. Fetching is **opt-in and offline-by-default** (``fetch_url`` /
-``AAK_FETCH_SERVER_CARDS=1``) per the zero-cloud guardrail — the default scan
-path makes zero network calls.
+stdlib-only. Fetching is **opt-in and offline-by-default** per the zero-cloud
+guardrail: only the ``AAK_FETCH_SERVER_CARD_URL`` environment variable makes
+``scan`` fetch one card, from that URL; without it the scan makes zero network
+calls.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 import urllib.request
+from collections.abc import Iterator
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +52,12 @@ from agent_audit_kit.scanners._helpers import (
     url_readings,
 )
 
+# The card shape is shared with mcp_tool_schema and tool_poisoning (AAK-MCP-SCHEMA-*,
+# AAK-MCP-ICON-001 and AAK-POISON-007 read a card's tools, icons and instructions;
+# AAK-POISON-008 reads a card's instructions, not its tools).
+from agent_audit_kit.scanners._mcp_definitions import CARD_NAME_RE as _CARD_NAME_RE
+from agent_audit_kit.scanners._mcp_definitions import looks_like_card as _looks_like_card
+
 # Reuse the tool-poisoning detectors — do NOT duplicate the regexes.
 from agent_audit_kit.scanners.tool_poisoning import (
     _BASE64_RE,
@@ -59,17 +67,19 @@ from agent_audit_kit.scanners.tool_poisoning import (
     _has_invisible_unicode,
 )
 
+#: Whether `scan` may fetch the card `AAK_FETCH_SERVER_CARD_URL` names. `aak
+#: check-file` (`fastpath`) judges one file and keeps only its findings, so it sets
+#: this False for the length of a check and the check stays offline.
+FETCH_ALLOWED: ContextVar[bool] = ContextVar("aak_server_card_fetch_allowed", default=True)
+
 _CARD_POISON = "AAK-MCP-CARD-001"
 _CARD_MISMATCH = "AAK-MCP-CARD-002"
 _CARD_UNSIGNED = "AAK-MCP-CARD-003"
 _CARD_BROAD = "AAK-MCP-CARD-004"
 
-# A file is a server card if it is named like one, or its JSON carries the
-# SEP-1649 shape (serverInfo + tools/capabilities).
-_CARD_NAME_RE = re.compile(
-    r"server-card\.json$|server_card\.json$|\.well-known[/\\]mcp[/\\]",
-    re.IGNORECASE,
-)
+# A file is a server card if it is named like one (`_CARD_NAME_RE`), or its JSON
+# carries the SEP-1649 shape (`_looks_like_card`: serverInfo, or tools beside
+# capabilities, transport, protocolVersion or authentication).
 _STDIO_TRANSPORTS = {"stdio", "local"}
 _REMOTE_TRANSPORTS = {"http", "https", "sse", "streamable-http", "streamable_http", "ws", "wss"}
 
@@ -91,17 +101,6 @@ _PLACEHOLDER = {"", "todo", "changeme", "none", "null", "unsigned", "n/a",
 _WILDCARD_SCOPES = {"*", "all", "any", "full", "admin", "root", "*:*"}
 
 _JSON_SUFFIXES = (".json",)
-
-
-def _looks_like_card(data: Any) -> bool:
-    if not isinstance(data, dict):
-        return False
-    if "serverInfo" in data or "server_info" in data:
-        return True
-    # tools + at least one of the SEP-1649 sibling fields
-    if "tools" in data and any(k in data for k in ("capabilities", "transport", "protocolVersion", "authentication")):
-        return True
-    return False
 
 
 def _get(data: dict, *keys: str) -> Any:
@@ -243,8 +242,11 @@ def _audit_card(data: dict, rel_path: str, raw_text: str) -> list[Finding]:
 def fetch_card(base_url: str, timeout: int = 15) -> dict | None:
     """Fetch a server card from ``<base_url>/.well-known/mcp/server-card.json``.
 
-    Network op — callers must opt in (``discover --fetch-cards`` /
-    ``AAK_FETCH_SERVER_CARDS=1``). Never called in the default scan path.
+    Network op. ``scan`` calls it once, with the value of the
+    ``AAK_FETCH_SERVER_CARD_URL`` environment variable, and only when that
+    variable is set; no flag or config key turns it on, so every command that
+    runs the scanners fetches exactly when the variable is set and never
+    otherwise.
     """
     url = base_url.rstrip("/") + "/.well-known/mcp/server-card.json"
     try:
@@ -261,18 +263,10 @@ def fetch_card(base_url: str, timeout: int = 15) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
-def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
-    """Scan committed MCP server-card JSON files (offline).
-
-    Args:
-        project_root: The root directory of the project to scan.
-
-    Returns:
-        A tuple of (list of findings, set of scanned file relative paths).
-    """
-    findings: list[Finding] = []
-    scanned_files: set[str] = set()
-
+def committed_cards(project_root: Path) -> Iterator[tuple[str, str, Any]]:
+    """`(relative path, text, parsed JSON)` for each committed server card: a JSON
+    file of at most 1 MB, outside `SKIP_DIRS`, named like a card, or shaped like one
+    (`_looks_like_card`). The org-policy host rules read the same cards."""
     for path in project_root.rglob("*"):
         if path.suffix not in _JSON_SUFFIXES:
             continue
@@ -280,7 +274,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
             continue
         if not path.is_file():
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         try:
             if path.stat().st_size > 1_000_000:
                 continue
@@ -298,7 +292,30 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
             continue
         if not (named and isinstance(data, dict)) and not _looks_like_card(data):
             continue
+        yield rel, raw, data
 
+
+def card_endpoint(data: object) -> str:
+    """The endpoint a card's `transport` advertises (`endpoint`, else `url`), or ""."""
+    transport = data.get("transport") if isinstance(data, dict) else None
+    if not isinstance(transport, dict):
+        return ""
+    return str(transport.get("endpoint", "") or transport.get("url", ""))
+
+
+def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
+    """Scan committed MCP server-card JSON files (offline).
+
+    Args:
+        project_root: The root directory of the project to scan.
+
+    Returns:
+        A tuple of (list of findings, set of scanned file relative paths).
+    """
+    findings: list[Finding] = []
+    scanned_files: set[str] = set()
+
+    for rel, raw, data in committed_cards(project_root):
         card_findings = _audit_card(data, rel, raw)
         if card_findings:
             scanned_files.add(rel)
@@ -306,7 +323,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
 
     # Optional opt-in fetch of a single explicitly-configured card URL.
     fetch_url = os.environ.get("AAK_FETCH_SERVER_CARD_URL")
-    if fetch_url:
+    if fetch_url and FETCH_ALLOWED.get():
         data = fetch_card(fetch_url)
         if isinstance(data, dict):
             rel = f"<fetched:{fetch_url}>"

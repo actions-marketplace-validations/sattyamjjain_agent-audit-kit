@@ -202,8 +202,8 @@ CASES: list[Case] = [
     Case("secret-003 access key in a file", "AAK-SECRET-003", secret_exposure, {"settings.yml": "key: AKIAABCDEFGHIJKLMNOP\n"}, True),
     Case("secret-003 key removed", "AAK-SECRET-003", secret_exposure, {"settings.yml": "key: ${AWS_ACCESS_KEY_ID}\n"}, False),
     # ---- AAK-SUPPLY-002: the ranges the text quotes -------------------------
-    Case("supply-002 axios 1.7.2", "AAK-SUPPLY-002", supply_chain, _npm_lock("axios", "1.7.2"), True),
-    Case("supply-002 axios 1.7.4", "AAK-SUPPLY-002", supply_chain, _npm_lock("axios", "1.7.4"), False),
+    Case("supply-002 axios 1.14.1", "AAK-SUPPLY-002", supply_chain, _npm_lock("axios", "1.14.1"), True),
+    Case("supply-002 axios 1.14.0", "AAK-SUPPLY-002", supply_chain, _npm_lock("axios", "1.14.0"), False),
     Case("supply-002 typosquat name", "AAK-SUPPLY-002", supply_chain, _npm_lock("modelcontextprotocal", "1.0.0"), True),
     Case("supply-002 the real package", "AAK-SUPPLY-002", supply_chain, _npm_lock("@modelcontextprotocol/sdk", "1.0.0"), False),
     # ---- AAK-SUPPLY-004: the lockfiles and the commands that write them -----
@@ -224,8 +224,8 @@ CASES: list[Case] = [
     Case("supply-005 201 packages", "AAK-SUPPLY-005", supply_chain, _lock(201), True),
     Case("supply-005 200 packages", "AAK-SUPPLY-005", supply_chain, _lock(200), False),
     # ---- AAK-SUPPLY-006 ------------------------------------------------------
-    Case("supply-006 axios 1.7.2", "AAK-SUPPLY-006", supply_chain, _mcp({"s": {"command": "npx", "args": ["axios@1.7.2"]}}), True),
-    Case("supply-006 axios 1.7.4", "AAK-SUPPLY-006", supply_chain, _mcp({"s": {"command": "npx", "args": ["axios@1.7.4"]}}), False),
+    Case("supply-006 axios 1.14.1", "AAK-SUPPLY-006", supply_chain, _mcp({"s": {"command": "npx", "args": ["axios@1.14.1"]}}), True),
+    Case("supply-006 axios 1.14.0", "AAK-SUPPLY-006", supply_chain, _mcp({"s": {"command": "npx", "args": ["axios@1.14.0"]}}), False),
     # ---- AAK-AGENT-005: the three kinds of hidden content --------------------
     Case("agent-005 html comment", "AAK-AGENT-005", agent_config, {"CLAUDE.md": "# Rules\n<!-- note to the agent -->\n"}, True),
     Case("agent-005 markdown comment", "AAK-AGENT-005", agent_config, {"CLAUDE.md": "# Rules\n[//]: # (note to the agent)\n"}, True),
@@ -381,6 +381,31 @@ def test_exclude_rules_in_the_config_file_accepts_a_finding(tmp_path: Path) -> N
     assert "AAK-MCP-009" in reported()
     _write(tmp_path, {".agent-audit-kit.yml": "exclude-rules:\n  - AAK-MCP-009\n"})
     assert "AAK-MCP-009" not in reported()
+
+
+def test_a_waiver_in_the_config_file_accepts_a_finding(tmp_path: Path) -> None:
+    """AAK-MCP-009, -016, -018 and AAK-MCP-LINEAGE-STAINLESS-001 name a waiver
+    first: it accepts the one finding, with an owner, a reason and an expiry,
+    and leaves the rule on for every other server."""
+    for rule_id in ("AAK-MCP-009", "AAK-MCP-016", "AAK-MCP-018", "AAK-MCP-LINEAGE-STAINLESS-001"):
+        assert "`waivers`" in RULES[rule_id].remediation, rule_id
+    # One server per line: a fingerprint is the hash of the flagged line's text.
+    servers = {"s": {"url": "http://10.0.0.5:3000/mcp"}, "t": {"url": "http://10.0.0.6:3000/mcp"}}
+    _write(tmp_path, {".mcp.json": json.dumps({"mcpServers": servers}, indent=2)})
+    _write(tmp_path, {".agent-audit-kit.yml": (
+        "waivers:\n  - rule: AAK-MCP-009\n    path: .mcp.json\n    fingerprint: PREFIX\n"
+        "    reason: lab box\n    owner: sec@example.com\n    expires: 2099-12-31\n"
+    )})
+    doc = json.loads(CliRunner().invoke(cli, [
+        "scan", str(tmp_path), "--rules", "AAK-MCP-009", "--format", "json", "--fail-on", "none", "--no-suppressions",
+    ]).output)
+    first = next(f for f in doc["findings"] if "10.0.0.5" in f["evidence"])
+    config = (tmp_path / ".agent-audit-kit.yml").read_text(encoding="utf-8")
+    (tmp_path / ".agent-audit-kit.yml").write_text(config.replace("PREFIX", f'"{first["fingerprint"][:16]}"'), encoding="utf-8")
+    result = CliRunner().invoke(cli, ["scan", str(tmp_path), "--rules", "AAK-MCP-009", "--format", "json", "--fail-on", "none"])
+    doc = json.loads(result.output[: result.output.rindex("}") + 1])
+    assert [f["evidence"] for f in doc["suppressedFindings"]] == [first["evidence"]]
+    assert len(doc["findings"]) == 1 and "10.0.0.6" in doc["findings"][0]["evidence"]
 
 
 def test_the_commands_a_remediation_names_exist() -> None:

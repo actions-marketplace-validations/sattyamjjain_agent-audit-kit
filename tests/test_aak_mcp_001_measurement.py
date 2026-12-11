@@ -220,6 +220,7 @@ def test_parse_www_authenticate() -> None:
         ep.parse_www_authenticate(junk)  # tolerant: never raises, always terminates
 
 
+@pytest.mark.timing  # a wall-clock bound
 def test_parse_www_authenticate_is_linear_on_a_crafted_header() -> None:
     ep = _load("endpoints")
     crafted = 'Bearer ' + ', '.join(f'p{i}="{"x" * 50}\\"' for i in range(80))
@@ -708,7 +709,7 @@ def test_probe_summaries(tmp_path: Path) -> None:
 
 class _GrantClock:
     """The gate's clock, remembering each thread's last reading on the
-    monotonic clock the gate uses and on the wall clock the log uses. The gate
+    clock the gate uses (`HostGate`) and on the wall clock the log uses. The gate
     reads its clock last when it grants a slot, so a transport call made inside
     the slot sees the grant it runs under."""
 
@@ -717,7 +718,7 @@ class _GrantClock:
 
     def __call__(self) -> float:
         self._local.wall = time.time()
-        self._local.at = time.monotonic()
+        self._local.at = time.perf_counter()
         return float(self._local.at)
 
     def last(self) -> tuple[float, float]:

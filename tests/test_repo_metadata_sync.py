@@ -51,8 +51,19 @@ def test_example_pins_are_under_the_sync() -> None:
             r"repo:\s*https://github\.com/sattyamjjain/agent-audit-kit\s*\n\s*rev:\s*v(\d+\.\d+\.\d+)",
             text,
         )
-        assert pins or revs, f"{example} pins no release, so it does not belong in EXAMPLE_FILES"
-        for found in (*pins, *revs):
+        # The GitLab template pins its image through a variable and its include
+        # through the raw URL's tag; it sat on 0.3.0 while neither was synced.
+        gitlab = re.findall(r'AAK_VERSION:\s*"(\d+\.\d+\.\d+)"', text)
+        raw_tags = re.findall(
+            r"raw\.githubusercontent\.com/sattyamjjain/agent-audit-kit/v(\d+\.\d+\.\d+)/ci/gitlab/",
+            text,
+        )
+        # The MCP Registry entry pins the release as its image tag and in its `version` fields.
+        images = re.findall(r"ghcr\.io/sattyamjjain/agent-audit-kit:(\d+\.\d+\.\d+)", text)
+        registry = re.findall(r'"version"\s*:\s*"(\d+\.\d+\.\d+)"', text) if example.name == "server.json" else []
+        found_pins = (*pins, *revs, *gitlab, *raw_tags, *images, *registry)
+        assert found_pins, f"{example} pins no release, so it does not belong in EXAMPLE_FILES"
+        for found in found_pins:
             assert found == version, (
                 f"{example.relative_to(REPO_ROOT)} pins v{found}, pyproject is v{version}. "
                 "Run `python scripts/sync_repo_metadata.py --write`."
@@ -70,13 +81,13 @@ def test_description_string_carries_every_derived_count() -> None:
     the wrong string in place.
     """
     from agent_audit_kit.models import Category
-    from agent_audit_kit.output import pdf_report
+    from agent_audit_kit.output.frameworks import FRAMEWORK_COUNT
 
     module = _load_module()
     desc = module._description_string()
     assert str(module._read_rule_count()) in desc
     assert str(len(list(Category))) in desc
-    assert str(len(pdf_report._FRAMEWORK_TITLES)) in desc
+    assert str(FRAMEWORK_COUNT) in desc
     assert "MCP" in desc
 
 
@@ -422,3 +433,152 @@ def test_the_checker_reports_a_stale_image_tag(tmp_path: Path, monkeypatch: pyte
     doc.write_text("image: ghcr.io/sattyamjjain/agent-audit-kit:0.2.0\n", encoding="utf-8")
     monkeypatch.setattr(module, "_iter_docs", lambda: [doc])
     assert module._check("sattyamjjain/agent-audit-kit@v9.9.9", "9.9.9") == [doc]
+
+
+# ---------------------------------------------------------------------------
+# Pinned `uvx` runs. The quick start runs `uvx agent-audit-kit` unpinned; the
+# getting-started page shows the pinned form a CI job should use, and that pin
+# moves with each release as the image tag does.
+# ---------------------------------------------------------------------------
+
+_UVX_PIN = re.compile(r"uvx agent-audit-kit@(\d+\.\d+\.\d+)")
+
+
+def test_uvx_pins_in_the_docs_match_the_version() -> None:
+    module = _load_module()
+    version = module._read_version()
+    pins = [
+        (doc.relative_to(REPO_ROOT), tag)
+        for doc in module._iter_docs()
+        for tag in _UVX_PIN.findall(doc.read_text(encoding="utf-8"))
+    ]
+    assert pins, "no pinned uvx run in the docs; the guard would be vacuous"
+    assert [p for p in pins if p[1] != version] == []
+
+
+def test_the_writer_moves_a_uvx_pin_and_leaves_the_unpinned_run(tmp_path: Path) -> None:
+    module = _load_module()
+    doc = tmp_path / "start.md"
+    doc.write_text("uvx agent-audit-kit scan .\nuvx agent-audit-kit@0.2.0 scan .\n", encoding="utf-8")
+    changed, _ = module._rewrite(doc, "sattyamjjain/agent-audit-kit@v9.9.9", "9.9.9")
+    assert changed
+    assert doc.read_text(encoding="utf-8") == "uvx agent-audit-kit scan .\nuvx agent-audit-kit@9.9.9 scan .\n"
+
+
+def test_the_checker_reports_a_stale_uvx_pin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = _load_module()
+    doc = tmp_path / "start.md"
+    doc.write_text("uvx agent-audit-kit@9.9.90 scan .\n", encoding="utf-8")
+    monkeypatch.setattr(module, "_iter_docs", lambda: [doc])
+    assert module._check("sattyamjjain/agent-audit-kit@v9.9.9", "9.9.9") == [doc]
+    doc.write_text("uvx agent-audit-kit@9.9.9 scan .\nuvx agent-audit-kit scan .\n", encoding="utf-8")
+    assert module._check("sattyamjjain/agent-audit-kit@v9.9.9", "9.9.9") == []
+
+
+# ---------------------------------------------------------------------------
+# Editor extension versions (`EDITOR_VERSION_FIELDS`): the release PR's --write
+# moves the VS Code and Zed manifests to the release, and nothing else in them.
+# ---------------------------------------------------------------------------
+
+
+def _editor_copies(module, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """The manifests copied under tmp_path, with the sync pointed at the copies: one
+    entry per field, so the VS Code lockfile, which states the version twice, twice."""
+    fields = []
+    for path, pattern in module.EDITOR_VERSION_FIELDS:
+        copy = tmp_path / path.relative_to(REPO_ROOT)
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        fields.append((copy, pattern))
+    monkeypatch.setattr(module, "EDITOR_VERSION_FIELDS", tuple(fields))
+    return [copy for copy, _ in fields]
+
+
+def test_the_writer_moves_each_editor_version_and_leaves_the_dependencies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    module = _load_module()
+    copies = _editor_copies(module, tmp_path, monkeypatch)
+    before = {p: p.read_text(encoding="utf-8") for p in copies}
+    assert module._editor_drift("9.9.9") != []
+    assert module._rewrite_editor_versions("9.9.9") == copies
+    assert module._editor_drift("9.9.9") == []
+    assert module._rewrite_editor_versions("9.9.9") == []  # a second run changes nothing
+
+    package, npm_lock, npm_lock_root, manifest, cargo, lock = copies
+    assert npm_lock == npm_lock_root
+    data = json.loads(package.read_text(encoding="utf-8"))
+    assert data["version"] == "9.9.9"
+    assert data["engines"] == json.loads(before[package])["engines"]
+    assert data["dependencies"] == json.loads(before[package])["dependencies"]
+    locked = json.loads(npm_lock.read_text(encoding="utf-8"))
+    assert locked["version"] == locked["packages"][""]["version"] == "9.9.9"
+    assert locked["packages"]["node_modules/vscode-languageclient"] == (
+        json.loads(before[npm_lock])["packages"]["node_modules/vscode-languageclient"]
+    )
+    for path in dict.fromkeys(copies):
+        # Exactly the version lines changed in each file, one per field.
+        old, new = before[path].splitlines(), path.read_text(encoding="utf-8").splitlines()
+        changed = [(a, b) for a, b in zip(old, new) if a != b]
+        assert len(old) == len(new) and len(changed) == copies.count(path), (path.name, changed)
+        assert all("9.9.9" in b and "version" in b for _, b in changed), (path.name, changed)
+    assert 'zed_extension_api = "' in cargo.read_text(encoding="utf-8")
+    assert 'name = "zed_extension_api"' in lock.read_text(encoding="utf-8")
+
+
+def test_the_checker_names_a_missing_editor_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = _load_module()
+    copies = _editor_copies(module, tmp_path, monkeypatch)
+    copies[5].unlink()
+    copies[3].write_text("id = \"x\"\n", encoding="utf-8")
+    drift = module._editor_drift(module._read_version())
+    assert drift == [f"{copies[3]} has no version field where this script looks for one", f"{copies[5]} is missing"]
+
+
+# ---------------------------------------------------------------------------
+# The CI templates under ci/ (GitLab, Azure Pipelines, Jenkins, Bitbucket,
+# CircleCI, Tekton). Every file there pins the release in one of the forms the
+# script moves, so a release cut that runs `--write` leaves none behind.
+# ---------------------------------------------------------------------------
+
+
+def test_every_ci_template_is_under_the_sync() -> None:
+    module = _load_module()
+    covered = set(module._iter_docs())
+    templates = sorted(p for p in (REPO_ROOT / "ci").rglob("*") if p.is_file())
+    assert len(templates) >= 6
+    assert [p for p in templates if p not in covered] == []
+    assert not module._check(f"sattyamjjain/agent-audit-kit@v{module._read_version()}", module._read_version())
+
+
+def test_a_release_bump_moves_every_pin_in_every_ci_template(tmp_path: Path) -> None:
+    module = _load_module()
+    version = module._read_version()
+    for template in sorted(p for p in (REPO_ROOT / "ci").rglob("*") if p.is_file()):
+        copy = tmp_path / template.relative_to(REPO_ROOT)
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+        assert module._drifts(copy.read_text(encoding="utf-8"), "sattyamjjain/agent-audit-kit@v9.9.9", "9.9.9")
+        wrote, count = module._rewrite(copy, "sattyamjjain/agent-audit-kit@v9.9.9", "9.9.9")
+        text = copy.read_text(encoding="utf-8")
+        assert wrote and count >= 1, template.name
+        assert version not in text, f"{template.name} keeps {version} after the bump"
+        assert not module._drifts(text, "sattyamjjain/agent-audit-kit@v9.9.9", "9.9.9")
+
+
+def test_the_azure_repository_ref_moves_and_another_repositorys_does_not(tmp_path: Path) -> None:
+    module = _load_module()
+    doc = tmp_path / "azure.md"
+    doc.write_text(
+        "      name: sattyamjjain/agent-audit-kit\n      ref: refs/tags/v0.2.0\n"
+        "      name: someone/else\n      ref: refs/tags/v0.2.0\n",
+        encoding="utf-8",
+    )
+    assert module._drifts(doc.read_text(encoding="utf-8"), "sattyamjjain/agent-audit-kit@v9.9.9", "9.9.9")
+    module._rewrite(doc, "sattyamjjain/agent-audit-kit@v9.9.9", "9.9.9")
+    assert doc.read_text(encoding="utf-8") == (
+        "      name: sattyamjjain/agent-audit-kit\n      ref: refs/tags/v9.9.9\n"
+        "      name: someone/else\n      ref: refs/tags/v0.2.0\n"
+    )

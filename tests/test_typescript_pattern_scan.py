@@ -9,6 +9,11 @@ patterns and the tool-handler one in front of AAK-MCP-TOOL-ARG-OSCMD-001, wrote
 `\\b(...|@tool)\\b`. A word boundary before `@` needs a word character in
 front of it, so a TypeScript file whose only marker was a `@tool` decorator was
 never read.
+
+Every test here judges the pattern arm, the one that runs without the `taint`
+extra's grammar, so the grammar is switched off for the module. Where it is
+installed, a file that registers tools the data-flow engine recognises is
+decided by data flow instead (`tests/test_taint_ts.py`).
 """
 
 from __future__ import annotations
@@ -22,7 +27,13 @@ from pathlib import Path
 import pytest
 
 import agent_audit_kit
+from agent_audit_kit.scanners._taint import _ts
 from agent_audit_kit.scanners.typescript_pattern_scan import scan
+
+
+@pytest.fixture(autouse=True)
+def _pattern_arm(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_ts, "parser", lambda dialect: None)
 
 _EVAL_SERVER = (
     'import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";\n'
@@ -646,8 +657,7 @@ def test_the_tree_is_walked_once_and_a_skipped_directory_not_at_all(
 
     monkeypatch.setattr(os, "scandir", counting_scandir)
     _, scanned = scan(tmp_path)
-    assert scanned == {os.path.join("src", "server.ts"), os.path.join("src", "lib", "util.mjs"),
-                       os.path.join("src", "lib", "types.d.ts")}
+    assert scanned == {"src/server.ts", "src/lib/util.mjs", "src/lib/types.d.ts"}
     assert listed and max(listed.values()) == 1, listed
     assert not any("node_modules" in path for path in listed), listed
 

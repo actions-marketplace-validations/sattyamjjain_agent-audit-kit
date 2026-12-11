@@ -23,14 +23,25 @@ Which package a record names
 ----------------------------
 In this order, never from a name alone:
 
-1. the CNA's `packageURL` when it is `pkg:pypi/<name>` or `pkg:npm/<name>`
-   (`pkg:npm/%40scope/name` is `@scope/name`). A packageURL of another registry
-   (`pkg:maven/...`) names a package AAK does not read, and the entry is dropped;
-2. else its `collectionURL` when that is PyPI or npm (`collection_package`): a
-   package's own page (`https://pypi.org/project/<name>/`,
-   `https://www.npmjs.com/package/<name>`), or the registry itself, as the CVE
-   JSON 5 schema's examples write it (`https://pypi.python.org`,
-   `https://registry.npmjs.org`), with the name in `packageName`. A page and a
+1. the CNA's `packageURL` when it is `pkg:pypi/<name>`, `pkg:npm/<name>`
+   (`pkg:npm/%40scope/name` is `@scope/name`), `pkg:golang/<module path>` (every
+   segment, in the case the record writes it: Go module paths are case-sensitive),
+   `pkg:cargo/<name>` (one segment: crates have no scope), `pkg:maven/<group>/<artifact>`
+   (Maven's `group:artifact`), `pkg:nuget/<id>`, `pkg:gem/<name>`,
+   `pkg:composer/<vendor>/<name>` (Packagist's `vendor/name`) or
+   `pkg:swift/<host>/<owner>/<name>` (the repository OSV's `SwiftURL` names). A
+   packageURL of another registry (`pkg:hex/...`) names a package AAK does not read, and
+   the entry is dropped;
+2. else its `collectionURL` when that is PyPI, npm, Maven Central, NuGet, RubyGems or
+   Packagist (`collection_package`): a package's own page
+   (`https://pypi.org/project/<name>/`, `https://www.npmjs.com/package/<name>`,
+   `https://www.nuget.org/packages/<id>`, `https://rubygems.org/gems/<name>`,
+   `https://packagist.org/packages/<vendor>/<name>`), or the registry itself, as the
+   CVE JSON 5 schema's examples write it (`https://pypi.python.org`,
+   `https://registry.npmjs.org`, `https://repo.maven.apache.org/maven2`,
+   `https://api.nuget.org/v3/index.json`, `https://rubygems.org`,
+   `https://packagist.org`), with the name in `packageName` (`group:artifact` for
+   Maven, `vendor/name` for Packagist). A page and a
    `packageName` that disagree name nothing: the entry is not guessed at, and
    counts as unmapped. JFrog's record of CVE-2026-120338 (prefab-ui, CVSS 10.0)
    names its package this way and no other, and was dropped before;
@@ -62,8 +73,10 @@ their ranges in it. AAK-KNOWN-VULN-002 matches it against what a project launche
 Which versions
 --------------
 `status: affected` entries, read on the registry's own order (`malicious_feed.
-version_order`: PEP 440 for PyPI, semver for npm), whatever `versionType` says
-of `semver`, `custom` or `python`; another type (a git commit) is not read:
+version_order`: PEP 440 for PyPI, semver for npm, Go, crates.io and Swift, Maven's,
+NuGet's, RubyGems' and Composer's own orders),
+whatever `versionType` says of `semver`, `custom`, `python`, `maven` or `nuget`;
+another type (a git commit) is not read:
 
 * `version` with `lessThan` is `[version, lessThan)`, with `lessThanOrEqual`
   `[version, lessThanOrEqual]`; a `version` of "0" or "*" starts at the first
@@ -76,8 +89,9 @@ of `semver`, `custom` or `python`; another type (a git commit) is not read:
   records GitHub's CNA published in the 120 days to 2026-10-31, none carried a
   `lessThan`, 4,270 versions read `< x` and 3,621 `>= x, < x`. One lower and one
   upper bound at most, or `= x` alone. `> x` starts at the first version after
-  x, which semver has (3.0.1-0 after 3.0.0) and PEP 440 does not, so on PyPI it
-  is not read (5 of the 8,210 versions used it). Other text (`"1.0 to 1.8.0"`,
+  x, which semver has (3.0.1-0 after 3.0.0) and PEP 440, Maven, NuGet, RubyGems and
+  Composer do not, so on those five it is not read (5 of the 8,210 versions used it).
+  Other text (`"1.0 to 1.8.0"`,
   `">= 12.0.0 < 15.5.21"` with no comma) is not read.
 * `defaultStatus: affected` makes every release affected but the ones the
   entries exclude. That is read when each exclusion is a range ending before a
@@ -117,10 +131,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Literal
 
-from agent_audit_kit.advisory_feed import LAUNCH, _dicts, _interval, bucket, cvss3_base_score
+from agent_audit_kit.advisory_feed import ADVISORY_ECOSYSTEMS, LAUNCH, _dicts, _interval, bucket, cvss3_base_score
 from agent_audit_kit.malicious_feed import (
     _SEMVER_RE,
-    ECOSYSTEMS,
     Range,
     canonical_name,
     version_key,
@@ -144,8 +157,11 @@ BACKOFF = 6.0
 MAX_PAGES = 500
 TIMEOUT = 180.0
 _RETRY_STATUSES = frozenset({403, 429, 500, 502, 503, 504})
-_PURL_REGISTRIES = {"pypi": "PyPI", "npm": "npm"}
-_READ_VERSION_TYPES = frozenset({"", "semver", "custom", "python"})
+_PURL_REGISTRIES = {"pypi": "PyPI", "npm": "npm", "golang": "Go", "cargo": "crates.io", "maven": "Maven",
+                    "nuget": "NuGet", "gem": "RubyGems", "composer": "Packagist", "swift": "SwiftURL"}
+# What a Go module path is made of (golang.org/x/mod/module), so a stray space is no module.
+_GO_MODULE_RE = re.compile(r"[A-Za-z0-9._~+-]+(?:/[A-Za-z0-9._~+-]+)*")
+_READ_VERSION_TYPES = frozenset({"", "semver", "custom", "python", "maven", "nuget"})
 _LABELS = {"CRITICAL": "CRITICAL", "HIGH": "HIGH", "MEDIUM": "MEDIUM", "LOW": "MEDIUM", "NONE": "MEDIUM"}
 _START = "0"
 #: (vendor, product) pairs that say nothing, left out of `Tally.unmapped_pairs`.
@@ -212,7 +228,7 @@ def load_package_map(path: Path = PACKAGE_MAP) -> tuple[MapRow, ...]:
         values = {key: raw.get(key) for key in ("vendor", "product", "ecosystem", "name", "reviewed")}
         if not all(isinstance(v, str) and v.strip() for v in values.values()):
             continue
-        if values["ecosystem"] not in ECOSYSTEMS:
+        if values["ecosystem"] not in ADVISORY_ECOSYSTEMS:
             continue
         rows.append(MapRow(
             vendor=str(values["vendor"]).strip(),
@@ -289,12 +305,22 @@ def map_launch(affected: dict[str, Any], rows: Iterable[LaunchRow]) -> LaunchRow
 
 
 def purl_package(purl: object) -> tuple[str, str] | None:
-    """(registry, name) for a `pkg:pypi/...` or `pkg:npm/...` packageURL, else None.
+    """(registry, name) for a `pkg:pypi/...`, `pkg:npm/...`, `pkg:golang/...`,
+    `pkg:cargo/...`, `pkg:maven/...`, `pkg:nuget/...`, `pkg:gem/...`, `pkg:composer/...`
+    or `pkg:swift/...` packageURL, else None.
 
     The version, qualifiers and subpath are dropped and each segment is
     percent-decoded, so `pkg:npm/%40scope/name@2.11.0` is npm `@scope/name`.
-    Anything else, a PyPI name with a namespace or an npm name of more than scope
-    and name, is not read.
+    A Go name is the whole module path, every segment joined with `/`; a Maven name is
+    its namespace and name as `group:artifact` (`pkg:maven/org.apache.logging.log4j/
+    log4j-core` is `org.apache.logging.log4j:log4j-core`), and a Maven packageURL
+    without both is not read; a Packagist name is its vendor and name
+    (`pkg:composer/neuron-core/neuron-ai`), and a Swift name the host, owner and
+    repository the purl specification makes it (`pkg:swift/github.com/apple/swift-nio`),
+    neither read without all its parts. Anything else, a PyPI, crates.io, NuGet or gem
+    name with a namespace or an npm name of more than scope and name, is not read. The
+    name comes back as the record writes it; `malicious_feed.canonical_name` folds it
+    for comparison, and leaves a Go path, a Maven coordinate or a gem alone.
     """
     if not isinstance(purl, str) or not purl.strip().lower().startswith("pkg:"):
         return None
@@ -308,6 +334,15 @@ def purl_package(purl: object) -> tuple[str, str] | None:
     if head:  # `name@version`; a scoped name's own `@` is its first character
         name = head
     parts = name.split("/")
+    if registry == "Go":
+        return (registry, name) if _GO_MODULE_RE.fullmatch(name) else None
+    if registry == "Maven":
+        coordinate = ":".join(parts)
+        return (registry, coordinate) if len(parts) == 2 and _registry_name(registry, coordinate) else None
+    if registry == "Packagist":
+        return (registry, name) if len(parts) == 2 and _registry_name(registry, name) else None
+    if registry == "SwiftURL":
+        return (registry, name) if len(parts) >= 3 and _GO_MODULE_RE.fullmatch(name) else None
     if registry == "npm" and name.startswith("@"):
         scoped = len(parts) == 2 and len(parts[0]) > 1 and bool(parts[1])
         return (registry, name) if scoped else None
@@ -321,13 +356,38 @@ _NPM_PAGE_HOSTS = frozenset({"www.npmjs.com", "npmjs.com"})
 _NPM_ROOT_HOSTS = frozenset({"www.npmjs.com", "npmjs.com", "registry.npmjs.org"})
 _PYPI_NAME_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 _NPM_PART_RE = re.compile(r"[a-z0-9~-][a-z0-9._~-]*")
+# Maven Central's and NuGet's registries, by host: the repository root a CVE record's
+# `collectionURL` names (with the coordinate in `packageName`), and NuGet's package pages.
+_MAVEN_ROOTS = frozenset({("repo.maven.apache.org", ("maven2",)), ("repo1.maven.org", ("maven2",)),
+                          ("central.sonatype.com", ())})
+_NUGET_ROOTS = frozenset({("api.nuget.org", ("v3", "index.json")), ("www.nuget.org", ()), ("nuget.org", ())})
+_NUGET_PAGE_HOSTS = frozenset({"www.nuget.org", "nuget.org"})
+# RubyGems' and Packagist's registries, by host: the root a `collectionURL` names (with
+# the name in `packageName`), and their package pages (`/gems/<name>`, `/packages/<v>/<n>`).
+_RUBYGEMS_HOSTS = frozenset({"rubygems.org", "www.rubygems.org"})
+_PACKAGIST_HOSTS = frozenset({"packagist.org", "www.packagist.org", "repo.packagist.org"})
+# A Maven `groupId:artifactId`, a NuGet package id, a gem name and a Packagist
+# `vendor/name`, as their registries allow them.
+_MAVEN_COORDINATE_RE = re.compile(r"[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+")
+_NUGET_ID_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")
+_GEM_NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}")
+_PACKAGIST_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}/[A-Za-z0-9][A-Za-z0-9_.-]{0,199}")
 
 
 def _registry_name(registry: str, name: str) -> bool:
     """Is `name` a name this registry can carry (a PyPI project, an npm package or
-    `@scope/package`)? Nothing is looked up."""
+    `@scope/package`, a Maven `group:artifact`, a NuGet id, a gem, a Packagist
+    `vendor/name`)? Nothing is looked up."""
     if registry == "PyPI":
         return bool(_PYPI_NAME_RE.fullmatch(name))
+    if registry == "Maven":
+        return bool(_MAVEN_COORDINATE_RE.fullmatch(name))
+    if registry == "NuGet":
+        return bool(_NUGET_ID_RE.fullmatch(name))
+    if registry == "RubyGems":
+        return bool(_GEM_NAME_RE.fullmatch(name))
+    if registry == "Packagist":
+        return bool(_PACKAGIST_NAME_RE.fullmatch(name))
     parts = name[1:].split("/") if name.startswith("@") else [name]
     expected = 2 if name.startswith("@") else 1
     return len(parts) == expected and all(_NPM_PART_RE.fullmatch(part) for part in parts)
@@ -348,7 +408,18 @@ def collection_package(collection_url: object, package_name: object) -> tuple[st
       when present, must be the same package (PEP 503 for PyPI, exact for npm);
     * the registry's root (`https://pypi.org`, `https://pypi.python.org`,
       `https://www.npmjs.com`, `https://registry.npmjs.org`): the name is
-      `packageName`, which must then be present.
+      `packageName`, which must then be present;
+    * Maven Central's repository root (`https://repo.maven.apache.org/maven2`,
+      `https://repo1.maven.org/maven2`, `https://central.sonatype.com`) with a
+      `packageName` of `group:artifact`, and NuGet's (`https://api.nuget.org/v3/index.json`,
+      `https://www.nuget.org`) with the package id, or a NuGet package page,
+      `https://www.nuget.org/packages/<id>`, whose id a `packageName` must match
+      without regard to case, as NuGet compares ids;
+    * RubyGems' root (`https://rubygems.org`) with the gem in `packageName`, or a gem's
+      page, `https://rubygems.org/gems/<name>`, whose name a `packageName` must match
+      exactly; Packagist's root (`https://packagist.org`, `https://repo.packagist.org`)
+      with `vendor/name` in `packageName`, or a package's page,
+      `https://packagist.org/packages/<vendor>/<name>`, matched without regard to case.
 
     Returns:
         (registry, name); None when the URL is not one of these (a GitHub URL, a
@@ -375,7 +446,17 @@ def collection_package(collection_url: object, package_name: object) -> tuple[st
     given = package_name.strip() if isinstance(package_name, str) and package_name.strip() else None
     registry: str | None = None
     named: str | None = None
-    if not segments and (host in _PYPI_ROOT_HOSTS or host in _NPM_ROOT_HOSTS):
+    if (host, tuple(segments)) in _MAVEN_ROOTS:
+        registry = "Maven"
+    elif (host, tuple(segments)) in _NUGET_ROOTS:
+        registry = "NuGet"
+    elif host in _NUGET_PAGE_HOSTS and len(segments) == 2 and segments[0] == "packages":
+        registry, named = "NuGet", segments[1]
+    elif host in _RUBYGEMS_HOSTS and (not segments or (len(segments) == 2 and segments[0] == "gems")):
+        registry, named = "RubyGems", (segments[1] if segments else None)
+    elif host in _PACKAGIST_HOSTS and (not segments or (len(segments) == 3 and segments[0] == "packages")):
+        registry, named = "Packagist", ("/".join(segments[1:]) if segments else None)
+    elif not segments and (host in _PYPI_ROOT_HOSTS or host in _NPM_ROOT_HOSTS):
         registry = "PyPI" if host in _PYPI_ROOT_HOSTS else "npm"
     elif host in _PYPI_PAGE_HOSTS and len(segments) == 2 and segments[0] == "project":
         registry, named = "PyPI", segments[1]
@@ -386,8 +467,8 @@ def collection_package(collection_url: object, package_name: object) -> tuple[st
     else:
         return None
     if named is not None and given is not None:
-        same = (canonical_name(registry, named) == canonical_name(registry, given)) if registry == "PyPI" \
-            else named == given
+        same = (canonical_name(registry, named) == canonical_name(registry, given)) \
+            if registry in ("PyPI", "NuGet", "Packagist") else named == given
         if not same:
             return False
     name = given or named
@@ -401,7 +482,7 @@ def map_package(affected: dict[str, Any], rows: Iterable[MapRow]) -> tuple[str, 
 
     Its packageURL decides when it has one; a packageURL of a registry the feed
     does not read is not overridden by the map. Else its collectionURL when that
-    is PyPI or npm (`collection_package`), and one that disagrees with its
+    is a registry `collection_package` reads, and one that disagrees with its
     packageName maps nothing. Else a reviewed row matching its `repo`, else one
     matching its vendor and product.
     """
@@ -473,9 +554,12 @@ def _after(version: str, ecosystem: str) -> str | None:
     pre-release above its prefix, so 3.0.1-0 follows 3.0.0, and
     4.0.0-canary.0.0 follows 4.0.0-canary.0. PEP 440 has none: below any local
     version of 1.0 sorts another (1.0+0a below 1.0+a, 1.0+00a below 1.0+0a), so
-    on PyPI this is None and `> x` is not read.
+    on PyPI this is None and `> x` is not read. Neither has Maven (1.2.3.1 and
+    1.2.3-sp sort between 1.2.3 and anything semver would name), NuGet (1.2.3.1),
+    RubyGems (1.2.3.0.1) nor Composer (1.2.3-patch sorts above 1.2.3, and 1.2.3-patch0
+    above that).
     """
-    if ecosystem == "PyPI":
+    if ecosystem in ("PyPI", "Maven", "NuGet", "RubyGems", "Packagist"):
         return None
     m = _SEMVER_RE.match(version_key(ecosystem, version))
     if m is None:

@@ -113,7 +113,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import ast
 import dataclasses
 import html
 import importlib.util
@@ -125,6 +124,8 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from agent_audit_kit.rule_owners import _code_literals, named_in_code  # noqa: F401
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 #: Absolute repository URLs, the same convention README.md and the hook use: the
@@ -133,7 +134,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 BLOB_BASE = "https://github.com/sattyamjjain/agent-audit-kit/blob/main"
 
 #: Directory under ``docs/`` that holds per-rule pages, and the URL segment they
-#: publish under. ``agent_audit_kit.output.sarif._HELP_URI_BASE`` ends in the
+#: publish under. ``agent_audit_kit.rules.links.HELP_URI_BASE`` ends in the
 #: same segment; ``tests/test_rule_pages.py`` fails if the two drift.
 RULES_DIR = "rules"
 INDEX_URI = f"{RULES_DIR}/index.md"
@@ -143,9 +144,6 @@ INDEX_URI = f"{RULES_DIR}/index.md"
 #: as emitted (see ``render_scanner_row``).
 SCANNER_DIR = "scanners"
 
-#: The registry defines every id, so finding an id there proves nothing.
-_REGISTRY_DIR = "rules"
-
 _BASH_FENCE = "```"
 
 
@@ -154,49 +152,8 @@ _BASH_FENCE = "```"
 # --------------------------------------------------------------------------
 
 
-def _code_literals(path: Path) -> set[str]:
-    """Every string literal in ``path``'s code, docstrings and comments excluded.
-
-    A docstring is a bare expression statement, so any ``ast.Expr`` wrapping a
-    string is prose, including the string-after-assignment "attribute docstring"
-    convention. Comments never reach the AST at all, which is the other half of
-    why this is an AST walk and not ``grep``.
-    """
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    prose = {
-        id(node.value)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Expr)
-        and isinstance(node.value, ast.Constant)
-        and isinstance(node.value.value, str)
-    }
-    return {
-        node.value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Constant)
-        and isinstance(node.value, str)
-        and id(node) not in prose
-    }
-
-
-def named_in_code(package_dir: Path, rule_ids: Iterable[str]) -> dict[str, tuple[str, ...]]:
-    """Map each rule id to the modules that contain it as a string literal in code.
-
-    Paths are posix and start at the package directory's own name
-    (``agent_audit_kit/scanners/mcp_config.py``), so they read as repository
-    paths and can be appended to ``BLOB_BASE``. A rule absent from the result is
-    named by no module at all.
-    """
-    wanted = set(rule_ids)
-    found: dict[str, set[str]] = {}
-    for path in sorted(package_dir.rglob("*.py")):
-        relative = path.relative_to(package_dir)
-        if relative.parts[0] == _REGISTRY_DIR:
-            continue
-        module = f"{package_dir.name}/{relative.as_posix()}"
-        for literal in _code_literals(path) & wanted:
-            found.setdefault(literal, set()).add(module)
-    return {rule_id: tuple(sorted(modules)) for rule_id, modules in found.items()}
+# `_code_literals` and `named_in_code` live in `agent_audit_kit/rule_owners.py`, which
+# `aak scan --machine` reads too, and are imported above under the names they had here.
 
 
 def split_scanners(modules: Iterable[str], package_name: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -667,6 +624,11 @@ REFERENCE_LABELS: dict[str, str] = {
     "adversa_references": "Adversa AI MCP Top 25 (AAK-defined ids)",
     "incident_references": "Incidents and advisories",
     "aicm_references": "CSA AI Controls Matrix (AICM)",
+    "owasp_llm_references": "OWASP Top 10 for LLM Applications 2025",
+    "atlas_references": "MITRE ATLAS",
+    "cosai_mcp_references": "CoSAI MCP threats",
+    "nist_ai_600_1_references": "NIST AI 600-1 (AAK labels for its twelve risks)",
+    "maestro_references": "CSA MAESTRO layer",
 }
 
 #: The framework's own page, where one exists and was verified to resolve.
@@ -679,14 +641,31 @@ _LABEL_LINKS: dict[str, str] = {
     ),
     "owasp_ast_references": "https://github.com/OWASP/www-project-agentic-skills-top-10",
     "aicm_references": "https://cloudsecurityalliance.org/artifacts/ai-controls-matrix",
+    "owasp_llm_references": "https://genai.owasp.org/llm-top-10/",
+    "atlas_references": "https://atlas.mitre.org/",
+    "cosai_mcp_references": (
+        "https://github.com/cosai-oasis/ws4-secure-design-agentic-systems/blob/"
+        "62e75fd45c45c473db3b00b8d71615e04bb28cab/whitepapers/model-context-protocol-security.md"
+    ),
+    "nist_ai_600_1_references": "https://doi.org/10.6028/NIST.AI.600-1",
+    "maestro_references": (
+        "https://cloudsecurityalliance.org/blog/2025/02/06/"
+        "agentic-ai-threat-modeling-framework-maestro"
+    ),
 }
 
-#: Field -> name of the id->title table in ``agent_audit_kit.output.owasp_report``.
+#: Field -> ``module.TABLE``, the id->title table under ``agent_audit_kit.output``.
 _NAME_TABLES: dict[str, str] = {
-    "owasp_mcp_references": "OWASP_MCP",
-    "owasp_agentic_references": "OWASP_AGENTIC",
-    "owasp_ast_references": "OWASP_AST",
-    "adversa_references": "ADVERSA_TOP_25",
+    "owasp_mcp_references": "owasp_report.OWASP_MCP",
+    "owasp_agentic_references": "owasp_report.OWASP_AGENTIC",
+    "owasp_ast_references": "owasp_report.OWASP_AST",
+    "adversa_references": "owasp_report.ADVERSA_TOP_25",
+    "aicm_references": "taxonomies.CSA_AICM_TITLES",
+    "owasp_llm_references": "taxonomies.OWASP_LLM_2025",
+    "atlas_references": "taxonomies.MITRE_ATLAS",
+    "cosai_mcp_references": "taxonomies.COSAI_MCP",
+    "nist_ai_600_1_references": "taxonomies.NIST_AI_600_1",
+    "maestro_references": "taxonomies.MAESTRO",
 }
 
 #: Reference formats with one canonical, stable public page. Anything else (an
@@ -726,19 +705,22 @@ def _reference_label(field_name: str) -> str:
 
 
 def _name_tables() -> dict[str, Mapping[str, str]]:
-    """The id->title tables the console OWASP report already uses.
+    """The id->title tables of ``agent_audit_kit.output.owasp_report`` and ``taxonomies``.
 
     Read with ``getattr`` so a renamed or restructured table degrades a page to
     ids-only instead of failing the whole docs build: the titles are a courtesy,
     the ids are the data.
     """
     try:
-        from agent_audit_kit.output import owasp_report
+        from agent_audit_kit.output import owasp_report, taxonomies
     except ImportError:  # pragma: no cover - the package is importable wherever the registry is
         return {}
-    return {
-        field_name: getattr(owasp_report, table, {}) for field_name, table in _NAME_TABLES.items()
-    }
+    modules = {"owasp_report": owasp_report, "taxonomies": taxonomies}
+    tables: dict[str, Mapping[str, str]] = {}
+    for field_name, qualified in _NAME_TABLES.items():
+        module_name, _, table = qualified.partition(".")
+        tables[field_name] = getattr(modules.get(module_name), table, {})
+    return tables
 
 
 def render_references(rule: Any, names: Mapping[str, Mapping[str, str]] | None = None) -> list[str]:
@@ -752,6 +734,12 @@ def render_references(rule: Any, names: Mapping[str, Mapping[str, str]] | None =
         label = _reference_label(field_name)
         if field_name in _LABEL_LINKS:
             label = f"[{label}]({_LABEL_LINKS[field_name]})"
+        # A schema-4 mapping says whether a person reviewed it (rules/taxonomy_map.py).
+        provenance = (getattr(rule, "reference_provenance", None) or {}).get(field_name)
+        if provenance == "derived":
+            label += ", derived, not reviewed"
+        elif provenance == "reviewed":
+            label += ", reviewed"
         titles = tables.get(field_name, {})
         items: list[str] = []
         for value in values:
@@ -830,6 +818,19 @@ def render_scanner_row(sources: Sources) -> str:
     )
 
 
+def render_detection(rule_id: str) -> str:
+    """How the rule gets its answer: ``static``, or the opt-in mode it needs, and why.
+
+    The text is `rules.explain.detection_text`, which `aak rule show` prints
+    too, imported inside the function as ``_name_tables`` imports
+    ``owasp_report``; the coverage pages print the same labels per OWASP entry,
+    and ``docs/coverage.json`` per rule.
+    """
+    from agent_audit_kit.rules.explain import detection_text
+
+    return detection_text(rule_id)
+
+
 def _one_line(text: str) -> str:
     """Collapse ``text`` onto one line, so it stays the whole of a definition."""
     return " ".join(text.split())
@@ -870,6 +871,7 @@ def render_card(
         ("Severity", severity),
         ("Category", category_label(rule.category, display)),
         ("Scanner", render_scanner_row(sources)),
+        ("Detection", render_detection(rule.rule_id)),
         (
             "Auto-fixable",
             "Yes. `agent-audit-kit fix` can apply it." if rule.auto_fixable else "No.",
@@ -898,6 +900,13 @@ def render_card(
         f"agent-audit-kit scan . --rules {rule.rule_id}",
         _BASH_FENCE,
     ]
+
+    # Whether a comment may suppress the rule is the scan's own test
+    # (`suppression.policy.inline_allowed`), so the page cannot promise one the
+    # scan would refuse.
+    from agent_audit_kit.rules.explain import suppress_text
+
+    out += ["", heading("Suppress a finding"), "", suppress_text(rule.rule_id)]
 
     limitations = (getattr(rule, "limitations", "") or "").strip()
     out += ["", heading("Limitations"), ""]

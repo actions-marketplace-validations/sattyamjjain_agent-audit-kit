@@ -38,6 +38,12 @@ from agent_audit_kit.scanners._helpers import (
     host_ip,
     parse_python,
     url_readings,
+    wildcard_dns_ip,
+)
+from agent_audit_kit.scanners._py_tool_entries import (
+    class_tool_methods,
+    is_function_tool,
+    registered_by_call,
 )
 from agent_audit_kit.scanners.taint_analysis import (
     _get_param_names,
@@ -142,6 +148,7 @@ class Reach(NamedTuple):
     line: int
     tainted: bool          # caller input can set the URL's host
     private_addr: str | None   # private/metadata address reaching this call
+    follows_redirects: bool = False  # a Python client that follows unless told not to; every JS one does
 
 
 def strip_comments(text: str, is_python: bool) -> str:
@@ -216,6 +223,8 @@ def _private_label(host: str) -> str | None:
     if name in _PRIVATE_NAMES or name.endswith(".localhost"):
         return name
     address = host_ip(name)
+    if address is None:
+        address = wildcard_dns_ip(name)
     if address is None:
         return None
     if address in _PRIVATE_ADDRESSES:
@@ -1527,37 +1536,17 @@ def _registered_tools(tree: ast.AST) -> set[str]:
     """Names of functions the file registers as tools by a call rather than a
     decorator: passed to `add_tool(...)` (FastMCP, the MCP SDK), handed over as
     `func=` (`StructuredTool.from_function(func=fetch)`, LangChain's
-    `Tool(name, func=fetch, ...)`) or as `from_function`'s first argument."""
-    names: set[str] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        callee = _py_callee_name(node.func).rpartition(".")[2]
-        given = [kw.value for kw in node.keywords if kw.arg == "func"]
-        if callee in ("add_tool", "from_function") and node.args:
-            given.append(node.args[0])
-        if callee == "add_tool":
-            given.extend(kw.value for kw in node.keywords if kw.arg in ("fn", "function", "tool"))
-        names.update(item.id for item in given if isinstance(item, ast.Name))
-    return names
+    `Tool(name, func=fetch, ...)`) or as `from_function`'s first argument.
+    Kept in `_py_tool_entries` beside taint_analysis's entry points."""
+    return registered_by_call(tree)
 
 
 def _is_function_tool(func: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     """Decorated `@function_tool`, the OpenAI Agents SDK's tool decorator,
     bare or called (`@function_tool(name_override=...)`)."""
-    for decorator in func.decorator_list:
-        target = decorator.func if isinstance(decorator, ast.Call) else decorator
-        if _py_callee_name(target).rpartition(".")[2] == "function_tool":
-            return True
-    return False
+    return is_function_tool(func)
 
 
-#: The bases a class-based tool extends, LangChain's and CrewAI's `BaseTool`
-#: and LangChain's `StructuredTool`, and the methods it runs the caller's input
-#: through: `_run` and `_arun`, which a tool writes, and `run` and `arun`,
-#: which it may override.
-_TOOL_CLASS_BASES = frozenset({"BaseTool", "StructuredTool"})
-_TOOL_CLASS_METHODS = frozenset({"_run", "_arun", "run", "arun"})
 #: The parameters of a `call_tool` method that are the caller's: the names the
 #: old list held. A client's bridge takes the server it was configured with
 #: too (`call_tool(self, server, tool_name, arguments)`), which is not.
@@ -1574,63 +1563,11 @@ def _is_call_tool_name(name: str) -> bool:
     return name == "call_tool" or name.endswith("_call_tool")
 
 
-def _base_name(node: ast.AST) -> str:
-    """The name a class base is written as: `Base`, `tools.Base`, with a
-    subscript dropped (`BaseTool[dict]`). A tool base read through a module
-    keeps only its last part, so `langchain.tools.BaseTool` is `BaseTool`."""
-    if isinstance(node, ast.Subscript):
-        node = node.value
-    name = _py_callee_name(node)
-    last = name.rpartition(".")[2]
-    return last if last in _TOOL_CLASS_BASES else name
-
-
 def _class_tool_methods(tree: ast.AST) -> set[int]:
-    """ids of the tool methods of the file's class tools: the classes whose
-    bases reach `BaseTool` or `StructuredTool`, named in place (`BaseTool`,
-    `tools.BaseTool`, `BaseTool[dict]`), under a name the file imports or
-    assigns it as (`from langchain.tools import BaseTool as LCTool`, `LCTool =
-    tools.BaseTool`), or through classes the file defines (`class Search(Base)`
-    with `class Base(BaseTool)`).
-
-    Only a class whose own bases named `BaseTool` used to count, so an
-    indirect subclass, a `StructuredTool` subclass and an aliased or
-    subscripted base had no caller input, where the old name list fired on
-    their `query`. A base another file defines is not followed. The names
-    the file's classes and aliases build on are walked once, out from the
-    tool bases, so classes that each extend the last cost no more than their
-    number, and classes that extend each other end."""
-    classes: list[ast.ClassDef] = []
-    # a name -> the classes and aliases the file writes on top of it
-    built_on: dict[str, list[str]] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ClassDef):
-            classes.append(node)
-            for base in node.bases:
-                built_on.setdefault(_base_name(base), []).append(node.name)
-        elif isinstance(node, ast.ImportFrom):
-            for alias in node.names:
-                if alias.asname:
-                    built_on.setdefault(alias.name, []).append(alias.asname)
-        elif isinstance(node, ast.Assign) and isinstance(node.value, (ast.Name, ast.Attribute)):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    built_on.setdefault(_base_name(node.value), []).append(target.id)
-    tool_names = set(_TOOL_CLASS_BASES)
-    stack = list(_TOOL_CLASS_BASES)
-    while stack:
-        for name in built_on.get(stack.pop(), []):
-            if name not in tool_names:
-                tool_names.add(name)
-                stack.append(name)
-    found: set[int] = set()
-    for node in classes:
-        if any(_base_name(base) in tool_names for base in node.bases):
-            found.update(
-                id(item) for item in node.body
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name in _TOOL_CLASS_METHODS
-            )
-    return found
+    """ids of the tool methods of the file's class tools: a `BaseTool` or
+    `StructuredTool` class's `_run`, `_arun`, `run` and `arun`, and a
+    smolagents tool's `forward` (`_py_tool_entries.class_tool_methods`)."""
+    return {id(method) for method, _framework in class_tool_methods(tree)}
 
 
 def _tool_inputs(node: ast.AST, registered: set[str], class_tools: set[int]) -> set[str] | None:
@@ -1803,6 +1740,18 @@ def _scopes(tree: ast.Module) -> dict[int, _Scope]:
     return calls
 
 
+def _py_follows_redirects(name: str, call: ast.Call) -> bool:
+    """Does this call follow redirects unless told not to? requests, urllib, aiohttp and a
+    `session` do. httpx does not, so `httpx.get` and a `client` are left to the explicit flag.
+    An `allow_redirects=` whose value is not a literal True is taken to say no."""
+    if not (name.startswith(("requests.", "session.")) or name in ("urllib.request.urlopen", "aiohttp.request")):
+        return False
+    for keyword in call.keywords:
+        if keyword.arg == "allow_redirects":
+            return isinstance(keyword.value, ast.Constant) and keyword.value.value is True
+    return True
+
+
 def analyze_python(text: str) -> list[Reach]:
     """Outbound call sites in a Python source, with what each one reaches."""
     try:
@@ -1848,6 +1797,7 @@ def analyze_python(text: str) -> list[Reach]:
             line=getattr(node, "lineno", 0),
             tainted=id(node) in scopes and scopes[id(node)].sets_host(url_arg),
             private_addr=addr_reaching(url_arg),
+            follows_redirects=_py_follows_redirects(name, node),
         ))
     return out
 

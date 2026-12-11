@@ -42,10 +42,12 @@ reported as soon as the feed lists it.
 
 A launch in an MCP client config (`.mcp.json`, `mcp.json` such as
 `.vscode/mcp.json` or `.cursor/mcp.json`, `claude_desktop_config.json`,
-`*.mcp.json`, `*.mcp.yaml`, `*.mcp.yml`) of a PyPI or npm package, through the
+`*.mcp.json`, `*.mcp.yaml`, `*.mcp.yml`, each other client's config at the root, and
+an MCP Registry `server.json` at any depth, whose NuGet package is the
+`dnx Id@version` launch a client builds from it) of a PyPI, npm or NuGet package, through the
 launch grammar AAK-SUPPLY-001 reads (npx, pnpx, bunx, `npm exec`, `pnpm dlx`,
-`yarn dlx`, uvx, `uv tool run`, `pipx run`, and `--with` packages), when the
-launch:
+`yarn dlx`, uvx, `uv tool run`, `pipx run`, `--with` packages, and .NET 10's
+`dnx` and `dotnet tool exec`), when the launch:
 
 - names no version (`npx -y local-commander-agent`, `uvx litellm`);
 - names a tag (`local-commander-agent@latest`), which is whatever the registry
@@ -55,6 +57,16 @@ launch:
 
 and the feed lists particular releases of the package as malicious. Both
 `mcpServers` and VS Code's `servers` map are read.
+
+A `dnx` launch (`dnx Some.Server@1.2.3 --yes`, the config NuGet.org prints for an
+MCP server) pins one release with `@1.2.3`, `--version 1.2.3` or `@[1.2.3]`. A
+NuGet range or floating version (`@[1.0,2.0)`, `@1.*`) is not read and counts
+as able to run any release, and a launch with no version is reported even where
+a local tool manifest (`.config/dotnet-tools.json`) pins the package, which
+dnx would then run. The NuGet packages folder dnx runs a tool from is not read
+by the cache check below; `dotnet nuget locals global-packages --list` prints
+where it is. [Supply-chain files](../reference/supply-chain-files.md) has the
+grammar.
 
 It stays quiet for:
 
@@ -102,8 +114,8 @@ AAK-MALICIOUS-RELEASE-001, with evidence such as
 - A pre-release beside a listed release counts as it when a range is read,
   since ranges are read on release triples.
 - More than ten listed versions per entry are counted, not named.
-- The bundled feed lists two packages with version-specific entries (litellm
-  and local-commander-agent), so without `aak update` nothing else is known.
+- The bundled feed lists three packages with version-specific entries (litellm,
+  local-commander-agent and axios), so without `aak update` nothing else is known.
 - A config over 2 MB.
 
 ## How to fix
@@ -122,6 +134,7 @@ entries.
 |---|---|---|---|
 | local-commander-agent (npm) | MAL-2026-18425, GHSA-7j62-5j84-72fv | 0.3.52 | yes |
 | litellm (PyPI) | MAL-2026-2144 | 1.82.7, 1.82.8, 1.107.0 | yes |
+| axios (npm) | MAL-2026-2307, GHSA-fw8c-xr5c-95f9 | 0.30.4, 1.14.1 | yes |
 
 A finding on the first reads:
 
@@ -132,5 +145,5 @@ local-commander-agent: MAL-2026-18425 (GHSA-7j62-5j84-72fv) lists local-commande
 0.3.52 (https://osv.dev/vulnerability/MAL-2026-18425). An unpinned launch runs whichever
 release the registry or the launcher's cache hands it. Pin a release outside the list,
 and check the launcher cache (`aak scan --include-user-config` reads npx's and uv's).
-Feed: the bundled copy generated 2026-11-01T10:12:39Z.
+Feed: the bundled copy generated 2026-11-10T09:56:21Z.
 ```

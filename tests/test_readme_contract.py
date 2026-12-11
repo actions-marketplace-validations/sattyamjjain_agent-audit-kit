@@ -154,6 +154,10 @@ def test_readme_has_no_relative_links() -> None:
     """
     relative = re.findall(r"\]\((?!https?://|#)([^)]+)\)", _text())
     assert not relative, f"relative links break on PyPI: {sorted(set(relative))[:10]}"
+    # HTML too: the false-positive badge's <a href> was relative until 0.6.34,
+    # and the markdown pattern above never looked at it.
+    html = re.findall(r'(?:href|src)="(?!https?://|#)([^"]+)"', _text())
+    assert not html, f"relative href/src break on PyPI: {sorted(set(html))[:10]}"
 
 
 def test_pyproject_still_points_at_this_readme() -> None:
@@ -207,6 +211,25 @@ def test_every_docs_site_link_has_a_source_page() -> None:
         assert (REPO / "docs" / page).is_file(), (
             f"README links to docs/{page} which does not exist"
         )
+
+
+def test_every_raw_main_url_names_a_file_in_the_tree() -> None:
+    """The demo GIF is served from this repository, not a third-party host.
+
+    It was an asciinema.org SVG until 0.6.33, which GitHub's image proxy could
+    not fetch, so the README showed a broken image. A raw URL works on GitHub
+    and on PyPI; lychee skips it because it 404s until a PR merges, so this
+    checks it against the working tree instead.
+    """
+    raw = "https://raw.githubusercontent.com/sattyamjjain/agent-audit-kit/main/"
+    paths = set(re.findall(re.escape(raw) + r"([A-Za-z0-9_./-]+)", _text()))
+    assert "docs/assets/demo.gif" in paths, "README lost its demo GIF"
+    for path in paths:
+        assert (REPO / path).is_file(), f"README points at {path}, which does not exist"
+
+
+def test_demo_is_not_hosted_on_asciinema() -> None:
+    assert "asciinema.org" not in _text()
 
 
 #: Paths that really are served under the Pages origin. The root is the MCP
@@ -280,12 +303,12 @@ def test_funding_manifest_counts_are_current() -> None:
     import json
 
     from agent_audit_kit import RULE_COUNT
-    from agent_audit_kit.output.pdf_report import _FRAMEWORK_TITLES
+    from agent_audit_kit.output.frameworks import FRAMEWORK_COUNT
 
     text = (REPO / "funding.json").read_text(encoding="utf-8")
     json.loads(text)  # it must also stay valid JSON
     assert f"{RULE_COUNT} rules" in text, "funding.json states a stale rule count"
-    assert f"{len(_FRAMEWORK_TITLES)} compliance frameworks" in text
+    assert f"{FRAMEWORK_COUNT} compliance frameworks" in text
 
 
 def test_count_guard_sees_non_markdown_surfaces() -> None:

@@ -12,6 +12,7 @@ and checks that the rule no longer fires before it writes anything.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -44,25 +45,26 @@ def _fixed(root: Path, name: str, rule_id: str) -> tuple[fix.FixAction | None, s
     ("requirements.txt", "langchain-core<2,>=1\n", "langchain-core>=1.2.22,<2.0.0\n"),
     ("requirements.txt", "langchain-core>=1.0.0,<2.0.0\n", "langchain-core>=1.2.22,<2.0.0\n"),
     ("requirements.txt", "langchain-core~=1.2.0\n", "langchain-core>=1.2.22,<1.3.0\n"),
-    ("requirements.txt", "langchain-core[all]==1.2.21\n", "langchain-core[all]>=1.2.22\n"),
+    # An exact pin stays exact, moved to the fix, as the pin-table recipes move one.
+    ("requirements.txt", "langchain-core[all]==1.2.21\n", "langchain-core[all]==1.2.22\n"),
     ("requirements.txt", 'langchain-core==1.2.21 ; python_version >= "3.9"  # pinned\n',
-     'langchain-core>=1.2.22 ; python_version >= "3.9"  # pinned\n'),
-    ("requirements.txt", "LangChain_Core==1.2.21\n", "LangChain_Core>=1.2.22\n"),
+     'langchain-core==1.2.22 ; python_version >= "3.9"  # pinned\n'),
+    ("requirements.txt", "LangChain_Core==1.2.21\n", "LangChain_Core==1.2.22\n"),
     # One install's lines are raised together; a fixed line and other packages stay.
     ("requirements.txt", "# langchain-core==1.0.0 was here\nlangchain-core>=1.0\nlangchain-core<2\nlangchain==1.1.5\n",
      "# langchain-core==1.0.0 was here\nlangchain-core>=1.2.22\nlangchain-core>=1.2.22,<2.0.0\nlangchain==1.1.5\n"),
-    ("requirements-dev.txt", "pytest\r\nlangchain-core==1.2.21\r\n", "pytest\r\nlangchain-core>=1.2.22\r\n"),
+    ("requirements-dev.txt", "pytest\r\nlangchain-core==1.2.21\r\n", "pytest\r\nlangchain-core==1.2.22\r\n"),
     # pyproject.toml: PEP 621 strings, an extra, a dependency group, Poetry values.
     ("pyproject.toml", _HEAD + 'dependencies = ["fastapi", "langchain-core<1.2.22"]\n',
      _HEAD + 'dependencies = ["fastapi", "langchain-core>=1.2.22"]\n'),
     ("pyproject.toml", _HEAD + "dependencies = [\n  \"langchain-core[all]==1.2.21; python_version >= '3.9'\",\n]\n",
-     _HEAD + "dependencies = [\n  \"langchain-core[all]>=1.2.22; python_version >= '3.9'\",\n]\n"),
+     _HEAD + "dependencies = [\n  \"langchain-core[all]==1.2.22; python_version >= '3.9'\",\n]\n"),
     ("pyproject.toml", _HEAD + '\n[project.optional-dependencies]\nai = ["langchain-core>=1.0"]\n',
      _HEAD + '\n[project.optional-dependencies]\nai = ["langchain-core>=1.2.22"]\n'),
     ("pyproject.toml", _HEAD + '\n[dependency-groups]\ndev = ["langchain-core==1.2.0"]\n',
-     _HEAD + '\n[dependency-groups]\ndev = ["langchain-core>=1.2.22"]\n'),
+     _HEAD + '\n[dependency-groups]\ndev = ["langchain-core==1.2.22"]\n'),
     ("pyproject.toml", _POETRY + 'langchain-core = "^1.2.0"\n', _POETRY + 'langchain-core = ">=1.2.22,<2.0.0"\n'),
-    ("pyproject.toml", _POETRY + "langchain-core = '1.2.21'\n", _POETRY + "langchain-core = '>=1.2.22'\n"),
+    ("pyproject.toml", _POETRY + "langchain-core = '1.2.21'\n", _POETRY + "langchain-core = '1.2.22'\n"),
     ("pyproject.toml", _POETRY + 'langchain-core = { version = "<1.2.22", extras = ["all"] }\n',
      _POETRY + 'langchain-core = { version = ">=1.2.22", extras = ["all"] }\n'),
 ])
@@ -73,30 +75,30 @@ def test_langchain_core_fix_clears_the_rule(tmp_path: Path, name: str, before: s
     assert action is not None and action.applied, action
     assert text == after
     assert not _fires(tmp_path, "AAK-LANGCHAIN-001")
-    assert "Raised" in action.description and ">=1.2.22" in action.description
+    assert "Raised" in action.description and "1.2.22" in action.description
 
 
 def test_both_langchain_core_fixes_leave_the_higher_floor(tmp_path: Path) -> None:
     """AAK-LANGCHAIN-003 runs after -001 has raised the line, and finds nothing to do."""
-    (tmp_path / "requirements.txt").write_text("langchain-core==0.3.10\nrequests==2.31.0\n", encoding="utf-8")
+    (tmp_path / "requirements.txt").write_bytes(("langchain-core==0.3.10\nrequests==2.31.0\n").encode("utf-8"))
     for rule_id in ("AAK-LANGCHAIN-001", "AAK-LANGCHAIN-003"):
         fix._apply_fix(tmp_path, rule_id, "requirements.txt", dry_run=False)
-    assert (tmp_path / "requirements.txt").read_text(encoding="utf-8") == "langchain-core>=1.2.22\nrequests==2.31.0\n"
+    assert (tmp_path / "requirements.txt").read_text(encoding="utf-8") == "langchain-core==1.2.22\nrequests==2.31.0\n"
     for rule_id in ("AAK-LANGCHAIN-003", "AAK-LANGCHAIN-001"):
-        (tmp_path / "requirements.txt").write_text("langchain-core==0.3.10\n", encoding="utf-8")
+        (tmp_path / "requirements.txt").write_bytes(("langchain-core==0.3.10\n").encode("utf-8"))
         fix._apply_fix(tmp_path, rule_id, "requirements.txt", dry_run=False)
-    assert (tmp_path / "requirements.txt").read_text(encoding="utf-8") == "langchain-core>=1.2.22\n"
+    assert (tmp_path / "requirements.txt").read_text(encoding="utf-8") == "langchain-core==1.2.22\n"
 
 
 @pytest.mark.parametrize(("name", "before", "after"), [
-    ("requirements.txt", "mcp-neo4j-cypher[all]==0.5.0\n", "mcp-neo4j-cypher[all]>=0.6.0\n"),
+    ("requirements.txt", "mcp-neo4j-cypher[all]==0.5.0\n", "mcp-neo4j-cypher[all]==0.6.0\n"),
     ("dev-requirements.txt", "mcp-neo4j-cypher<0.6.0\n", "mcp-neo4j-cypher>=0.6.0\n"),
     ("pyproject.toml", _HEAD + 'dependencies = ["mcp-neo4j-cypher>=0.4,<1"]\n',
      _HEAD + 'dependencies = ["mcp-neo4j-cypher>=0.6.0,<1.0.0"]\n'),
     ("pyproject.toml", _POETRY + 'mcp-neo4j-cypher = "^0.5.0"\n', _POETRY + 'mcp-neo4j-cypher = ">=0.6.0"\n'),
 ])
 def test_neo4j_fix_clears_the_rule(tmp_path: Path, name: str, before: str, after: str) -> None:
-    (tmp_path / name).write_text(before, encoding="utf-8")
+    (tmp_path / name).write_bytes((before).encode("utf-8"))
     assert _fires(tmp_path, "AAK-NEO4J-001")
     action, text = _fixed(tmp_path, name, "AAK-NEO4J-001")
     assert action is not None and action.applied, action
@@ -120,7 +122,7 @@ def test_neo4j_fix_clears_the_rule(tmp_path: Path, name: str, before: str, after
      'tag = "langchain-core==1.2.21" }\n', "git reference or URL"),
 ])
 def test_a_declaration_it_cannot_rewrite_is_left_and_named(tmp_path: Path, name: str, before: str, why: str) -> None:
-    (tmp_path / name).write_text(before, encoding="utf-8")
+    (tmp_path / name).write_bytes((before).encode("utf-8"))
     assert _fires(tmp_path, "AAK-LANGCHAIN-001")
     action, text = _fixed(tmp_path, name, "AAK-LANGCHAIN-001")
     assert action is not None and not action.applied
@@ -133,7 +135,7 @@ def test_one_declaration_it_cannot_rewrite_leaves_the_whole_file(tmp_path: Path)
     """Raising line 1 alone would leave `>=1.2.22` beside `==1.2.21`, a file pip cannot
     install, so a manifest is rewritten whole or not at all."""
     before = "langchain-core>=1.0\nlangchain-core==1.2.21 --hash=sha256:00ff\n"
-    (tmp_path / "requirements.txt").write_text(before, encoding="utf-8")
+    (tmp_path / "requirements.txt").write_bytes((before).encode("utf-8"))
     action, text = _fixed(tmp_path, "requirements.txt", "AAK-LANGCHAIN-001")
     assert action is not None and not action.applied
     assert text == before
@@ -141,7 +143,7 @@ def test_one_declaration_it_cannot_rewrite_leaves_the_whole_file(tmp_path: Path)
 
 
 def test_dry_run_proposes_without_writing(tmp_path: Path) -> None:
-    (tmp_path / "requirements.txt").write_text("langchain-core<1.2.22\n", encoding="utf-8")
+    (tmp_path / "requirements.txt").write_bytes(("langchain-core<1.2.22\n").encode("utf-8"))
     action = fix._apply_fix(tmp_path, "AAK-LANGCHAIN-001", "requirements.txt", dry_run=True)
     assert action is not None and not action.applied
     assert "Raised 1" in action.description
@@ -156,17 +158,17 @@ def test_dry_run_proposes_without_writing(tmp_path: Path) -> None:
     ("app.py", "from langchain_core.prompts import load_prompt\n"),
 ])
 def test_nothing_to_raise_writes_nothing(tmp_path: Path, name: str, body: str) -> None:
-    (tmp_path / name).write_text(body, encoding="utf-8")
+    (tmp_path / name).write_bytes((body).encode("utf-8"))
     action, text = _fixed(tmp_path, name, "AAK-LANGCHAIN-001")
     assert action is not None and not action.applied
     assert text == body
 
 
 def test_run_fixes_agrees_with_the_rules(tmp_path: Path) -> None:
-    (tmp_path / "requirements.txt").write_text(
-        "langchain-core[all]<1.2.22\nmcp-neo4j-cypher>=0.4\n", encoding="utf-8")
-    (tmp_path / "pyproject.toml").write_text(_POETRY + 'langchain-core = "^1.2.0"\n', encoding="utf-8")
-    fix.run_fixes(tmp_path)
+    (tmp_path / "requirements.txt").write_bytes((
+        "langchain-core[all]<1.2.22\nmcp-neo4j-cypher>=0.4\n").encode("utf-8"))
+    (tmp_path / "pyproject.toml").write_bytes((_POETRY + 'langchain-core = "^1.2.0"\n').encode("utf-8"))
+    fix.run_fixes(tmp_path, unsafe_fixes=True)
     for rule_id in ("AAK-LANGCHAIN-001", "AAK-LANGCHAIN-003", "AAK-NEO4J-001"):
         assert not _fires(tmp_path, rule_id), rule_id
 
@@ -175,8 +177,8 @@ def test_a_crafted_requirements_file_raises_in_linear_time(tmp_path: Path) -> No
     """8,000 lines that each exclude a release: every one admits an affected release
     and is raised, and the result is checked against the rule once. The bound is
     loose for slow CI runners."""
-    (tmp_path / "requirements.txt").write_text(
-        "".join(f"langchain-core!=0.{i}.0\n" for i in range(8_000)), encoding="utf-8")
+    (tmp_path / "requirements.txt").write_bytes((
+        "".join(f"langchain-core!=0.{i}.0\n" for i in range(8_000))).encode("utf-8"))
     started = time.perf_counter()
     action, text = _fixed(tmp_path, "requirements.txt", "AAK-LANGCHAIN-001")
     assert time.perf_counter() - started < 5.0
@@ -185,13 +187,19 @@ def test_a_crafted_requirements_file_raises_in_linear_time(tmp_path: Path) -> No
 
 
 def test_a_manifest_over_the_limit_is_left_alone(tmp_path: Path) -> None:
-    """The rules do not read a manifest over 2 MB, so the fix does not rewrite one."""
-    before = "x\n" * 1_100_000 + "langchain-core==1.2.21\n"
-    (tmp_path / "requirements.txt").write_text(before, encoding="utf-8")
-    action, text = _fixed(tmp_path, "requirements.txt", "AAK-LANGCHAIN-001")
+    """The rules do not read a manifest over 2 MB, so the fix does not rewrite one.
+
+    The file is compared by its digest. A failed `==` between two 1.1M-line strings
+    has pytest explain it with `difflib.ndiff`, which is quadratic: when this test
+    wrote the file with `write_text`, CRLF on Windows, the comparison failed there
+    and the leg sat in the explanation until the job's 60-minute timeout."""
+    before = ("x\n" * 1_100_000 + "langchain-core==1.2.21\n").encode("utf-8")
+    (tmp_path / "requirements.txt").write_bytes(before)
+    action = fix._apply_fix(tmp_path, "AAK-LANGCHAIN-001", "requirements.txt", dry_run=False)
     assert action is not None and not action.applied
     assert "over 2 MB" in action.description
-    assert text == before
+    after = (tmp_path / "requirements.txt").read_bytes()
+    assert (len(after), hashlib.sha256(after).hexdigest()) == (len(before), hashlib.sha256(before).hexdigest())
 
 
 @pytest.mark.parametrize("target", ["outside the project", "inside the project"])
@@ -220,7 +228,7 @@ def test_a_symlinked_manifest_is_refused_and_its_target_left_alone(tmp_path: Pat
 _FIX_CHILD = (
     "import os, sys\n"
     "from pathlib import Path\n"
-    "from agent_audit_kit import fix\n"
+    "from agent_audit_kit.autofix import dependency_pins as fix\n"
     "from agent_audit_kit.scanners import _dependency_pins\n"
     "root, how = Path(sys.argv[1]), sys.argv[2]\n"
     "path = root / 'requirements.txt'\n"
@@ -229,8 +237,8 @@ _FIX_CHILD = (
     "    fix._write_refusal = lambda *args: looks.append(1) if not looks else real(*args)\n"
     "if how == 'swap':\n"
     "    real = _dependency_pins.raise_to_fix\n"
-    "    def swapping(*args):\n"
-    "        result = real(*args)\n"
+    "    def swapping(*args, **kwargs):\n"
+    "        result = real(*args, **kwargs)\n"
     "        path.unlink()\n"
     "        os.mkfifo(path)\n"
     "        return result\n"
@@ -255,7 +263,7 @@ def test_a_fifo_named_like_the_manifest_is_refused_without_blocking(tmp_path: Pa
     if how != "swap":
         os.mkfifo(tmp_path / "requirements.txt")
     else:
-        (tmp_path / "requirements.txt").write_text("langchain-core==1.2.21\n", encoding="utf-8")
+        (tmp_path / "requirements.txt").write_bytes(("langchain-core==1.2.21\n").encode("utf-8"))
     package_root = Path(agent_audit_kit.__file__).resolve().parent.parent
     done = subprocess.run(
         [sys.executable, "-c", _FIX_CHILD, str(tmp_path), how], capture_output=True, text=True, timeout=30,

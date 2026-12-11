@@ -14,9 +14,12 @@ agent-audit-kit scan examples/vulnerable-configs/01-no-auth-remote/
 bash examples/run-all-examples.sh
 ```
 
+A default scan exits 1 on an example with a CRITICAL finding, as `aak scan`
+fails on CRITICAL by default; add `--fail-on none` when you only want the report.
+
 ## Vulnerable Configs
 
-11 intentionally vulnerable configurations covering 10 of the 13 security categories. Each directory contains the vulnerable files and an `expected-findings.json` listing the rules that should trigger.
+13 intentionally vulnerable configurations covering 10 of the 14 security categories. Each directory contains the vulnerable files and an `expected-findings.json` listing the rules that should trigger.
 
 | # | Example | Rules Triggered | OWASP MCP | OWASP Agentic | CVE Reference |
 |---|---------|----------------|-----------|---------------|---------------|
@@ -43,6 +46,10 @@ OWASP risk. Row 11's ids come from `AAK-SUPPLY-004`; the licence rules carry non
 ## Case Studies
 
 - [**damn-vulnerable-MCP-server Patterns**](case-studies/damn-vulnerable-mcp/) — Scans configs inspired by the DVMCP project (1,277+ stars), the recognized MCP security testbed.
+
+## Custom Rules
+
+[`custom-rules/`](custom-rules/) holds five rule files of a team's own checks, one or more per target (MCP server, hook, skill, instruction file), each with its annotated samples in the `X.test/` folder beside it. `aak rule test examples/custom-rules --strict` runs them; [docs/custom-rules.md](../docs/custom-rules.md) is the reference.
 
 ## CI/CD Integration
 

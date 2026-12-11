@@ -38,7 +38,7 @@ def test_supply_chain_pinned_not_flagged(tmp_path: Path) -> None:
         "mcpServers": {
             "pinned": {
                 "command": "npx",
-                "args": ["@modelcontextprotocol/server-filesystem@2025.1.1", "/data"]
+                "args": ["@modelcontextprotocol/server-filesystem@2.1.0", "/data"]
             }
         }
     }
@@ -56,8 +56,8 @@ def test_known_vulnerable_package(tmp_path: Path) -> None:
         "lockfileVersion": 3,
         "packages": {
             "node_modules/axios": {
-                "version": "1.7.2",
-                "resolved": "https://registry.npmjs.org/axios/-/axios-1.7.2.tgz"
+                "version": "1.14.1",
+                "resolved": "https://registry.npmjs.org/axios/-/axios-1.14.1.tgz"
             }
         }
     }
@@ -65,7 +65,7 @@ def test_known_vulnerable_package(tmp_path: Path) -> None:
     (tmp_path / "package.json").write_text('{"name":"test","version":"1.0.0"}')
     findings, _ = scan(tmp_path)
     supply002 = [f for f in findings if f.rule_id == "AAK-SUPPLY-002"]
-    assert len(supply002) > 0, "Known vulnerable axios version should be detected"
+    assert len(supply002) > 0, "A malicious axios release should be detected"
 
 
 def test_dangerous_install_scripts(project_with_package_risks: Path) -> None:
@@ -458,8 +458,8 @@ def test_version_in_range_boundary_above() -> None:
 def test_python_version_range_lower_bound_trips(tmp_path: Path, python_table: str) -> None:
     """End-to-end version-range check: pin exactly at the lower bound
     of an affected range must produce AAK-SUPPLY-002."""
-    # axios >=1.7.0 <1.7.4 is the seeded range in KNOWN_VULNERABLE_PACKAGES
-    # but axios is npm-only, and the PyPI table is empty: use the stand-in.
+    # The seeded entries in KNOWN_VULNERABLE_PACKAGES are npm-only, and the PyPI
+    # table is empty: use the stand-in.
     (tmp_path / "requirements.txt").write_text(f"{python_table}==1.5.0\n")  # below 2.1.0
     findings, _ = scan(tmp_path)
     supply002 = [f for f in findings if f.rule_id == "AAK-SUPPLY-002"]
@@ -603,14 +603,14 @@ def test_npm_lockfile_v1_format(tmp_path: Path) -> None:
         "name": "test",
         "lockfileVersion": 1,
         "dependencies": {
-            "axios": {"version": "1.7.2"},
+            "axios": {"version": "1.14.1"},
         },
     }
     (tmp_path / "package-lock.json").write_text(json.dumps(lockfile))
     (tmp_path / "package.json").write_text('{"name":"test","version":"1.0.0"}')
     findings, _ = scan(tmp_path)
     supply002 = [f for f in findings if f.rule_id == "AAK-SUPPLY-002"]
-    assert len(supply002) > 0, "Vulnerable axios in v1 lockfile should be detected"
+    assert len(supply002) > 0, "A malicious axios in a v1 lockfile should be detected"
 
 
 def test_npm_lockfile_typosquat_detection(tmp_path: Path) -> None:
@@ -847,11 +847,11 @@ def _write_padded_package_lock(path: Path, minimum_bytes: int, packages: dict) -
 
 def test_a_package_lock_over_1mb_is_read(tmp_path: Path) -> None:
     _write_padded_package_lock(
-        tmp_path / "package-lock.json", 1_100_000, {"node_modules/axios": {"version": "1.7.2"}}
+        tmp_path / "package-lock.json", 1_100_000, {"node_modules/axios": {"version": "1.14.1"}}
     )
     findings, _ = scan(tmp_path)
     supply002 = [f.evidence for f in findings if f.rule_id == "AAK-SUPPLY-002"]
-    assert any(e.startswith("axios@1.7.2") for e in supply002), supply002
+    assert any(e.startswith("axios@1.14.1") for e in supply002), supply002
     assert [f for f in findings if f.rule_id == "AAK-SUPPLY-005"], "the count was skipped too"
 
 
@@ -885,7 +885,7 @@ def test_a_lockfile_over_the_limit_is_not_read(tmp_path: Path, monkeypatch: pyte
     from agent_audit_kit.scanners import supply_chain
 
     _write_padded_package_lock(
-        tmp_path / "package-lock.json", 60_000, {"node_modules/axios": {"version": "1.7.2"}}
+        tmp_path / "package-lock.json", 60_000, {"node_modules/axios": {"version": "1.14.1"}}
     )
     rules = ("AAK-SUPPLY-002", "AAK-SUPPLY-005")
     assert {f.rule_id for f in scan(tmp_path)[0]} >= set(rules), "the file is reportable"
@@ -1011,18 +1011,20 @@ def test_a_crafted_lockfile_indexes_in_linear_time(filename: str) -> None:
 
 
 def test_a_pypi_launch_is_not_looked_up_in_the_npm_table(tmp_path: Path) -> None:
-    """uvx reads `axios@1.7.2` as a PyPI project, which the npm table says
+    """uvx reads `axios@1.14.1` as a PyPI project, which the npm table says
     nothing about; npx reads it as the npm package the table lists. (This was
     `openclaw@2.0.0`: uvx reads that as the cmdop CLI installer on PyPI.)"""
     def supply006(command: str) -> list[str]:
-        config = {"mcpServers": {"x": {"command": command, "args": ["axios@1.7.2"]}}}
+        config = {"mcpServers": {"x": {"command": command, "args": ["axios@1.14.1"]}}}
         (tmp_path / ".mcp.json").write_text(json.dumps(config))
         return [f.evidence for f in scan(tmp_path)[0] if f.rule_id == "AAK-SUPPLY-006"]
 
     assert supply006("uvx") == []
     assert supply006("uv tool run") == []
+    # dnx reads a NuGet package id, which the npm table says nothing about either.
+    assert supply006("dnx") == []
     hits = supply006("npx")
-    assert len(hits) == 1 and hits[0].startswith("Server 'x' uses axios@1.7.2"), hits
+    assert len(hits) == 1 and hits[0].startswith("Server 'x' uses axios@1.14.1"), hits
 
 
 def test_the_npm_openclaw_placeholder_is_not_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1030,7 +1032,7 @@ def test_the_npm_openclaw_placeholder_is_not_reported(tmp_path: Path, monkeypatc
     `0.0.1`, an empty placeholder: OpenClaw publishes calendar versions, which its
     CVE pins read with NVD's ranges. Neither rule reports the placeholder now. The
     bundled database is read, not one an earlier `aak update` cached."""
-    monkeypatch.setattr("agent_audit_kit.vuln_db.CACHED_DB", tmp_path / "no-cache" / "vuln_db.json")
+    monkeypatch.setenv("AAK_HOME", str(tmp_path / "no-cache"))
     lock = {"lockfileVersion": 3, "packages": {"node_modules/openclaw": {"version": "0.0.1"}}}
     (tmp_path / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
     config = {"mcpServers": {"claw": {"command": "npx", "args": ["-y", "openclaw@0.0.1"]}}}
@@ -1418,23 +1420,39 @@ def test_an_ignored_path_takes_only_its_own_findings(tmp_path: Path) -> None:
 
 
 def test_a_config_only_aak_mcp_007_reads_keeps_it(tmp_path: Path) -> None:
-    _write(tmp_path, ".windsurf/mcp.json", {"mcpServers": {"fs": _NPX}})
+    """`.claude/mcp.json` is no client's config, so it is not in
+    `discovery.MCP_SERVER_CONFIGS` and AAK-SUPPLY-001 does not read it; the
+    `*mcp*.json` glob AAK-MCP-007 reads does. This used `.windsurf/mcp.json`,
+    which AAK-SUPPLY-001 now reads as it reads `.mcp.json`."""
+    _write(tmp_path, ".claude/mcp.json", {"mcpServers": {"fs": _NPX}})
     assert _launches(tmp_path) == [("AAK-MCP-007", "low", _NPX_EVIDENCE)]
 
 
+def test_windsurf_gets_the_root_verdict(tmp_path: Path) -> None:
+    _write(tmp_path, ".windsurf/mcp.json", {"mcpServers": {"fs": _NPX}})
+    assert [rule for rule, _, _ in _launches(tmp_path)] == ["AAK-SUPPLY-001"]
+
+
 def test_the_same_spec_under_another_server_is_another_launch(tmp_path: Path) -> None:
-    """Server `b` passes `some-mcp-server` as an argument to a pinned package, so
-    AAK-SUPPLY-001 does not report it there. Both findings name the first line that
-    holds the spec, which is why the line is not what a launch is matched on."""
+    """A launch is its server and its spec: AAK-SUPPLY-001 on server `a` stands
+    down no AAK-MCP-007 on server `b`. Both findings name the first line that
+    holds the spec, which is why the line is not what a launch is matched on.
+
+    This read a server argument (`other-mcp-server@1.0.0 some-mcp-server`), which
+    AAK-MCP-007 judged as a package; it now judges only the launched package, as
+    AAK-SUPPLY-001 does, so the two rules' findings are taken from one server each.
+    """
     _write(tmp_path, ".mcp.json", {"mcpServers": {
         "a": {"command": "npx", "args": ["-y", "some-mcp-server"]},
-        "b": {"command": "npx", "args": ["-y", "other-mcp-server@1.0.0", "some-mcp-server"]},
+        "b": {"command": "npx", "args": ["-y", "some-mcp-server"]},
     }})
-    result = run_scan(tmp_path)
+    mcp007 = [f for f in mcp_config.scan(tmp_path)[0]
+              if f.rule_id == "AAK-MCP-007" and f.evidence.startswith("Server 'b'")]
+    supply001 = [f for f in supply_chain.scan(tmp_path)[0]
+                 if f.rule_id == "AAK-SUPPLY-001" and f.evidence.startswith("Server 'a'")]
     found = sorted(
         (f.rule_id, f.line_number, f.evidence)
-        for f in result.findings
-        if f.rule_id in _LAUNCH_RULES
+        for f in _drop_launches_supply_chain_reports(mcp007 + supply001)
     )
     assert found == [
         ("AAK-MCP-007", 7, "Server 'b' arg: some-mcp-server (no version pin)"),
@@ -1517,8 +1535,8 @@ def _supply_006(root: Path) -> list[tuple[str, str]]:
 
 def test_supply_006_reads_a_vscode_servers_map() -> None:
     [(path, evidence)] = _supply_006(_SUPPLY_006_VSCODE / "detecting")
-    assert path == str(Path(".vscode") / "mcp.json")
-    assert evidence.startswith("Server 'claw' uses axios@1.7.2")
+    assert path == ".vscode/mcp.json"
+    assert evidence.startswith("Server 'claw' uses axios@1.14.1")
 
 
 def test_supply_006_passes_a_fixed_release_in_a_vscode_servers_map() -> None:
@@ -1527,12 +1545,12 @@ def test_supply_006_passes_a_fixed_release_in_a_vscode_servers_map() -> None:
 
 def test_supply_006_reads_both_maps_of_the_root_config(tmp_path: Path) -> None:
     config = {
-        "mcpServers": {"a": {"command": "npx", "args": ["axios@1.7.3"]}},
-        "servers": {"b": {"command": "npx", "args": ["axios@1.7.2"]}},
+        "mcpServers": {"a": {"command": "npx", "args": ["axios@0.30.4"]}},
+        "servers": {"b": {"command": "npx", "args": ["axios@1.14.1"]}},
     }
     (tmp_path / ".mcp.json").write_text(json.dumps(config), encoding="utf-8")
     hits = [evidence.split(" — ")[0] for _, evidence in _supply_006(tmp_path)]
-    assert hits == ["Server 'a' uses axios@1.7.3", "Server 'b' uses axios@1.7.2"]
+    assert hits == ["Server 'a' uses axios@0.30.4", "Server 'b' uses axios@1.14.1"]
 
 
 _SUPPLY_001_CONFIGS = (".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".amazonq/mcp.json", "mcp.json")
@@ -1543,16 +1561,150 @@ def test_supply_006_reads_every_config_supply_001_reads(tmp_path: Path, rel: str
     """It read .mcp.json and .vscode/mcp.json only, so the same vulnerable launch
     in Cursor's, Amazon Q's or the root mcp.json was never looked up, though
     AAK-SUPPLY-001 judged its pin in all five."""
-    _write(tmp_path, rel, {"mcpServers": {"x": {"command": "npx", "args": ["-y", "axios@1.7.2"]}}})
-    assert [path for path, _ in _supply_006(tmp_path)] == [str(Path(rel))]
-    _write(tmp_path, rel, {"servers": {"x": {"command": "npx", "args": ["-y", "axios@1.7.4"]}}})
+    _write(tmp_path, rel, {"mcpServers": {"x": {"command": "npx", "args": ["-y", "axios@1.14.1"]}}})
+    assert [path for path, _ in _supply_006(tmp_path)] == [rel]
+    _write(tmp_path, rel, {"servers": {"x": {"command": "npx", "args": ["-y", "axios@1.14.0"]}}})
     assert _supply_006(tmp_path) == []
 
 
 def test_supply_006_reads_a_jsonc_cursor_config(tmp_path: Path) -> None:
     (tmp_path / ".cursor").mkdir()
     (tmp_path / ".cursor" / "mcp.json").write_text(
-        '{\n  // Cursor allows comments\n  "mcpServers": {"x": {"command": "npx", "args": ["axios@1.7.3",],},},\n}\n',
+        '{\n  // Cursor allows comments\n  "mcpServers": {"x": {"command": "npx", "args": ["axios@0.30.4",],},},\n}\n',
         encoding="utf-8",
     )
-    assert [path for path, _ in _supply_006(tmp_path)] == [str(Path(".cursor") / "mcp.json")]
+    assert [path for path, _ in _supply_006(tmp_path)] == [".cursor/mcp.json"]
+
+
+# --- the older pins read a git tag only after a bare `@` (#1060) --------------
+#
+# DORIS-001, EXCEL-MCP-001, the LiteLLM pin, the gateway-registry pin and the
+# Serena pin read a requirement's version through `_vcs_tag_version`, which takes
+# only `@v1.2.3` or `@1.2.3`; `_dependency_pins._pip_reference`, which the CVE pin
+# table uses, also reads `@refs/tags/v1.2.3` and an archive's file name. The three
+# pins that need a stated version miss such a requirement below the fix; the two
+# that report an unversioned reference report one at the fix. Each rule says so.
+
+_OLDER_PINS = {
+    # rule: (package, repository, below the fix, the fix, needs a stated version)
+    "AAK-DORIS-001": ("apache-doris-mcp-server", "apache/doris-mcp-server", "0.6.0", "0.6.1", True),
+    "AAK-EXCEL-MCP-001": ("excel-mcp-server", "haris-musa/excel-mcp-server", "0.1.7", "0.1.8", True),
+    "AAK-LITELLM-CVE-2026-30623-PIN-001": ("litellm", "BerriAI/litellm", "1.83.6", "1.83.7", True),
+    "AAK-MCP-GATEWAY-REGISTRY-CVE-2026-14471-001": (
+        "mcp-gateway-registry", "agentic-community/mcp-gateway-registry", "1.0.12", "1.0.13", False),
+    "AAK-MCP-SERENA-CVE-2026-49471-001": ("serena-agent", "oraios/serena", "1.5.1", "1.5.2", False),
+}
+
+
+def _older_pin_fires(tmp_path: Path, rule_id: str, requirement: str) -> bool:
+    root = tmp_path / f"p{sum(1 for _ in tmp_path.iterdir())}"
+    root.mkdir()
+    (root / "requirements.txt").write_text(requirement + "\n", encoding="utf-8")
+    return rule_id in {f.rule_id for f in scan(root)[0]}
+
+
+@pytest.mark.parametrize("rule_id", sorted(_OLDER_PINS))
+def test_an_older_pin_reads_a_tag_only_after_a_bare_at(tmp_path: Path, rule_id: str) -> None:
+    from agent_audit_kit.rules.builtin import get_rule
+    from agent_audit_kit.scanners._dependency_pins import _pip_reference
+
+    package, repo, below, fixed, needs_version = _OLDER_PINS[rule_id]
+    git = f"{package} @ git+https://github.com/{repo}"
+    assert _older_pin_fires(tmp_path, rule_id, f"{git}@v{below}")
+    assert not _older_pin_fires(tmp_path, rule_id, f"{git}@v{fixed}")
+    for version in (below, fixed):
+        unread = (
+            f"{git}@refs/tags/v{version}",
+            f"{package} @ https://github.com/{repo}/archive/refs/tags/v{version}.tar.gz",
+            f"{package} @ https://files.example.com/{package}-{version}.tar.gz",
+        )
+        for requirement in unread:
+            assert _pip_reference(requirement) == f"=={version}", requirement
+            # Read as no version: missed by a pin that needs one, reported as
+            # unpinned by one that reports an unversioned reference.
+            assert _older_pin_fires(tmp_path, rule_id, requirement) is not needs_version, requirement
+    text = get_rule(rule_id).limitations
+    assert "`@refs/tags/v" in text and "archive's file name" in text
+
+
+# ---- AAK-SUPPLY-001 on the image a `docker run` / `podman run` server starts ----
+# Through 0.6.36 `npx -y pkg@latest` reported AAK-SUPPLY-001 and `docker run ... mcp/github:latest`
+# reported nothing here. A tag, `latest` or a version, can be moved; only a sha256 digest pins.
+
+_DIGEST = "sha256:" + "0123456789abcdef" * 4
+
+
+def _docker(tmp_path: Path, args: list[str], command: str = "docker", location: str = ".mcp.json") -> Path:
+    target = tmp_path / location
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps({"mcpServers": {"github": {"command": command, "args": args}}}, indent=2))
+    return tmp_path
+
+
+def _supply_001(root: Path) -> list[tuple[str, int | None]]:
+    return [(f.evidence, f.line_number) for f in scan(root)[0] if f.rule_id == "AAK-SUPPLY-001"]
+
+
+@pytest.mark.parametrize(("image", "problem"), [
+    ("mcp/github", "no tag or digest, so `latest`"),
+    ("mcp/github:latest", "floating tag `latest`"),
+    ("mcp/github:1.4.0", "tag `1.4.0` without a sha256 digest"),
+])
+def test_an_image_without_a_digest_is_reported(tmp_path: Path, image: str, problem: str) -> None:
+    root = _docker(tmp_path, ["run", "-i", "--rm", "-e", "GITHUB_TOKEN", image])
+    lines = (root / ".mcp.json").read_text().splitlines()
+    found = _supply_001(root)
+    assert [e for e, _ in found] == [launch_evidence("github", image, problem)]
+    assert image in lines[found[0][1] - 1]
+
+
+@pytest.mark.parametrize("image", [f"mcp/github@{_DIGEST}", f"mcp/github:1.4.0@{_DIGEST}"])
+def test_an_image_pinned_by_digest_is_not_reported(tmp_path: Path, image: str) -> None:
+    assert _supply_001(_docker(tmp_path, ["run", "-i", "--rm", image])) == []
+
+
+@pytest.mark.parametrize("command", ["docker", "podman", "/usr/local/bin/docker"])
+def test_options_and_their_values_before_the_image_are_skipped(tmp_path: Path, command: str) -> None:
+    args = ["run", "-i", "--rm", "-e", "X", "-v", "/a:/b", "--name", "gh", "--env-file", ".env", "-p", "1:2",
+            "--network=host", "mcp/github:latest", "stdio", "--toolsets", "all"]
+    assert [e for e, _ in _supply_001(_docker(tmp_path, args, command))] == [
+        launch_evidence("github", "mcp/github:latest", "floating tag `latest`"),
+    ]
+
+
+def test_the_inline_command_form_is_read(tmp_path: Path) -> None:
+    (tmp_path / ".mcp.json").write_text(json.dumps({"servers": {"github": {
+        "type": "stdio", "command": "docker run -i --rm mcp/github"}}}))
+    assert [e for e, _ in _supply_001(tmp_path)] == [
+        launch_evidence("github", "mcp/github", "no tag or digest, so `latest`"),
+    ]
+
+
+@pytest.mark.parametrize(("command", "args"), [
+    ("docker", ["exec", "-i", "mcp-github", "server"]),
+    ("docker", ["compose", "run", "--rm", "github"]),
+    ("podman", ["run", "--rootfs", "/srv/root", "/bin/server"]),
+    ("nerdctl", ["run", "-i", "mcp/github"]),
+    ("sh", ["-c", "docker run -i --rm mcp/github"]),
+    ("docker", ["run", "-i", "--rm", "${input:image}"]),
+    ("docker", ["run", "-i", "--rm", "ghcr.io/x/y@__IMAGE_DIGEST__"]),
+])
+def test_what_the_image_reader_does_not_judge(tmp_path: Path, command: str, args: list[str]) -> None:
+    assert _supply_001(_docker(tmp_path, args, command)) == []
+
+
+def test_a_docker_launch_is_one_finding_after_the_engine_passes(tmp_path: Path) -> None:
+    """AAK-MCP-007 reads only npx-family launchers, and no rule that stands AAK-SUPPLY-001 down
+    (AAK-MALICIOUS-RELEASE-002, AAK-KNOWN-VULN-003) reports a container launch, so the launch
+    keeps exactly one finding; an npx launch beside it keeps its own one."""
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {
+        "github": {"command": "docker", "args": ["run", "-i", "--rm", "mcp/github:latest"]},
+        "fs": {"command": "npx", "args": ["-y", "some-mcp-server@latest"]},
+    }}))
+    found = [(f.rule_id, f.evidence) for f in run_scan(project_root=tmp_path).findings
+             if f.rule_id in {"AAK-SUPPLY-001", "AAK-MCP-007", "AAK-MALICIOUS-RELEASE-002", "AAK-KNOWN-VULN-003"}]
+    assert sorted(found) == [
+        ("AAK-SUPPLY-001", launch_evidence("fs", "some-mcp-server@latest", "floating tag `latest`")),
+        ("AAK-SUPPLY-001", launch_evidence("github", "mcp/github:latest", "floating tag `latest`")),
+    ]
+    assert launch_subject(sorted(found)[1][1]) == "Server 'github' arg: mcp/github:latest"

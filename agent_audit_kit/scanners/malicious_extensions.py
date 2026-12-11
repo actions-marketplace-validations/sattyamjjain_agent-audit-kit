@@ -45,11 +45,12 @@ import re
 from pathlib import Path
 from typing import Iterator
 
+from agent_audit_kit import surfaces
 from agent_audit_kit.malicious_feed import ExtensionRelease, Feed, load_feed
 from agent_audit_kit.models import Finding
 
 from ._dependency_pins import read_text
-from ._helpers import SKIP_DIRS, in_skip_dir, loads_json, loads_jsonc, make_finding
+from ._helpers import in_skip_dir, kept_dirs, loads_json, loads_jsonc, make_finding, refuse
 
 RULE = "AAK-MALICIOUS-EXTENSION-001"
 
@@ -112,13 +113,27 @@ def extension_dirs(home: Path) -> Iterator[tuple[str, Path]]:
 
 
 def _sha256(path: Path) -> str | None:
-    """The SHA-256 of a regular file up to `MAX_HASHED_BYTES`, else None."""
+    """The SHA-256 of a regular file up to `MAX_HASHED_BYTES`, else None.
+
+    The cap holds in the read as well as in the stat: a file whose size says it
+    is within the cap but whose bytes run past it (it grew after the stat, or
+    the filesystem misreports it) is refused (see `_helpers.refuse`) as soon as
+    the read passes the cap, where the stat-then-read hashed it whole (#1060).
+    """
     try:
         if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_HASHED_BYTES:
             return None
         digest = hashlib.sha256()
+        seen = 0
         with path.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(_CHUNK), b""):
+            while True:
+                chunk = handle.read(min(_CHUNK, MAX_HASHED_BYTES + 1 - seen))
+                if not chunk:
+                    break
+                seen += len(chunk)
+                if seen > MAX_HASHED_BYTES:
+                    refuse(path, f"larger than {MAX_HASHED_BYTES:,} bytes when read, although its size said it was not")
+                    return None
                 digest.update(chunk)
         return digest.hexdigest()
     except OSError:
@@ -261,7 +276,7 @@ def _recommendation_findings(root: Path, feed: Feed, scanned: set[str]) -> list[
         return []
     findings: list[Finding] = []
     for dirpath, dirnames, _ in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        dirnames[:] = kept_dirs(dirpath, dirnames, root)
         here = Path(dirpath)
         if here.name != ".vscode" or in_skip_dir(here, root):
             continue
@@ -296,7 +311,9 @@ def _recommendation_findings(root: Path, feed: Feed, scanned: set[str]) -> list[
     return findings
 
 
-def scan(project_root: Path, include_user_config: bool = False) -> tuple[list[Finding], set[str]]:
+def scan(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> tuple[list[Finding], set[str]]:
     """Report installed or recommended editor extensions the feed lists as malicious.
 
     Args:
@@ -304,6 +321,8 @@ def scan(project_root: Path, include_user_config: bool = False) -> tuple[list[Fi
             image root filesystem.
         include_user_config: Also read this user's own editor extension folders
             (`~/.cursor/extensions`, `~/.vscode/extensions`, ...). Off by default.
+        surface_scope: `machine` (`aak scan --machine`) reads this user's extension
+            folders alone: no project and no workspace recommendation.
 
     Returns:
         A tuple of (list of findings, set of scanned file paths: relative to the
@@ -314,8 +333,9 @@ def scan(project_root: Path, include_user_config: bool = False) -> tuple[list[Fi
     scanned: set[str] = set()
     if not feed.extensions:
         return findings, scanned
-    homes = _homes(project_root)
-    if include_user_config:
+    project, user, _system = surfaces.scope_reach(include_user_config, surface_scope)
+    homes = _homes(project_root) if project else []
+    if user:
         home = Path.home()
         if home.is_dir() and not any(home == h for h in homes):
             homes.append(home)
@@ -327,7 +347,8 @@ def scan(project_root: Path, include_user_config: bool = False) -> tuple[list[Fi
                 continue
             seen.add(key)
             findings.extend(_installed_findings(host, extensions, project_root, feed, scanned))
-    findings.extend(_recommendation_findings(project_root, feed, scanned))
+    if project:
+        findings.extend(_recommendation_findings(project_root, feed, scanned))
     return findings, scanned
 
 

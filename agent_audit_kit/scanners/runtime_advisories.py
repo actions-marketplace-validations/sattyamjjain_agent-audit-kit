@@ -9,8 +9,8 @@ in Google's Brotli decoder, is in the copy Node.js bundles (fixed in 22.23.4,
 PyPI (fixed in 1.2.1 and 1.2.1.0). A dependency pin never sees either: the
 version that matters is the runtime the image, the version file or the MCP
 launcher names. This module reads those against a bundled advisory file
-(`data/runtime_advisories.json`, or a copy at
-`~/.agent-audit-kit/runtime_advisories.json`, read first, as `vuln_db` reads its
+(`data/runtime_advisories.json`, or a copy at `runtime_advisories.json` in
+`AAK_HOME`, `~/.agent-audit-kit/` by default, read first, as `vuln_db` reads its
 cache). A scan never fetches it.
 
 * AAK-RUNTIME-ADV-001: a declared runtime below the fixed release on its line,
@@ -47,15 +47,17 @@ from typing import Iterator
 
 import yaml
 
+from agent_audit_kit.discovery import is_mcp_server_config
 from agent_audit_kit.models import Finding, Severity
+from agent_audit_kit.paths import aak_home
 
 from ._dependency_pins import read_manifest, read_text
 from ._helpers import (
     CONFIG_MAX_BYTES,
-    SKIP_DIRS,
     find_line_number,
     find_line_numbers,
     iter_mcp_servers,
+    kept_dirs,
     load_yaml,
     loads_json,
     loads_jsonc,
@@ -77,8 +79,9 @@ _DISPLAY = {"node": "Node.js", "php": "PHP", "python": "Python"}
 
 
 def cache_path() -> Path:
-    """A local copy of the advisory file, read before the bundled one."""
-    return Path.home() / ".agent-audit-kit" / FILE_NAME
+    """A local copy of the advisory file, read before the bundled one: in
+    `paths.aak_home()`, where `aak update --import` installs one."""
+    return aak_home() / FILE_NAME
 
 
 # ---- versions and lines -------------------------------------------------------------
@@ -709,9 +712,13 @@ _VERSION_FILES = frozenset({".nvmrc", ".node-version", ".python-version", ".tool
 _RUNTIME_YAML = frozenset({"app.yaml", "app.yml", "serverless.yml", "serverless.yaml"})
 
 
-def _is_mcp_config(name: str) -> bool:
-    low = name.lower()
-    return low in (".mcp.json", "mcp.json", "claude_desktop_config.json") or low.endswith(".mcp.json")
+def _is_mcp_config(path: Path, project_root: Path) -> bool:
+    """An MCP config by its name at every depth, or a root server map of
+    `discovery.MCP_SERVER_CONFIGS` whose name says nothing (`.gemini/settings.json`,
+    `.continue/config.json`)."""
+    low = path.name.lower()
+    return (low in (".mcp.json", "mcp.json", "claude_desktop_config.json") or low.endswith(".mcp.json")
+            or is_mcp_server_config(path, project_root))
 
 
 def _is_pin_manifest(name: str) -> bool:
@@ -721,12 +728,13 @@ def _is_pin_manifest(name: str) -> bool:
 
 def _files(project_root: Path) -> Iterator[Path]:
     for dirpath, dirnames, filenames in os.walk(project_root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        dirnames[:] = kept_dirs(dirpath, dirnames, project_root)
         for name in sorted(filenames):
             low = name.lower()
+            path = Path(dirpath) / name
             if (_dockerfile_kind(name) or name in _VERSION_FILES or low in _RUNTIME_YAML or low == "package.json"
-                    or _is_mcp_config(name) or low in _LOCKFILES or _is_pin_manifest(name)):
-                yield Path(dirpath) / name
+                    or _is_mcp_config(path, project_root) or low in _LOCKFILES or _is_pin_manifest(name)):
+                yield path
 
 
 def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
@@ -763,7 +771,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
         elif low == "package.json":
             declared = _engines_declared(path, text)
             findings.extend(_library_findings(path, rel, advisories))
-        elif _is_mcp_config(path.name):
+        elif _is_mcp_config(path, project_root):
             declared = _mcp_declared(path, text)
         for one in declared:
             findings.extend(_runtime_findings(rel, one, advisories))

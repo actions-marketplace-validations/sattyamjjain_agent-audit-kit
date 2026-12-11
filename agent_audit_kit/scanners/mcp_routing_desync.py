@@ -32,7 +32,7 @@ import re
 from pathlib import Path
 
 from agent_audit_kit.models import Finding
-from agent_audit_kit.scanners._helpers import find_line_number, make_finding, in_skip_dir
+from agent_audit_kit.scanners._helpers import find_line_number, make_finding, in_skip_dir, read_text_refusing
 
 _SCAN_EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".go", ".java"}
 _MAX_FILE_BYTES = 1_000_000
@@ -104,7 +104,7 @@ def _iter_source(project_root: Path):
 
 def _check_file(path: Path, project_root: Path) -> list[Finding]:
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_text_refusing(path, _MAX_FILE_BYTES, errors="replace")
     except OSError:
         return []
     if not _MCP_HINT.search(text):
@@ -116,7 +116,7 @@ def _check_file(path: Path, project_root: Path) -> list[Finding]:
         return []
     if _BODY_CROSSCHECK_RE.search(text):
         return []  # correct guard present — do not fire
-    rel = str(path.relative_to(project_root))
+    rel = path.relative_to(project_root).as_posix()
     return [
         make_finding(
             "AAK-MCP-ROUTING-DESYNC-001",
@@ -134,7 +134,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     findings: list[Finding] = []
     scanned: set[str] = set()
     for path in _iter_source(project_root):
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         scanned.add(rel)
         findings.extend(_check_file(path, project_root))
     return findings, scanned

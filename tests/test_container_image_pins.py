@@ -29,6 +29,15 @@ OBOT = "AAK-MCP-OBOT-CVE-2026-101084-001"
 # CVE-2026-105138 (#926): v0.12.0 up to v0.26.2, so every Obot tag below the
 # CRITICAL pin's v0.25.0 floor from v0.12.0 on is reported by both rules.
 OBOT_STATIC = "AAK-MCP-OBOT-CVE-2026-105138-001"
+# CVE-2026-130766 and three more: v0.8.0 up to v0.27.0, so every Obot tag the two rules
+# above report from v0.8.0 on is reported by this one too.
+OBOT_OAUTH = "AAK-MCP-OBOT-CVE-2026-130766-001"
+# CVE-2026-145651 (2026-12-08): every tag below v0.28.2, so every Obot tag the three rules
+# above report is reported by this one too.
+OBOT_CSRF = "AAK-MCP-OBOT-CVE-2026-145651-001"
+# CVE-2026-145654 (2026-12-08, CRITICAL): from v0.21.1 below v0.28.2, the same fix release as
+# the rule above, so every Obot tag from v0.21.1 is reported by this one too.
+OBOT_RENAME = "AAK-MCP-OBOT-CVE-2026-145654-001"
 METAMCP = "AAK-MCP-METAMCP-CVE-2026-79538-001"
 HEYM = "AAK-MCP-HEYM-CVE-2026-100858-001"
 MARK3LABS_FS = "AAK-MCP-MARK3LABS-FS-CVE-2026-79534-001"
@@ -62,7 +71,8 @@ def test_each_pin_carries_its_cves_and_severity() -> None:
         "CVE-2026-101084", "CVE-2026-101062", "CVE-2026-103758", "CVE-2026-101064",
         "CVE-2026-101063",
     ]
-    assert RULES[METAMCP].cve_references == ["CVE-2026-79538", "CVE-2026-79537"]
+    assert RULES[METAMCP].cve_references == [
+        "CVE-2026-79538", "CVE-2026-79537", "CVE-2026-149102", "CVE-2026-149103"]
     assert RULES[HEYM].cve_references == ["CVE-2026-100858"]
     assert RULES[MARK3LABS_FS].cve_references == ["CVE-2026-79534"]
     assert [RULES[r].severity.value for r in (OBOT, METAMCP, HEYM, MARK3LABS_FS)] == [
@@ -74,7 +84,7 @@ def test_obot_registry_auth_cve_rides_the_existing_floor(tmp_path: Path) -> None
     """CVE-2026-101063 (#882) is fixed in v0.23.0, below the pin's v0.25.0 floor, so
     every version it affects is already reported: it joins the rule, no new pin."""
     ids = _write(tmp_path, "compose.yaml", "services:\n  o:\n    image: ghcr.io/obot-platform/obot:v0.22.0\n")
-    assert ids == [OBOT, OBOT_STATIC]
+    assert ids == [OBOT, OBOT_STATIC, OBOT_OAUTH, OBOT_CSRF, OBOT_RENAME]
 
 
 @pytest.mark.parametrize("case, line", [("vulnerable", 10), ("vulnerable-tagged", 5)])
@@ -115,16 +125,20 @@ def test_mark3labs_filesystem_tag_reading(tmp_path: Path, tag: str, fires: bool)
 )
 def test_obot_fixtures_fire(case: str, line: int) -> None:
     findings = scan(FIXTURES / "cve-2026-101084-obot" / case)[0]
-    # Every fixture here is also inside CVE-2026-105138's v0.12.0-v0.26.2 range.
-    assert [(f.rule_id, f.line_number) for f in findings] == [(OBOT, line), (OBOT_STATIC, line)]
+    # Every fixture here is also inside CVE-2026-105138's v0.12.0-v0.26.2 range, and
+    # inside CVE-2026-130766's rule, v0.8.0-v0.27.0, and CVE-2026-145651's, below v0.28.2;
+    # all but v0.21.0 are inside CVE-2026-145654's, from v0.21.1.
+    rename = [] if case == "vulnerable" else [(OBOT_RENAME, line)]
+    assert [(f.rule_id, f.line_number) for f in findings] == [
+        (OBOT, line), (OBOT_STATIC, line), (OBOT_OAUTH, line), (OBOT_CSRF, line), *rename]
     assert OBOT in {f.rule_id for f in run_scan(FIXTURES / "cve-2026-101084-obot" / case).findings}
 
 
 def test_obot_v0_25_0_latest_enterprise_and_empty_helm_tag_are_quiet() -> None:
-    """Quiet for the CRITICAL pin. v0.25.0 is still inside CVE-2026-105138's range,
-    so the compose file reports that rule once."""
+    """Quiet for the CRITICAL pin. v0.25.0 is still inside CVE-2026-105138's range and
+    the v0.27.0 and v0.28.2 rules', so the compose file reports each of those once."""
     root = FIXTURES / "cve-2026-101084-obot" / "negative"
-    assert _ids(root) == [OBOT_STATIC]
+    assert _ids(root) == [OBOT_STATIC, OBOT_OAUTH, OBOT_CSRF, OBOT_RENAME]
     assert OBOT not in {f.rule_id for f in run_scan(root).findings}
 
 
@@ -183,7 +197,7 @@ def test_metamcp_release_past_nvd_range_is_not_claimed(tmp_path: Path) -> None:
 
 def test_helm_registry_and_repository_are_joined(tmp_path: Path) -> None:
     values = "image:\n  registry: ghcr.io\n  repository: obot-platform/obot\n  tag: v0.22.1\n"
-    assert _write(tmp_path, "values.yaml", values) == [OBOT, OBOT_STATIC]
+    assert _write(tmp_path, "values.yaml", values) == [OBOT, OBOT_STATIC, OBOT_OAUTH, OBOT_CSRF, OBOT_RENAME]
 
 
 def test_helm_tag_is_read_as_written_not_as_a_float(tmp_path: Path) -> None:
@@ -191,7 +205,7 @@ def test_helm_tag_is_read_as_written_not_as_a_float(tmp_path: Path) -> None:
     fire; composed, it stays "0.30", a line above the v0.25.0 floor."""
     values = "image:\n  repository: ghcr.io/obot-platform/obot\n  tag: %s\n"
     assert _write(tmp_path, "values.yaml", values % "0.30") == []
-    assert _write(tmp_path, "values.yaml", values % "0.20") == [OBOT, OBOT_STATIC]
+    assert _write(tmp_path, "values.yaml", values % "0.20") == [OBOT, OBOT_STATIC, OBOT_OAUTH, OBOT_CSRF]
 
 
 def test_helm_repository_with_a_fixed_tag_is_not_read_as_latest(tmp_path: Path) -> None:
@@ -231,7 +245,8 @@ def test_one_finding_per_pin_per_file(tmp_path: Path) -> None:
         "  c:\n    image: ghcr.io/heymrun/heym:0.0.100\n"
     )
     findings = scan(_write_root(tmp_path, "compose.yml", compose))[0]
-    assert sorted((f.rule_id, f.line_number) for f in findings) == [(HEYM, 7), (OBOT, 3), (OBOT_STATIC, 3)]
+    assert sorted((f.rule_id, f.line_number) for f in findings) == [
+        (HEYM, 7), (OBOT, 3), (OBOT_STATIC, 3), (OBOT_OAUTH, 3), (OBOT_CSRF, 3), (OBOT_RENAME, 3)]
 
 
 def test_every_read_file_counts_as_scanned(tmp_path: Path) -> None:
@@ -336,9 +351,11 @@ def test_obot_static_secret_pin_is_its_own_medium_rule() -> None:
 def test_obot_static_secret_fixtures_positive_and_negative() -> None:
     root = FIXTURES / "cve-2026-105138-obot"
     findings = scan(root / "vulnerable")[0]
-    assert [(f.rule_id, f.line_number) for f in findings] == [(OBOT_STATIC, 6)]
+    assert [(f.rule_id, f.line_number) for f in findings] == [
+        (OBOT_STATIC, 6), (OBOT_OAUTH, 6), (OBOT_CSRF, 6), (OBOT_RENAME, 6)]
     assert OBOT_STATIC in {f.rule_id for f in run_scan(root / "vulnerable").findings}
-    assert _ids(root / "negative") == []
+    # v0.26.2 has this CVE's fix and not CVE-2026-130766's (v0.27.0) or the two v0.28.2 rules'.
+    assert _ids(root / "negative") == [OBOT_OAUTH, OBOT_CSRF, OBOT_RENAME]
 
 
 @pytest.mark.parametrize(("tag", "static", "critical"), [
@@ -496,12 +513,13 @@ def test_nginx_ui_and_obsidian_tc_pins_carry_their_cves_and_severity() -> None:
 
 def test_nginx_ui_fixtures_positive_and_negative() -> None:
     """The README's compose service on v2.4.0 fires on its image line; on v2.4.1,
-    which carries 23d1934, it does not."""
+    which carries 23d1934, it does not. Since 2026-12-07 v2.4.1 fires the
+    CVE-2026-144962 rule instead: the denylist lexer it added stopped a word at `#`."""
     root = FIXTURES / "cve-2026-84317-nginx-ui"
     findings = scan(root / "vulnerable")[0]
     assert [(f.rule_id, f.line_number) for f in findings] == [(NGINXUI, 15)]
     assert NGINXUI in {f.rule_id for f in run_scan(root / "vulnerable").findings}
-    assert _ids(root / "negative") == []
+    assert _ids(root / "negative") == ["AAK-MCP-NGINXUI-CVE-2026-144962-001"]
 
 
 @pytest.mark.parametrize(("ref", "fires"), [
@@ -775,6 +793,7 @@ N8NMCP = "AAK-MCP-N8NMCP-CVE-2026-54052-001"
 ATL_27825 = "AAK-MCP-ATLASSIAN-CVE-2026-27825-001"
 ATL_27826 = "AAK-MCP-ATLASSIAN-CVE-2026-27826-001"
 ATL_73498 = "AAK-MCP-ATLASSIAN-CVE-2026-73498-001"
+_ATL_HERE = (ATL_27825, ATL_27826, ATL_73498)
 
 
 def _docker_config(tmp_path: Path, image: str) -> list:
@@ -806,8 +825,9 @@ def _docker_config(tmp_path: Path, image: str) -> list:
     ("czlonkowski/n8n-mcp:2.40.0", False),                  # not on Docker Hub
 ])
 def test_n8n_mcp_image_tag_reading(tmp_path: Path, ref: str, fires: bool) -> None:
-    findings = _docker_config(tmp_path, ref)
-    assert ([f.rule_id for f in findings] == [N8NMCP]) is fires
+    # Every tag below 2.57.4 is below the prototype-pollution rows' 2.98.1 too (2026-12-07).
+    findings = [f for f in _docker_config(tmp_path, ref) if f.rule_id == N8NMCP]
+    assert (len(findings) == 1) is fires
     if fires:
         assert findings[0].line_number == 9   # the image argument
 
@@ -831,7 +851,9 @@ def test_n8n_mcp_image_tag_reading(tmp_path: Path, ref: str, fires: bool) -> Non
     ("sooperset/mcp-atlassian:0.16.1", set()),                  # not on Docker Hub
 ])
 def test_mcp_atlassian_image_tag_reading(tmp_path: Path, ref: str, expected: set[str]) -> None:
-    assert {f.rule_id for f in _docker_config(tmp_path, ref)} == expected
+    # These three rules' rows only: AAK-MCP-ATLASSIAN-CVE-2026-149066-001 (2026-12-10) reports
+    # every tag below 0.24.9 as well, and tests/test_cve_batch_2026_12_10_b.py holds it.
+    assert {f.rule_id for f in _docker_config(tmp_path, ref) if f.rule_id in _ATL_HERE} == expected
 
 
 def test_the_image_rows_carry_the_package_pins_cves() -> None:
@@ -962,13 +984,18 @@ def test_contextforge_image_tag_reading(tmp_path: Path, ref: str, fires: bool) -
 def test_a_chart_with_two_image_blocks_is_reported_on_the_first(tmp_path: Path) -> None:
     """ContextForge's chart runs the image twice, for the gateway and for its
     migration job. The Helm walk pops from the end of the document, so it met the
-    migration block first; the finding belongs on the gateway's own block."""
+    migration block first; the finding belongs on the gateway's own block. v1.0.5 is
+    inside CVE-2026-18484's range too (2026-11-11), and that rule's row lands there as well,
+    as do CVE-2026-110279's (2026-11-14) and CVE-2026-136657's (2026-12-02)."""
     block = "  image:\n    repository: ghcr.io/ibm/mcp-context-forge\n    tag: v1.0.5\n"
     (tmp_path / "values.yaml").write_text(
         "mcpContextForge:\n" + block + "migration:\n" + block, encoding="utf-8",
     )
     findings = scan(tmp_path)[0]
-    assert [(f.rule_id, f.line_number) for f in findings] == [(CONTEXTFORGE, 3)]
+    assert sorted((f.rule_id, f.line_number) for f in findings) == [
+        ("AAK-MCP-CONTEXTFORGE-CVE-2026-110279-001", 3),
+        ("AAK-MCP-CONTEXTFORGE-CVE-2026-136657-001", 3),
+        ("AAK-MCP-CONTEXTFORGE-CVE-2026-18484-001", 3), (CONTEXTFORGE, 3)]
 
 
 # --- 2026-10-20 (#1055): Langchain-Chatchat's images (CVE-2026-75128) ---
@@ -1084,12 +1111,14 @@ def test_siyuan_pin_carries_its_cve_and_severity() -> None:
 
 def test_siyuan_fixtures_positive_and_negative() -> None:
     """v3.8.6 is the last image whose sensitive-path list leaves out `.env`; v3.8.7
-    adds it (9ffcc734)."""
+    adds it (9ffcc734). Both tags also fire the CVE-2026-123492 rule (3.8.0 below
+    3.8.9), a different flaw on the same image, so only this rule is compared."""
     root = FIXTURES / "cve-2026-116168-siyuan"
-    assert [(f.rule_id, f.file_path, f.line_number) for f in scan(root / "vulnerable")[0]] == [
+    assert [(f.rule_id, f.file_path, f.line_number) for f in scan(root / "vulnerable")[0]
+            if f.rule_id == SIYUAN] == [
         (SIYUAN, "compose.yaml", 3),
     ]
-    assert _ids(root / "negative") == []
+    assert SIYUAN not in _ids(root / "negative")
     assert SIYUAN in {f.rule_id for f in run_scan(root / "vulnerable").findings}
 
 
@@ -1130,3 +1159,64 @@ def test_siyuan_package_names_stay_quiet(tmp_path: Path) -> None:
     (tmp_path / "package.json").write_text('{"dependencies": {"siyuan": "1.2.7"}}', encoding="utf-8")
     (tmp_path / "requirements.txt").write_text("siyuan==0.1.2\n", encoding="utf-8")
     assert SIYUAN not in {f.rule_id for f in run_scan(tmp_path).findings}
+
+
+# ---- GitLab EE, CVE-2026-135221: the MCP server's OAuth handling (2026-11-26) ---------------
+
+GITLAB_SSRF = "AAK-MCP-GITLAB-CVE-2026-135221-001"
+GITLAB_SCOPE = "AAK-MCP-GITLAB-CVE-2026-123142-001"
+
+
+def _gitlab(tmp_path: Path, image: str) -> list[tuple[str, str]]:
+    (tmp_path / "compose.yaml").write_text(f"services:\n  g:\n    image: {image}\n", encoding="utf-8")
+    return sorted((f.rule_id, f.evidence) for f in scan(tmp_path)[0]
+                  if f.rule_id in (GITLAB_SSRF, GITLAB_SCOPE))
+
+
+def test_gitlab_ssrf_rows_are_ee_alone() -> None:
+    from agent_audit_kit.scanners.container_image_pins import _PINS
+
+    rows = [p for p in _PINS if p.rule_id == GITLAB_SSRF]
+    assert {(p.image, p.introduced, p.floor, p.floating_affected) for p in rows} == {
+        ("gitlab/gitlab-ee", (18, 10, 0), (19, 4, 11), False),
+        ("gitlab/gitlab-ee", (19, 5, 0), (19, 5, 9), False),
+        ("gitlab/gitlab-ee", (19, 6, 0), (19, 6, 2), False),
+    }
+
+
+@pytest.mark.parametrize(("version", "rules"), [
+    # The two tags the 25 Nov sweep scanned clean.
+    ("19.4.9", {GITLAB_SSRF}), ("19.6.1", {GITLAB_SSRF}),
+    # Each fixed release, and the first of each affected line.
+    ("19.4.11", set()), ("19.5.9", set()), ("19.6.2", set()),
+    ("18.10.0", {GITLAB_SSRF, GITLAB_SCOPE}), ("19.5.0", {GITLAB_SSRF, GITLAB_SCOPE}), ("19.6.0", {GITLAB_SSRF}),
+    ("19.4.10", {GITLAB_SSRF}), ("19.5.8", {GITLAB_SSRF}),
+    # 135221's range starts at 18.10, below 19.3.0, so 19.3.0 carries both flaws; 18.9 only
+    # CVE-2026-123142's, and 18.3 neither.
+    ("19.3.0", {GITLAB_SSRF, GITLAB_SCOPE}), ("18.9.5", {GITLAB_SCOPE}), ("18.3.6", set()),
+    # Shipped on the 19.6.2 patch day, still inside the range GitLab states.
+    ("19.3.10", {GITLAB_SSRF}), ("18.11.15", {GITLAB_SSRF, GITLAB_SCOPE}),
+])
+def test_gitlab_ee_ssrf_tags(tmp_path: Path, version: str, rules: set[str]) -> None:
+    found = _gitlab(tmp_path, f"gitlab/gitlab-ee:{version}-ee.0")
+    assert {rule for rule, _ in found} == rules
+    ssrf = [evidence for rule, evidence in found if rule == GITLAB_SSRF]
+    assert len(ssrf) == (1 if GITLAB_SSRF in rules else 0)
+
+
+@pytest.mark.parametrize("image", [
+    "gitlab/gitlab-ce:19.6.1-ce.0",   # the record names EE alone
+    "gitlab/gitlab-ee:latest",        # the 19.6.2 digest on 2026-11-25
+    "gitlab/gitlab-ee",
+    "docker.io/gitlab/gitlab-ee:19.6.1-ee.0",
+])
+def test_gitlab_ee_ssrf_references_not_reported(tmp_path: Path, image: str) -> None:
+    assert GITLAB_SSRF not in {rule for rule, _ in _gitlab(tmp_path, image)}
+
+
+def test_gitlab_ee_ssrf_finding_names_the_cve(tmp_path: Path) -> None:
+    (tmp_path / "compose.yaml").write_text(
+        "services:\n  g:\n    image: gitlab/gitlab-ee:19.6.1-ee.0\n", encoding="utf-8")
+    (finding,) = [f for f in run_scan(tmp_path).findings if f.rule_id == GITLAB_SSRF]
+    assert finding.cve_references == ["CVE-2026-135221"]
+    assert finding.severity.value == "medium" and finding.line_number == 3

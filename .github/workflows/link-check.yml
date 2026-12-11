@@ -45,14 +45,16 @@ jobs:
     if: github.event_name != 'schedule' || github.event.schedule == '23 6 * * 1'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check links with lychee
-        uses: lycheeverse/lychee-action@v2
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
             --no-progress
-            --exclude 'mailto:|agentauditkit\.io|globenewswire\.com|asciinema\.org|linkedin\.com|github\.com/sattyamjjain/agent-audit-kit/(blob|tree)/main|sattyamjjain\.github\.io/agent-audit-kit/docs/|github\.com/snyk/agent-scan/blob/main/docs/(issue-codes|risks)\.md|github\.com/openvex/spec/blob/main/OPENVEX-SPEC\.md|genai\.owasp\.org/resource/owasp-top-10-for-agentic-applications-for-2026/'
+            --exclude 'mailto:|agentauditkit\.io|globenewswire\.com|linkedin\.com|github\.com/sattyamjjain/agent-audit-kit/(blob|tree)/main|raw\.githubusercontent\.com/sattyamjjain/agent-audit-kit/main/|sattyamjjain\.github\.io/agent-audit-kit/docs/|github\.com/snyk/agent-scan/blob/main/docs/(issue-codes|risks)\.md|github\.com/openvex/spec/blob/main/OPENVEX-SPEC\.md|genai\.owasp\.org/(resource/owasp-top-10-for-agentic-applications-for-2026|llm-top-10)/|www\.ox\.security/blog/'
             --exclude-path 'docs/changelog/archive'
             --max-retries 3
             --retry-wait-time 5
@@ -86,7 +88,11 @@ jobs:
       #
       # The snyk/agent-scan and openvex/spec blob pages answered 503 to the runner in runs 252, 253 and 255 (2026-10-02) and 200 elsewhere.
       #
-      # The OWASP Agentic Top 10 page is excluded because genai.owasp.org started answering every non-browser request, its root included, with a 403 "Checking your browser... Javascript required" challenge after 2026-10-06 (run 37773926053, and from outside CI); the Wayback Machine has the page as of 2026-10-05.
+      # www.ox.security/blog/ is excluded because the site answers GitHub's runners with an
+      # anti-bot 403 that comes and goes (runs 47627746151 and 47636013711 on 2026-12-06,
+      # while a re-run of the first passed); the cited post is a dated disclosure in
+      # docs/roadmap/ox-mcp-2026-05-01-batch.md, not a page that moves.
+      # The OWASP Agentic Top 10 and LLM Top 10 pages are excluded because genai.owasp.org started answering every non-browser request, its root included, with a 403 "Checking your browser... Javascript required" challenge after 2026-10-06 (run 37773926053, and from outside CI); the Wayback Machine has the page as of 2026-10-05.
       #
       # The deterministic half of this job — relative links to files in this
       # repo — is also covered by tests/test_docs_links.py, which fails fast and
@@ -98,7 +104,9 @@ jobs:
       # network is both weaker and wrong here -- weaker because GitHub answers
       # 200 for paths that redirect, and wrong because a PR that adds a docs
       # page and links to it 404s until the branch merges, which is how this
-      # exclusion came to be needed on 2026-09-12.
+      # exclusion came to be needed on 2026-09-12. The README's demo GIF is a
+      # raw.githubusercontent.com/.../main/ URL for the same reason, and
+      # tests/test_readme_contract.py checks it names a file in the tree.
       #
       # They are checked instead against the working tree by
       # tests/test_readme_contract.py::test_every_docs_site_link_has_a_source_page,
@@ -107,12 +115,10 @@ jobs:
       # request -- its anti-bot status, not a dead link. It entered scope on
       # 2026-09-12 when the grant application moved from the repo root into
       # docs/, which lychee scans. The link itself resolves fine in a browser.
-      # asciinema.org is excluded for the same reason, after the gentler fix was
-      # tried and did not work: the README's demo embed times out from the runner
-      # while answering 200 in ~0.9s from elsewhere, and raising --timeout from
-      # 20s to 30s did not change it — so it is being throttled or blocked by
-      # IP range, not merely slow. A timeout exits 2 exactly like a dead link, so
-      # leaving it in makes the job permanently red.
+      # asciinema.org was excluded for the same reason until 0.6.33: the README's
+      # demo embed timed out from the runner while answering 200 elsewhere, and
+      # GitHub's image proxy failed on it too, so the README showed a broken
+      # image. The demo is now a GIF in docs/assets/, and nothing links there.
       #
       # --timeout stays at 30 regardless: it is a reasonable default for the
       # remaining hosts and costs nothing.
@@ -138,24 +144,57 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.11'
       - name: Install agent-audit-kit + MkDocs
         run: |
-          pip install -e .
-          pip install mkdocs mkdocs-material
+          pip install --require-hashes -r requirements/docs.txt
+          pip install --no-deps -e .
       - name: Build the docs, failing on any warning
         run: mkdocs build --strict -d "$RUNNER_TEMP/site"
+
+  # --------------------------------------------------------------------------
+  # Pages that describe other projects state the day they were last reviewed.
+  #
+  # docs/comparisons.md said "Reviewed 2026-09-16" on 2026-12-06, still listing
+  # a VS Code extension among AAK's published channels and missing a
+  # competitor's runtime hooks. A competitor's facts change with no change in
+  # this repository, so only a clock can say the page is due. This fails once a
+  # page in scripts/check_reviewed_dates.py is past its limit (90 days for the
+  # comparison page). Weekly cron and manual dispatch only, never on a PR or a
+  # push: a check that turns an unrelated PR red because a date passed stops
+  # being read. tests/test_reviewed_dates.py covers the date-free half.
+  # --------------------------------------------------------------------------
+  reviewed-dates:
+    name: Comparison pages were reviewed recently
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && github.event.schedule == '23 6 * * 1')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+      # Standard library only, like nav liveness: no install step to fail first.
+      - name: Check review dates
+        run: python scripts/check_reviewed_dates.py --check
 
   index-cadence:
     name: MCP Security Index is still publishing
     if: github.event_name != 'schedule' || github.event.schedule == '23 6 * * 1'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -197,7 +236,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.12'
       # No pip install: the script is standard library only, on purpose. A

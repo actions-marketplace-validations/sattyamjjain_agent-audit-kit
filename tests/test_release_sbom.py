@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+import _cyclonedx
+
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "release_sbom.py"
 # The interpreter's own answer, not `__version__`: a stale egg-info ahead on
@@ -49,13 +51,20 @@ def test_the_closure_is_the_runtime_dependencies() -> None:
 
 def test_the_cyclonedx_document_describes_the_package() -> None:
     doc = _load().cyclonedx(*_load().closure("agent-audit-kit"))
-    assert (doc["bomFormat"], doc["specVersion"]) == ("CycloneDX", "1.5")
+    assert (doc["bomFormat"], doc["specVersion"]) == ("CycloneDX", "1.7")
+    assert doc["$schema"] == "http://cyclonedx.org/schema/bom-1.7.schema.json"
     assert doc["metadata"]["component"]["purl"] == ROOT_PURL
     assert {"pkg:pypi/click", "pkg:pypi/pyyaml"} <= _purls(doc["components"])
     root_deps = next(d for d in doc["dependencies"] if d["ref"] == ROOT_PURL)["dependsOn"]
     assert {"pkg:pypi/click", "pkg:pypi/pyyaml"} <= {p.split("@")[0] for p in root_deps}
     refs = {c["bom-ref"] for c in doc["components"]} | {ROOT_PURL}
     assert all(d["ref"] in refs and set(d["dependsOn"]) <= refs for d in doc["dependencies"])
+
+
+def test_the_cyclonedx_document_is_valid_cyclonedx_1_7() -> None:
+    """The version `aak sbom` writes by default, checked against the vendored schema."""
+    doc = _load().cyclonedx(*_load().closure("agent-audit-kit"))
+    assert not _cyclonedx.errors(doc, "1.7")
 
 
 def test_the_spdx_document_relates_every_package() -> None:
@@ -102,7 +111,18 @@ def test_the_release_notes_pull_the_tag_the_image_is_pushed_under() -> None:
     def version_step(job: str) -> str:
         return next(s["run"] for s in _release_steps(job) if s.get("id") == "version")
 
-    assert version_step("github-release") == version_step("docker")
+    # The notes strip the `v` from the tag; build-and-attest.yml strips it from
+    # the tag release.yml passes, and tags the pushed image with the result.
+    assert version_step("github-release") == 'echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"'
+    release = yaml.safe_load((REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
+    assert release["jobs"]["build"]["with"]["version"] == "${{ github.ref_name }}"
+    build = yaml.safe_load((REPO / ".github" / "workflows" / "build-and-attest.yml").read_text(encoding="utf-8"))
+    [strip] = [s for s in build["jobs"]["version"]["steps"] if s.get("id") == "version"]
+    assert strip["env"]["VERSION"] == "${{ inputs.version }}" and 'version="${VERSION#v}"' in strip["run"]
+    image = build["jobs"]["image"]
+    assert image["env"]["VERSION"] == "${{ needs.version.outputs.version }}"
+    [push] = [s for s in image["steps"] if s.get("id") == "push"]
+    assert "${{ env.IMAGE }}:${{ env.VERSION }}" in push["with"]["tags"].splitlines()
     body = next(s["with"]["body"] for s in _release_steps("github-release") if s.get("name") == "Create release")
     pulls = re.findall(r"docker pull ghcr\.io/sattyamjjain/agent-audit-kit:(.+?)\s*$", body, re.M)
     assert pulls == ["${{ steps.version.outputs.version }}"]

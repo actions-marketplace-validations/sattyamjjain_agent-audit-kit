@@ -5,11 +5,20 @@ import hashlib
 import os
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import pytest
+from click.testing import CliRunner
+
+from _os_legs import reads_a_clock, refuse_symlinks
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
+
+# The fixture trees are scanner input, never tests, and pytest imports every
+# conftest.py in a directory it collects. The AAK-STARTUP-HOOK-CONFTEST-001
+# fixtures are conftest.py files that send the environment somewhere, so
+# collecting tests/fixtures would run them; nothing there is a test.
+collect_ignore = ["fixtures"]
 
 # A parametrize value longer than this gets a short id instead of its own text.
 _MAX_PARAM_ID = 200
@@ -33,13 +42,28 @@ def pytest_make_parametrize_id(config: pytest.Config, val: Any, argname: str) ->
     return None
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Fail collection when a test id grows past ``_MAX_NODEID`` characters.
+    """Mark the tests that bound elapsed time `timing`, and fail collection when a
+    test id grows past ``_MAX_NODEID`` characters.
+
+    The mark comes first (`tryfirst`), so `-m "not timing"`, which the Windows
+    and macOS legs pass, sees it; `_os_legs.reads_a_clock` says which tests read
+    a clock.
 
     The hook above shortens long string parameters. A long id can still come
     from something it does not see (a long test name, a custom ``ids=``), so
     this refuses it outright rather than letting it reach the CI log.
     """
+    timed: dict[object, bool] = {}
+    for item in items:
+        function = getattr(item, "function", None)
+        if function is None:
+            continue
+        if function not in timed:
+            timed[function] = reads_a_clock(function)
+        if timed[function] and item.get_closest_marker("timing") is None:
+            item.add_marker(pytest.mark.timing)
     long_ids = [item.nodeid for item in items if len(item.nodeid) > _MAX_NODEID]
     if long_ids:
         shown = ", ".join(f"{nodeid[:120]}... ({len(nodeid)} chars)" for nodeid in long_ids[:5])
@@ -62,15 +86,25 @@ def _isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest
     AAK-SUPPLY-006 limitation test on branches older than #1020, which had
     dropped a row. CI never saw it because its home starts empty.
 
-    HOME, and the paths modules computed from it at import time, point at an
-    empty directory per test, so the tests read only the checkout's own data.
+    HOME points at an empty directory per test and AAK_HOME is unset, so the
+    tests read only the checkout's own data.
     A test that needs `gh`'s login (the live-tracker check in
     `test_cve_watcher_backpressure.py`) skips locally as it does in CI: the
     token lives in the macOS keychain, which `gh` does not find under this home.
     """
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.delenv("AAK_HOME", raising=False)
+    # Windows reads the home from USERPROFILE (`Path.home()`, `expanduser`), and
+    # keeps per-user data under APPDATA and LOCALAPPDATA; Linux under the XDG
+    # directories. Each points inside the empty home on every OS, so no test
+    # reads the runner's profile or a developer's real client configs.
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "AppData" / "Local"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(home / ".cache"))
+    for key in ("AAK_HOME", "CODEX_HOME", "COPILOT_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_SYSTEM_SETTINGS_PATH"):
+        monkeypatch.delenv(key, raising=False)
     # `aak scan --include-user-config` reads npm's and uv's caches, which their
     # own variables can place outside HOME (a CI image sets npm_config_cache).
     # Point both inside the empty home; a test that needs one sets it again.
@@ -78,15 +112,26 @@ def _isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest
         monkeypatch.delenv(key)
     monkeypatch.setenv("npm_config_cache", str(home / ".npm"))
     monkeypatch.setenv("UV_CACHE_DIR", str(home / ".cache" / "uv"))
-    from agent_audit_kit import feeds, vuln_db
+    from agent_audit_kit import surfaces
 
-    state = home / ".agent-audit-kit"
-    monkeypatch.setattr(vuln_db, "CACHE_DIR", state)
-    monkeypatch.setattr(vuln_db, "CACHED_DB", state / "vuln_db.json")
-    monkeypatch.setattr(feeds, "_STATE_DIR", state)
-    monkeypatch.setattr(feeds, "_STATE_FILE", state / "watch-state.json")
-    monkeypatch.setattr(feeds, "_NVD_CACHE", state / "nvd-cache.json")
+    # The surface table's system rows (`/etc/codex/hooks.json`, `{programdata}/...`)
+    # are looked for below an empty stand-in for the file system's root, so
+    # `aak scan --machine` and `aak discover` never read the runner's own.
+    # AAK's own files need nothing more: `paths.aak_home()` reads HOME and
+    # AAK_HOME each time a path is needed.
+    monkeypatch.setattr(surfaces, "_SYSTEM_ROOT", home / "system-root")
     return home
+
+
+@pytest.fixture(autouse=True)
+def _no_symlinks_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Windows, skip a test at the point it creates a symlink (`_os_legs.refuse_symlinks`).
+
+    The link tests run on Linux and macOS; on Windows each one skips, with a
+    reason, rather than failing or passing depending on how the runner is set up.
+    """
+    if os.name == "nt":
+        refuse_symlinks(monkeypatch)
 
 
 @pytest.fixture(autouse=True)
@@ -123,6 +168,20 @@ def full_disk(monkeypatch: pytest.MonkeyPatch) -> None:
         raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
     monkeypatch.setattr(os, "write", write)
+
+
+@pytest.fixture
+def split_runner() -> CliRunner:
+    """A CliRunner whose `stdout` holds stdout alone, on Click 8.1 (the Python 3.9
+    leg) as on 8.2, which always keeps stderr apart and dropped the argument.
+
+    For a test that parses `aak scan --format json` or `sarif` from stdout: a scan
+    of a project with no agent surface prints its NOTICE on stderr, which
+    `result.output` interleaves with the report.
+    """
+    from _cli import split_runner as _split_runner
+
+    return _split_runner()
 
 
 @pytest.fixture
@@ -182,3 +241,70 @@ def project_with_package_risks(tmp_path: Path) -> Path:
     """Tmp project with risky package.json."""
     shutil.copy(FIXTURES_DIR / "package_with_risks.json", tmp_path / "package.json")
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def _feed_age_unchecked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the calendar out of every test that does not ask about feed age.
+
+    A scan calls the malicious-release and advisory feeds stale when they are
+    older than `DEFAULT_MAX_FEED_AGE_DAYS`, and says so in a WARNING line, on
+    stderr when the report is JSON or SARIF. The bundled feeds the tests read are
+    as old as their last refresh, so with the shipped default a test that parses
+    `aak scan --format json` from a CliRunner's output (stderr included) would pass
+    on the day a feed is refreshed and fail three days later. Here the default is
+    0, which turns the age test off; `tests/test_feed_freshness.py` sets the
+    shipped value back, pins the clock and checks the shipped value is 3.
+    """
+    from agent_audit_kit import malicious_feed
+
+    monkeypatch.setattr(malicious_feed, "DEFAULT_MAX_FEED_AGE_DAYS", 0)
+
+
+#: The advisory feed every test reads as the bundled copy: the shipped file as it
+#: was on 2026-12-06 (five OSV records, twelve NVD and three launch entries).
+FROZEN_ADVISORY_FEED = FIXTURES_DIR / "feeds" / "advisories-frozen.json"
+#: The advisory feed this checkout ships, which each release cut rebuilds.
+SHIPPED_ADVISORY_FEED = Path(__file__).resolve().parent.parent / "agent_audit_kit" / "data" / "advisories.json"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        "shipped_feeds: read the advisory feed shipped in agent_audit_kit/data, not the frozen test copy",
+    )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _frozen_advisory_bundle_for_the_session() -> Iterator[None]:
+    """Point `advisory_feed.BUNDLED_FEED` at a frozen copy of the shipped file.
+
+    From 0.6.40 every release cut rebuilds `agent_audit_kit/data/advisories.json`
+    from OSV and NVD (`make bundled-feeds`), so a test that read the shipped file
+    would change its expectations, or start failing, at each release for a reason
+    no code change made. The frozen copy keeps the records the tests were written
+    against. Session-wide, because a module-scoped fixture is built before any
+    function-scoped one: `test_skip_dirs.py`'s baseline scan read the shipped file
+    while its tests read the frozen one. A test about the shipped file itself (its
+    form, its size budget, its lane) takes the `shipped_feeds` marker and reads the
+    real one; such a test must not depend on which advisories the file holds, nor on
+    the date. Collection runs before any fixture, so a parametrize that reads the
+    feed names the frozen file itself (`test_pin_floors_vs_advisories.py`).
+    """
+    from agent_audit_kit import advisory_feed
+
+    shipped = advisory_feed.BUNDLED_FEED
+    advisory_feed.BUNDLED_FEED = FROZEN_ADVISORY_FEED
+    try:
+        yield
+    finally:
+        advisory_feed.BUNDLED_FEED = shipped
+
+
+@pytest.fixture(autouse=True)
+def _frozen_advisory_bundle(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shipped advisory feed for a test marked `shipped_feeds`, else the frozen one."""
+    from agent_audit_kit import advisory_feed
+
+    marked = request.node.get_closest_marker("shipped_feeds") is not None
+    monkeypatch.setattr(advisory_feed, "BUNDLED_FEED", SHIPPED_ADVISORY_FEED if marked else FROZEN_ADVISORY_FEED)

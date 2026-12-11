@@ -73,33 +73,36 @@ every headline figure:
 |---|---:|---:|
 | Distinct configs scanned | 2,303 | 2,303 |
 | Configs with `AAK-MCP-001` | 1,166 | 1,166 |
-| Configs with a critical finding | 1,185 | 1,185 |
+| Configs with a critical finding | 1,186 | 1,186 |
 | Share with a critical finding | 51.5% | 51.5% |
 
-All 1,166 `AAK-MCP-001` configs are among the 1,185. Those 1,166 configs carry
+All 1,166 `AAK-MCP-001` configs are among the 1,186. Those 1,166 configs carry
 **1,263 hits** (findings: one per server entry the rule fires on): 1,136
-configs have one, 30 have between 2 and 11. Only **20 configs (0.9%) carry a
+configs have one, 30 have between 2 and 11. Only **21 configs (0.9%) carry a
 critical finding other than `AAK-MCP-001`**: `AAK-MCP-002` (9), four CVE version
 pins (K8s 2, n8n-MCP 2, GitLab 1, Ruflo 1), `AAK-SECRET-008` (2),
 `AAK-TRANSPORT-001` (1), `AAK-POISON-001` (1), `AAK-POISON-002` (1) and
-`AAK-RUNTIME-ADV-001` (1). Nineteen of the 1,185 have no `AAK-MCP-001` hit at all,
+`AAK-RUNTIME-ADV-001` (1) and `AAK-MCP-GATEWAY-DEPLOY-001` (1). Twenty of the 1,186 have
+no `AAK-MCP-001` hit at all,
 and 1 has both. In v1.0 these were 1,311 hits on 1,201 configs, and 14 configs with
 another critical finding. The twentieth arrived with report v1.2: `AAK-RUNTIME-ADV-001`
 (agent-audit-kit 0.6.28) reads an MCP server launched from an nvm install of Node.js
-22.22.3, below that line's fix for CVE-2026-111497.
+22.22.3, below that line's fix for CVE-2026-111497. The twenty-first arrived with report
+v1.6: `AAK-MCP-GATEWAY-DEPLOY-001` reads an MCP server container started with the host's
+Docker socket mounted.
 
 The headline under counterfactual versions of the rule, from the URLs alone:
 
 | Scenario | Configs with a critical finding | Share | `AAK-MCP-001` still critical |
 |---|---:|---:|---:|
-| The rule as shipped | 1,185 | 51.5% | 1,166 |
-| Every `AAK-MCP-001` hit is a false positive | 20 | 0.9% | 0 |
-| Loopback hosts exempt | 1,185 | 51.5% | 1,166 |
-| Loopback and private-network hosts exempt | 1,185 | 51.5% | 1,165 |
-| https without a header downgraded below critical | 23 | 1.0% | 4 |
-| Loopback exempt and https downgraded | 23 | 1.0% | 4 |
+| The rule as shipped | 1,186 | 51.5% | 1,166 |
+| Every `AAK-MCP-001` hit is a false positive | 21 | 0.9% | 0 |
+| Loopback hosts exempt | 1,186 | 51.5% | 1,166 |
+| Loopback and private-network hosts exempt | 1,186 | 51.5% | 1,165 |
+| https without a header downgraded below critical | 24 | 1.0% | 4 |
+| Loopback exempt and https downgraded | 24 | 1.0% | 4 |
 
-The headline is, to within 20 configs, `AAK-MCP-001`. The rule exempts loopback
+The headline is, to within 21 configs, `AAK-MCP-001`. The rule exempts loopback
 itself since v1.1, so that scenario now equals the rule as shipped, and exempting
 private hosts as well leaves `AAK-MCP-001` critical on one config fewer.
 Downgrading https without a header still removes almost all of it: the 4
@@ -207,8 +210,11 @@ of 4 per stratum:
 
 The sheet the maintainer reads lists each sampled hit's evidence in a
 stratum-blind order, with no model or heuristic label, and carries the
-[codebook](CODEBOOK.md). Verdicts go into [`verdicts.json`](verdicts.json),
-directly or by `sample.py --import-csv` from the sheet's CSV twin. The codebook
+[codebook](CODEBOOK.md). Verdicts go into [`verdicts.json`](verdicts.json)
+through `sample.py --import-csv --rater NAME` from the sheet's CSV twin. The
+import is all or nothing, refuses a code the codebook lacks, a row moved from
+its sheet number and a changed verdict without `--second-look`, and records the
+rater, the date and the SHA-256 of the decision rule below. The codebook
 has six codes: the five the brief named (`hosted-oauth`, `public-by-design`,
 `loopback`, `truly-open`, `unknown`) and `auth-other`, for a server that
 authenticates by something other than OAuth at connect time (an unrecognized
@@ -222,6 +228,38 @@ prediction-powered inference (Angelopoulos, Bates, Fannjiang, Jordan and Zrnic,
 model's labels on all 1,311 hits, corrected by the measured model-human
 disagreement on the sample, next to the human-only estimate with a Wilson
 interval. Until every verdict is set it prints "pending" and nothing else.
+
+Once every verdict is set, `sample.py --write-status` replaces the status
+section at the top of this page with the count per code, the human-only share
+of `truly-open` hits with `unknown` read both ways, and the outcome of the rule
+below, all from the committed `sample.json` and `verdicts.json`. The test suite
+holds the section to that text.
+
+### Step 3 decision rule (pre-registered)
+
+Written on 2026-12-06, before any verdict in [`verdicts.json`](verdicts.json)
+was set, for the maintainer to approve before the first import.
+`sample.py --import-csv` records this subsection's SHA-256 in `verdicts.json`,
+and the test suite fails if a word of it changes after that, so the rule cannot
+be fitted to the verdicts it decides on.
+
+- **What decides.** The human-only estimate: the stratified share of the
+  sampled hits coded `truly-open`, over the frame the sample was drawn from
+  (report v1.0's hits), with its Wilson 95% interval at the design's effective
+  sample size, as `ppi.py` `stratified_proportion` computes it. `unknown`
+  counts as `truly-open`, the reading least favourable to a downgrade. The
+  prediction-powered estimate of Step 2 is reported beside it and decides
+  nothing.
+- **Downgrade.** If that interval's upper end is below 50%, the arm of
+  `AAK-MCP-001` that fires on an `https://` URL with no credential header drops
+  to MEDIUM, with a message telling the reader to confirm the server enforces
+  OAuth. CRITICAL stays for `http://` to a non-loopback host and for a literal
+  credential in the config.
+- **Otherwise** the rule stays CRITICAL as shipped.
+- **How it lands.** The outcome is applied in its own pull request. A downgrade
+  moves the State of MCP report's headline, so that pull request bumps the
+  report's version and measures, on the corpus, how many `AAK-COMPOSE` chains
+  the severity split stops suppressing.
 
 ## Method
 
@@ -292,7 +330,9 @@ name: stable, re-derivable from the corpus, and meaningless without it.
   v1.1's 1,166 do), so the two differ slightly, and the per-config consequence of
   a verdict is derived, not sampled.
 - **One rater, when there is one.** The adjudication will have a single rater,
-  as the MCP benchmark's does, and no inter-rater statistic.
+  as the MCP benchmark's does, and no inter-rater statistic. If a second rater
+  ever fills a sheet, `sample.py --agreement` gives Cohen's kappa against
+  `verdicts.json` without importing it.
 
 ## Reproduce
 
@@ -311,6 +351,8 @@ python benchmarks/aak_mcp_001/measure.py --write --probe-raw /outside/repo/probe
 python benchmarks/aak_mcp_001/sample.py --population /outside/repo/population.jsonl --sheet-dir /outside/repo
 
 # After adjudication
+python benchmarks/aak_mcp_001/sample.py --import-csv /outside/repo/adjudication-sheet.csv --rater NAME
+python benchmarks/aak_mcp_001/sample.py --write-status
 python benchmarks/aak_mcp_001/ppi.py --model-labels /outside/repo/model-labels.jsonl
 ```
 

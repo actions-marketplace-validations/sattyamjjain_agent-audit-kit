@@ -27,6 +27,7 @@ import pathlib
 import click
 
 from agent_audit_kit.cli import cli
+from agent_audit_kit.commands import _common
 from agent_audit_kit.commands.scan import scan_cmd
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -71,6 +72,36 @@ EXPECTED_PARAMS = {
     # flag is passed. Listed here because this set is a deliberate guard --
     # an option appearing or vanishing should be a decision, not a diff.
     "allow_scanner_failure",
+    # How old a feed may be before the scan calls it stale, and whether a stale
+    # one exits 2 (tests/test_feed_freshness.py).
+    "max_feed_age", "fail_on_stale_feed",
+    # The opt-in TLS key-exchange probe (AAK-PQC-PROBE-001, tests/test_pq_probe.py).
+    "probe_tls",
+    # Suppressions: the baseline, writing one, turning them all off, listing
+    # them, and whether SARIF keeps them (tests/test_baseline.py and the
+    # tests/test_suppression_*.py files).
+    "baseline", "create_baseline", "no_suppressions", "show_suppressed", "sarif_suppressed",
+    # The console layout: one block per finding, or one per rule above 50
+    # findings (tests/test_console_output.py).
+    "group_by",
+    # One file's content on stdin, checked as a path below the scanned directory
+    # (tests/test_check_file.py).
+    "from_stdin", "as_path",
+    # This machine's agent configs instead of a project (tests/test_scan_machine.py).
+    "machine",
+    # Opt-in live enumeration and its companions (tests/test_live_*.py).
+    "live", "yes", "live_server", "live_timeout", "live_env", "live_allow_private", "live_out",
+    # Advisory-tier findings, hidden by default (rules/tiers.py, tests/test_rule_tiers.py).
+    "include_advisory",
+    # Custom rule files run beside AAK's rules (tests/test_custom_rules_scan.py).
+    "custom_rules",
+    # More reports from the same run (tests/test_scan_extra_reports.py).
+    "extra_report",
+    # An org policy, its download and its pinned hash (tests/test_policy.py).
+    "org_policy", "allow_policy_fetch", "require_policy_sha256",
+    # Nested configs in a monorepo: list them, and a SARIF run per config
+    # (tests/test_nested_configs.py).
+    "list_configs", "split_by_config",
 }
 
 
@@ -100,7 +131,10 @@ def test_defaults_are_unchanged() -> None:
     assert defaults["path"] == "."
     assert defaults["output_format"] == "console"
     assert defaults["min_severity"] == "low"
+    # None, so "flag not given" stays distinguishable and the config's
+    # `fail-on` applies before the default does.
     assert defaults["fail_on"] is None
+    assert _common.DEFAULT_FAIL_ON == "critical"
     assert defaults["llm_model"] == "ollama/gemma2:2b"
     assert defaults["fingerprint_strategy"] == "auto"
     assert defaults["step_summary"] is True

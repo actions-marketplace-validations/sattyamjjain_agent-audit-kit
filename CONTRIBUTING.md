@@ -32,6 +32,10 @@ With coverage:
 pytest -v --cov=agent_audit_kit --cov-report=term-missing
 ```
 
+The readers that parse a scanned project's files are also fuzzed (`fuzz/`, run
+by ClusterFuzzLite in CI); the [threat model](docs/trust/threat-model.md#fuzzing)
+says what each target checks and how to run one locally.
+
 ## Linting
 
 ```bash
@@ -98,6 +102,14 @@ mypy agent_audit_kit
 - Includes tests that prove the change works.
 - Updates documentation if user-facing behavior changes.
 - Does not introduce secret values, `.env` files, or credentials.
+
+## Path to maintainer
+
+A contributor can become a maintainer, and later get release rights.
+[MAINTAINERS.md](MAINTAINERS.md) has the bar for each step and what release
+rights involve; [GOVERNANCE.md](GOVERNANCE.md) has how decisions are made.
+Good first areas: a CVE pin with its fixtures, a rule limitation written down
+with a fixture that proves it, or a docs page.
 
 ## Release checklist
 

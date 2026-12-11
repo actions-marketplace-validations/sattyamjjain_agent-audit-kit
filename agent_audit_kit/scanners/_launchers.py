@@ -22,6 +22,12 @@ then a command, not a package. `uvx --with b` and repeated `-p` add packages. Th
 launcher also says which registry the package comes from (`npx` is npm, `uvx` is
 PyPI), which a same-named package on the other registry needs.
 
+.NET 10's `dnx` (and `dotnet tool exec`, which it runs) fetches a NuGet tool
+package and runs it, the launch NuGet.org prints for an MCP server
+(`dnx Contoso.SampleMcpServer@0.0.1-beta --yes`). Its grammar differs from the
+others (`_dnx`): its options may follow the package, and a version can come from
+`--version` as well as from `Package@version`.
+
 `invocation_packages` reads the launcher at the head of an argv and nothing else,
 which is what AAK-SUPPLY-001 judges with `pin_problem`. `launched_packages` scans
 a whole token list for every launcher in it, so a launcher behind a shell
@@ -42,16 +48,20 @@ from dataclasses import dataclass
 
 from agent_audit_kit.redaction import is_secret_option
 from agent_audit_kit.scanners._versions import is_exact_version
+from agent_audit_kit.versioning import nuget_order
 
 
 @dataclass(frozen=True)
 class Launched:
     """One package spec a launcher fetches."""
 
-    ecosystem: str      # "js" (npm registry) or "py" (PyPI)
+    ecosystem: str      # "js" (npm registry), "py" (PyPI) or "nuget" (`dnx`)
     spec: str           # as written: `pkg@1.2.3`, `pkg==1.2.3`, `github:o/r#sha`
-    launcher: str       # `npx`, `uvx`, `uv tool run`, `pnpm dlx`, ...
+    launcher: str       # `npx`, `uvx`, `uv tool run`, `pnpm dlx`, `dnx`, ...
     extra: bool = False  # an added package (`uvx --with`), not the launched one
+    # The version an option names, when the spec carries none: dnx's
+    # `--version 1.2.3`. Empty for every other launcher.
+    version: str = ""
 
 
 @dataclass(frozen=True)
@@ -61,7 +71,7 @@ class PackageSpec:
     kind: str       # "registry", "vcs" (git or a URL) or "local" (a path)
     name: str       # registry name; empty for vcs and local
     version: str    # version text as written; empty when none is stated
-    dialect: str    # how to read `version`: "npm" or "pep440"
+    dialect: str    # how to read `version`: "npm", "pep440" or "nuget"
 
 
 # How deep `launched_packages` follows a command line inside an argument.
@@ -100,6 +110,24 @@ _PY_EXTRA_OPTIONS = frozenset({"--with", "-w"})
 _UV_GLOBAL_VALUE_OPTIONS = frozenset({
     "--directory", "--project", "--config-file", "--cache-dir", "--color",
     "--python", "-p", "--allow-insecure-host",
+})
+# dnx's options that take a value: those of `dotnet tool exec`
+# (`ToolExecuteCommandDefinitionBase` in dotnet/sdk, and the options page,
+# learn.microsoft.com/dotnet/core/tools/dotnet-tool-exec), whose synopsis also
+# lists `-a|--arch` and `--framework`. `--yes`/`-y`, `--prerelease`,
+# `--allow-roll-forward`, `--disable-parallel`, `--ignore-failed-sources`,
+# `--no-cache` and `--no-http-cache` take none; `--interactive` takes an optional
+# `true` or `false`.
+_DNX_VALUE_OPTIONS = frozenset({
+    "--version", "--source", "--add-source", "--configfile", "-v", "--verbosity",
+    "-a", "--arch", "--framework",
+})
+_DNX_OPTIONAL_BOOL = "--interactive"
+# The first words of every launcher `_launch_at` reads. dnx reads its options
+# after the package too, and a scan for them stops at one of these, so a command
+# line of many nested launches is read in one pass rather than once per launch.
+_LAUNCHER_WORDS = frozenset({
+    "npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "uvx", "pipx", "uv", "dnx", "dotnet",
 })
 
 _COMMIT_SHA_RE = re.compile(r"[0-9a-fA-F]{7,40}")
@@ -378,10 +406,77 @@ def _uv_subcommand(tokens: list[str], start: int) -> tuple[str, int] | None:
     return None
 
 
+def _dnx_option(token: str) -> tuple[str, str | None]:
+    """(`--opt`, inline value or None) for `--opt=value`, `--opt:value`, `-v:q`
+    and a bare option; System.CommandLine, which dnx parses with, takes both."""
+    cut = min((at for at in (token.find("="), token.find(":")) if at > 1), default=-1)
+    if cut == -1:
+        return token, None
+    return token[:cut], token[cut + 1:]
+
+
+def _dnx(tokens: list[str], start: int, launcher: str) -> tuple[list[Launched], int, int | None]:
+    """Read one `dnx` (`dotnet tool exec`) invocation from `tokens[start:]`.
+
+    The grammar is `dotnet tool exec`'s (learn.microsoft.com/dotnet/core/tools/
+    dotnet-tool-exec, and `ToolExecuteCommandDefinitionBase` in dotnet/sdk): the
+    first argument that is no option and no option's value is the package,
+    `Package` or `Package@version`; later ones go to the tool. Options may come
+    before or after it, as NuGet.org writes `["Pkg@1.0.0", "--yes"]`, up to `--`,
+    after which everything is the tool's. `--version` names the version too;
+    dnx refuses a launch that names one both ways, or names one beside
+    `--prerelease`, and runs nothing, so such a launch fetches no package here.
+
+    The scan for options stops at a control operator, at `--`, and, once the
+    package is read, at the first word of another launcher (`_LAUNCHER_WORDS`),
+    so a line of many launches is read in one pass. The index returned is just
+    past the package, so the caller goes on reading the tool's arguments.
+    """
+    spec_at: int | None = None
+    option_version: str | None = None
+    prerelease = False
+    i, n = start, len(tokens)
+    while i < n:
+        token = tokens[i]
+        if token in _CONTROL or token == "--":
+            break
+        if spec_at is not None and basename(token).lower() in _LAUNCHER_WORDS:
+            break
+        if token.startswith("-") and token != "-":
+            name, value = _dnx_option(token)
+            if value is None and (name in _DNX_VALUE_OPTIONS or is_secret_option(name)):
+                value = tokens[i + 1] if i + 1 < n else None
+                i += 1
+            elif value is None and name == _DNX_OPTIONAL_BOOL and i + 1 < n and tokens[i + 1].lower() in ("true", "false"):
+                i += 1
+            if name == "--version" and value is not None:
+                option_version = value
+            elif name == "--prerelease":
+                prerelease = True
+            i += 1
+            continue
+        if spec_at is None:
+            spec_at = i
+        i += 1
+    if spec_at is None:
+        return [], i, None
+    spec = tokens[spec_at]
+    stated = nuget_spec(spec).version
+    if (stated and option_version) or (prerelease and (stated or option_version)):
+        return [], spec_at + 1, None
+    return [Launched("nuget", spec, launcher, version=option_version or "")], spec_at + 1, None
+
+
 def _launch_at(tokens: list[str], i: int) -> tuple[list[Launched], int, int | None] | None:
     """Parse a launcher that starts at `tokens[i]`, or None when none does."""
     word = basename(tokens[i]).lower()
     nxt = tokens[i + 1].lower() if i + 1 < len(tokens) else ""
+    if word == "dnx":
+        return _dnx(tokens, i + 1, "dnx")
+    if word == "dotnet" and nxt == "dnx":
+        return _dnx(tokens, i + 2, "dotnet dnx")
+    if word == "dotnet" and nxt == "tool" and i + 2 < len(tokens) and tokens[i + 2].lower() in ("exec", "execute"):
+        return _dnx(tokens, i + 3, f"dotnet tool {tokens[i + 2].lower()}")
     js = (_JS_VALUE_OPTIONS, _JS_PACKAGE_OPTIONS, _NO_OPTIONS)
     py = (_PY_VALUE_OPTIONS, _PY_PACKAGE_OPTIONS, _PY_EXTRA_OPTIONS)
     if word in ("npx", "bunx", "pnpx"):
@@ -525,6 +620,36 @@ def py_spec(spec: str) -> PackageSpec:
     return PackageSpec("registry", name, rest, "pep440")
 
 
+def nuget_spec(spec: str) -> PackageSpec:
+    """Split a dnx package argument, `Package` or `Package@version`.
+
+    dnx splits at `@` and reads the first two parts (`ParsePackageIdentityWithVersionSeparator`
+    in dotnet/sdk), so the version is the text between the first `@` and any second
+    one. A path or a URL is no package id a NuGet feed serves; dnx refuses it, and
+    it is "local" here, never judged.
+    """
+    text = spec.strip()
+    if _is_local(text) or text.startswith(_VCS_PREFIXES):
+        return PackageSpec("local", "", "", "nuget")
+    name, _, rest = text.partition("@")
+    return PackageSpec("registry", name, rest.split("@", 1)[0].strip(), "nuget")
+
+
+def nuget_exact(version: str) -> str | None:
+    """The one NuGet version a dnx launch pins, or None for a range, a floating
+    version or none.
+
+    dnx reads a bare version as exactly that release (`1.2.3`, `1.2.3.4`,
+    `1.0.0-beta`; `VersionRangeUtilities.GetVersionRange` in dotnet/sdk turns it
+    into `[1.2.3]`), and `[1.2.3]` the same; `1.*`, `[1.0,2.0)` and `(,2.0]`
+    admit more than one.
+    """
+    text = version.strip()
+    if text.startswith("[") and text.endswith("]") and "," not in text:
+        text = text[1:-1].strip()
+    return text if nuget_order(text) is not None else None
+
+
 def _vcs_pinned(target: str, dialect: str) -> bool:
     """A git reference is pinned when its ref is a full or short commit SHA.
 
@@ -551,14 +676,48 @@ def _unpinned_label(version: str) -> str:
     return f"floating tag `{version}`"
 
 
+def is_registry_spec(ecosystem: str | None, spec: str) -> bool:
+    """Does a launch of `spec` fetch from the registry, not a git URL or a path?
+    An empty spec (a declaration that names only the package) counts as one.
+    AAK-MALICIOUS-RELEASE-002 and AAK-KNOWN-VULN-003 judge only such launches."""
+    if not spec:
+        return True
+    if ecosystem == "js":
+        return npm_spec(spec).kind == "registry"
+    if ecosystem == "nuget":
+        return nuget_spec(spec).kind == "registry"
+    return py_spec(spec).kind == "registry"
+
+
+def _nuget_pin_problem(launched: Launched) -> str | None:
+    """`pin_problem` for a dnx launch: `Pkg@1.2.3`, `Pkg --version 1.2.3` and
+    `[1.2.3]` pin one release; a range, a floating version (`1.*`), `--prerelease`
+    and no version do not. A range is quoted unless it holds a parenthesis, which
+    would end the evidence's `(<problem>)` early (`launch_subject`)."""
+    parts = nuget_spec(launched.spec)
+    if parts.kind != "registry":
+        return None
+    version = parts.version or launched.version
+    if not version:
+        return "no version pin"
+    if nuget_exact(version) is not None:
+        return None
+    label = "floating version" if "*" in version else "version range"
+    problem = label if "(" in version or ")" in version else f"{label} `{version}`"
+    return problem + (" given to `--version`" if not parts.version else "")
+
+
 def pin_problem(launched: Launched) -> str | None:
     """Why `launched` is not pinned to one release, or None when it is.
 
     Pinned means an exact version (`pkg@1.2.3`, `pkg==1.2.3`, uv's `pkg@1.2.3`)
     or a commit (`github:org/repo#<sha>`, `git+https://...@<sha>`). A dist-tag
     (`@latest`), a range (`@^1`, `@~1.2`, `>=1`, `@1.x`), a wildcard and no
-    version at all are not. A local path is not a fetch and is not judged.
+    version at all are not. A local path is not a fetch and is not judged. A
+    dnx launch is judged in NuGet's terms (`_nuget_pin_problem`).
     """
+    if launched.ecosystem == "nuget":
+        return _nuget_pin_problem(launched)
     parts = npm_spec(launched.spec) if launched.ecosystem == "js" else py_spec(launched.spec)
     if parts.kind == "local":
         return None
@@ -625,3 +784,153 @@ def launch_subject(evidence: str) -> str | None:
     """
     m = _LAUNCH_PROBLEM_RE.search(evidence)
     return evidence[: m.start()] if m else None
+
+
+# ---- The image a container run starts ---------------------------------------
+#
+# An MCP server is often an image: `"command": "docker", "args": ["run", "-i",
+# "--rm", "-e", "GITHUB_TOKEN", "ghcr.io/github/github-mcp-server"]`. The image is
+# the first argument after `run` that is not an option or an option's value, so
+# reading it takes the runner's option grammar, as reading an npx package does.
+# known_vulns_launch matched a launch row's image anywhere after `run`, which is
+# enough to look a name up but not to say which argument is the image; this reads
+# it by position, and both split a reference with `image_reference`.
+
+CONTAINER_RUNNERS = frozenset({"docker", "podman"})
+# Options before the subcommand that take a value (`docker --context prod run`).
+_CONTAINER_GLOBAL_VALUE_OPTIONS = frozenset({
+    "-c", "--context", "--connection", "-H", "--host", "-l", "--log-level", "--config",
+    "--tlscacert", "--tlscert", "--tlskey", "--url", "--identity", "--root", "--runroot",
+    "--storage-driver", "--storage-opt", "--cgroup-manager", "--events-backend", "--module",
+    "--network-cmd-path", "--network-config-dir", "--runtime", "--runtime-flag", "--tmpdir",
+    "--conmon", "--hooks-dir", "--ssh", "--volumepath", "--imagestore", "--db-backend",
+    "--cdi-spec-dir", "--out",
+})
+_CONTAINER_GLOBAL_VALUE_SHORT = frozenset("cHl")
+# `run` options that take a value, docker's and podman's. An option missing from
+# this table is read as a flag, so its value would be read as the image.
+_CONTAINER_RUN_VALUE_OPTIONS = frozenset({
+    "-a", "--attach", "--add-host", "--annotation", "--arch", "--authfile", "--blkio-weight",
+    "--blkio-weight-device", "--cap-add", "--cap-drop", "--cert-dir", "--cgroup-conf",
+    "--cgroup-parent", "--cgroupns", "--cgroups", "--chrootdirs", "--cidfile", "--conmon-pidfile",
+    "--cpu-count", "--cpu-percent", "--cpu-period", "--cpu-quota", "--cpu-rt-period",
+    "--cpu-rt-runtime", "-c", "--cpu-shares", "--cpus", "--cpuset-cpus", "--cpuset-mems", "--creds",
+    "--decryption-key", "--detach-keys", "--device", "--device-cgroup-rule", "--device-read-bps",
+    "--device-read-iops", "--device-write-bps", "--device-write-iops", "--dns", "--dns-opt",
+    "--dns-option", "--dns-search", "--domainname", "--entrypoint", "-e", "--env", "--env-file",
+    "--env-merge", "--expose", "--gidmap", "--gpus", "--group-add", "--group-entry", "--health-cmd",
+    "--health-interval", "--health-log-destination", "--health-max-log-count",
+    "--health-max-log-size", "--health-on-failure", "--health-retries", "--health-start-interval",
+    "--health-start-period", "--health-startup-cmd", "--health-startup-interval",
+    "--health-startup-retries", "--health-startup-success", "--health-startup-timeout",
+    "--health-timeout", "-h", "--hostname", "--hostuser", "--image-volume", "--init-path",
+    "--io-maxbandwidth", "--io-maxiops", "--ip", "--ip6", "--ipc", "--isolation", "--kernel-memory",
+    "-l", "--label", "--label-file", "--link", "--link-local-ip", "--log-driver", "--log-opt",
+    "--mac-address", "-m", "--memory", "--memory-reservation", "--memory-swap",
+    "--memory-swappiness", "--mount", "--name", "--net", "--network", "--net-alias",
+    "--network-alias", "--oom-score-adj", "--os", "--passwd-entry", "--personality", "--pid",
+    "--pidfile", "--pids-limit", "--platform", "--pod", "--pod-id-file", "--preserve-fd",
+    "--preserve-fds", "-p", "--publish", "--pull", "--rdt-class", "--requires", "--restart",
+    "--retry", "--retry-delay", "--runtime", "--sdnotify", "--seccomp-policy", "--secret",
+    "--security-opt", "--shm-size", "--shm-size-systemd", "--stop-signal", "--stop-timeout",
+    "--storage-opt", "--subgidname", "--subuidname", "--sysctl", "--systemd", "--timeout",
+    "--tmpfs", "--tz", "--uidmap", "--ulimit", "--umask", "--unsetenv", "-u", "--user", "--userns",
+    "--uts", "--variant", "-v", "--volume", "--volume-driver", "--volumes-from", "-w", "--workdir",
+})
+_CONTAINER_RUN_VALUE_SHORT = frozenset("acehlmpuvw")
+# podman's `--rootfs`: the positional argument is a root filesystem, not an image.
+_ROOTFS = "--rootfs"
+_SHA256_DIGEST_RE = re.compile(r"sha256:[0-9a-fA-F]{64}")
+# Any digest the OCI grammar allows (`algorithm:encoded`). Text after `@` that is not one
+# (`@__IMAGE_DIGEST__`, a template's placeholder) is refused by the runner, so the line
+# starts no image as written and is not judged.
+_OCI_DIGEST_RE = re.compile(r"[a-z0-9]+(?:[+._-][a-z0-9]+)*:[A-Za-z0-9=_-]{32,}")
+# How much of a tag or digest a problem quotes.
+_SHOWN_REF = 128
+
+
+@dataclass(frozen=True)
+class ImageReference:
+    """An image reference split as a registry splits it."""
+
+    name: str           # `[registry[:port]/]repository`
+    tag: str | None     # after the last `:` of the name part, None when there is none
+    digest: str | None  # after `@`, None when there is no `@`
+
+
+def image_reference(token: str) -> ImageReference | None:
+    """The reference an argument names, or None for one that cannot be an image
+    (empty, an option, text with spaces). A `:` before the last `/` is a registry
+    port (`localhost:5000/mcp`), not a tag."""
+    text = token.strip()
+    if not text or text.startswith("-") or any(c.isspace() for c in text):
+        return None
+    name, at, digest = text.partition("@")
+    tag: str | None = None
+    slash, colon = name.rfind("/"), name.rfind(":")
+    if colon > slash:
+        name, tag = name[:colon], name[colon + 1:]
+    return ImageReference(name, tag or None, digest if at else None)
+
+
+def _first_positional(tokens: list[str], start: int, values: frozenset[str], short: frozenset[str]) -> int:
+    """The index of the first argument from `start` that is no option and no
+    option's value; `len(tokens)` when there is none. A short cluster (`-it`,
+    `-eKEY=v`) takes the next argument when its first letter that takes a value
+    ends it, as Go's flag parser reads one."""
+    i, n = start, len(tokens)
+    while i < n:
+        token = tokens[i]
+        if token == "--":
+            return i + 1
+        if not token.startswith("-") or token == "-":
+            return i
+        if token.startswith("--"):
+            name, inline = _option(token)
+            takes = inline is None and (name in values or is_secret_option(name))
+        else:
+            at = next((j for j in range(1, len(token)) if token[j] in short), None)
+            takes = at == len(token) - 1
+        i += 2 if takes else 1
+    return n
+
+
+def run_image(tokens: list[str]) -> str | None:
+    """The image argument of `docker|podman [options] [container] run [options] IMAGE`,
+    as written, or None for any other command: `exec`, `compose run`, `start`, a
+    `run --rootfs`, or a `run` with no image."""
+    if not tokens or basename(tokens[0]).lower() not in CONTAINER_RUNNERS:
+        return None
+    i = _first_positional(tokens, 1, _CONTAINER_GLOBAL_VALUE_OPTIONS, _CONTAINER_GLOBAL_VALUE_SHORT)
+    if tokens[i:i + 2] == ["container", "run"]:
+        i += 1
+    if tokens[i:i + 1] != ["run"]:
+        return None
+    at = _first_positional(tokens, i + 1, _CONTAINER_RUN_VALUE_OPTIONS, _CONTAINER_RUN_VALUE_SHORT)
+    if at >= len(tokens) or tokens[at] in _CONTROL:
+        return None
+    if any(t == _ROOTFS or t.startswith(_ROOTFS + "=") for t in tokens[i + 1:at]):
+        return None
+    return tokens[at]
+
+
+def image_pin_problem(image: str) -> str | None:
+    """Why `image` is not pinned to one build, or None when it is pinned by a
+    sha256 digest (`repo@sha256:<64 hex>`, a tag before it allowed) or names no
+    image this can read (text with a variable in it, `${input:image}`, or a
+    digest no runner accepts, `@__IMAGE_DIGEST__`). A tag, `latest` or any
+    other, can be moved to another build; a digest cannot."""
+    ref = image_reference(image)
+    if ref is None or "$" in image or "{" in image:
+        return None
+    if ref.digest is not None:
+        if _SHA256_DIGEST_RE.fullmatch(ref.digest):
+            return None
+        if not _OCI_DIGEST_RE.fullmatch(ref.digest):
+            return None
+        return f"digest `{ref.digest[:_SHOWN_REF]}` is not a sha256 digest"
+    if ref.tag is None:
+        return "no tag or digest, so `latest`"
+    if ref.tag.lower() == "latest":
+        return f"floating tag `{ref.tag}`"
+    return f"tag `{ref.tag[:_SHOWN_REF]}` without a sha256 digest"

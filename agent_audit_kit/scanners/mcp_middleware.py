@@ -36,12 +36,13 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
-from agent_audit_kit.models import Finding
-from agent_audit_kit.scanners._helpers import find_line_number, make_finding, in_skip_dir
+from agent_audit_kit.models import Finding, Severity
+from agent_audit_kit.scanners._helpers import find_line_number, make_finding, in_skip_dir, read_text_refusing
+from agent_audit_kit.scanners._route_scoped_auth import RULE_ID as _AUTH_PREFIX, finding_severity_is_critical, scoped_auth
 from agent_audit_kit.scanners._http_routes import (
     GO_TEST_SERVER_RE,
     TEST_FILE_RE,
@@ -337,10 +338,31 @@ def _iter_files(project_root: Path) -> Iterable[Path]:
 
 def _check_file(path: Path, project_root: Path) -> list[Finding]:
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_text_refusing(path, _MAX_FILE_BYTES, errors="replace")
     except OSError:
         return []
-    rel = str(path.relative_to(project_root))
+    rel = path.relative_to(project_root).as_posix()
+    findings = _route_rule_findings(path, text, rel)
+    prefix = _scoped_auth_finding(path, text, rel)
+    if prefix is not None:
+        findings.append(prefix)
+    return findings
+
+
+def _scoped_auth_finding(path: Path, text: str, rel: str) -> Finding | None:
+    """AAK-AUTH-PREFIX-001: auth middleware that checks only a path prefix, beside
+    routes registered outside it. A test file is not a server anyone runs."""
+    if TEST_FILE_RE.search(Path(rel).as_posix()):
+        return None
+    found = scoped_auth(path, text)
+    if found is None:
+        return None
+    finding = make_finding(_AUTH_PREFIX, rel, found.evidence(), line_number=found.line)
+    return finding if finding_severity_is_critical(found, text) else replace(finding, severity=Severity.HIGH)
+
+
+def _route_rule_findings(path: Path, text: str, rel: str) -> list[Finding]:
+    """AAK-MCPWN-001, AAK-MCP-020 and AAK-MCP-019 for one file."""
     suffix = path.suffix.lower()
     go = suffix == ".go"
     index: CodeIndex | None = None
@@ -1257,7 +1279,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     findings: list[Finding] = []
     scanned: set[str] = set()
     for path in _iter_files(project_root):
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         scanned.add(rel)
         findings.extend(_check_file(path, project_root))
     return findings, scanned

@@ -1,7 +1,11 @@
 {
   "_comment": "count = scanner modules the engine registers and runs. unregistered_shims are back-compat re-exports kept so old import paths resolve; they run no detection of their own. count + len(unregistered_shims) == non-private *.py files in agent_audit_kit/scanners/, asserted by scripts/check_counts.py.",
-  "count": 111,
+  "count": 150,
   "scanners": [
+    {
+      "module": "a2a_code",
+      "name": "A2A client and push-notification code on the Python a2a-sdk (AAK-A2A-015/016/017)"
+    },
     {
       "module": "a2a_protocol",
       "name": "A2A protocol"
@@ -15,8 +19,16 @@
       "name": "Agent config"
     },
     {
+      "module": "agent_gates",
+      "name": "Gates that pass on nothing (optional trust inputs, fail-open PreToolUse hooks, wildcard subagents)"
+    },
+    {
       "module": "agent_harness_shared_state",
       "name": "Multi-agent shared-state lock (Code-as-Harness, arXiv:2605.18747)"
+    },
+    {
+      "module": "agent_permissions",
+      "name": "Client configs that approve commands, edits or tools without asking"
     },
     {
       "module": "agent_server_noauth",
@@ -28,7 +40,7 @@
     },
     {
       "module": "agentic_skills",
-      "name": "OWASP Agentic Skills Top 10 (AAK-AST02/04/10)"
+      "name": "OWASP Agentic Skills Top 10 (AAK-AST02/03/04/05/10)"
     },
     {
       "module": "approval_parser_desync",
@@ -37,6 +49,10 @@
     {
       "module": "argv_toctou",
       "name": "Argv rebuilt after allowlist approval before spawn (CVE-2026-53822)"
+    },
+    {
+      "module": "codex_config",
+      "name": "Codex config: approval policy, sandbox and sandbox network access (AAK-CODEX-001/002/003)"
     },
     {
       "module": "composition",
@@ -49,6 +65,10 @@
     {
       "module": "crewai_rce_chain",
       "name": "CrewAI four-CVE chain (CERT/CC VU#221883)"
+    },
+    {
+      "module": "csharp_taint",
+      "name": "C# tool-handler data flow (MCP C# SDK, Semantic Kernel)"
     },
     {
       "module": "deepseek_v4_tool_injection",
@@ -76,11 +96,19 @@
     },
     {
       "module": "gha_hardening",
-      "name": "GitHub Actions SHA-pin / Immutable Action policy"
+      "name": "GitHub Actions SHA-pin, secret-dump and publish-gate (AAK-GHA-PUBLISH-GATE-001) policy"
+    },
+    {
+      "module": "go_taint",
+      "name": "Go MCP tool-handler data flow (mcp-go, go-sdk)"
     },
     {
       "module": "gpt_researcher_transport_flip",
       "name": "GPT-Researcher MCP transport-flip MITM (OX-MCP-2026-05-01)"
+    },
+    {
+      "module": "guardrail_config",
+      "name": "NeMo Guardrails configurations with no input or output rail"
     },
     {
       "module": "healthcare_ai",
@@ -111,8 +139,12 @@
       "name": "JVM MCP SDK pins in Gradle / Maven manifests (CVE-2026-53937, CVE-2026-108714)"
     },
     {
+      "module": "jvm_taint",
+      "name": "Java and Kotlin tool-handler data flow (Spring AI, LangChain4j, MCP Java and Kotlin SDKs)"
+    },
+    {
       "module": "known_vulns",
-      "name": "Locked, pinned and installed packages against OSV advisories (offline feed)"
+      "name": "Locked, pinned, installed and launched packages against OSV advisories (offline feed)"
     },
     {
       "module": "known_vulns_launch",
@@ -133,6 +165,14 @@
     {
       "module": "legal_compliance",
       "name": "Legal compliance"
+    },
+    {
+      "module": "llm_call_shapes",
+      "name": "Unescaped prompt delimiters and request handlers with no output cap"
+    },
+    {
+      "module": "llm_gateway_config",
+      "name": "LLM gateway configs: LiteLLM proxy keys, weak master key, forwarded-for allow-list"
     },
     {
       "module": "llm_sql_rce",
@@ -167,12 +207,32 @@
       "name": "Atlassian MCP RCE chain (CVE-2026-27825/27826)"
     },
     {
+      "module": "mcp_audit_config",
+      "name": "MCP server and Claude Code telemetry switched off (AAK-MCP-AUDIT-002, AAK-TELEMETRY-OFF-001)"
+    },
+    {
+      "module": "mcp_auth_2026",
+      "name": "MCP authorization: client ID metadata documents fetched or used unchecked, insecure metadata documents, ID-JAGs accepted unverified or requested with no audience"
+    },
+    {
       "module": "mcp_auth_pathtraversal",
       "name": "MCP bearer-token joined into session file path (CVE-2026-52830)"
     },
     {
       "module": "mcp_auth_patterns",
       "name": "MCP auth patterns"
+    },
+    {
+      "module": "mcp_authz_code",
+      "name": "MCP authorization on caller input, across handlers, and the token audience"
+    },
+    {
+      "module": "mcp_browser_attach",
+      "name": "Browser-automation MCP servers that can reach the user's own browser"
+    },
+    {
+      "module": "mcp_client_handlers",
+      "name": "MCP client handling of server URLs and icons: elicitation URLs opened without consent, resource links fetched unchecked, icons written into HTML"
     },
     {
       "module": "mcp_codeexec_sandbox",
@@ -187,6 +247,10 @@
       "name": "MCP/agent CVE version-pins \u2014 2026-07 disclosure wave"
     },
     {
+      "module": "mcp_db_login_auth",
+      "name": "Database-login authentication, password-free pg_hba lines, AIDB MCP endpoint (CVE-2026-141488)"
+    },
+    {
       "module": "mcp_deprecated_features",
       "name": "MCP 2026-07-28 deprecated features roots/sampling/logging (SEP-2577/2596)"
     },
@@ -199,8 +263,24 @@
       "name": "MCP ${VAR} env-placeholder secret exfiltration (CVE-2026-32625)"
     },
     {
+      "module": "mcp_extensions",
+      "name": "Experimental MCP extensions not pinned to a tag or commit"
+    },
+    {
       "module": "mcp_fhi",
       "name": "MCP function-hijacking adversarial tool descriptions (arXiv 2604.20994)"
+    },
+    {
+      "module": "mcp_gateway_deploy",
+      "name": "MCP gateway deployments: Docker MCP Gateway release, open port, Docker socket (CVE-2026-76092/76099)"
+    },
+    {
+      "module": "mcp_header_class",
+      "name": "Request header chooses the class a server imports and runs (CVE-2026-142487)"
+    },
+    {
+      "module": "mcp_hidden_loader",
+      "name": "Hidden loaders in Python source: a hidden interpreter fed code over stdin, VirtualAlloc with CreateThread (MIOU fake MCP servers)"
     },
     {
       "module": "mcp_http_noauth_server",
@@ -213,6 +293,10 @@
     {
       "module": "mcp_marketplace_fetch",
       "name": "MCP marketplace-fetch \u2192 StdioServerParameters"
+    },
+    {
+      "module": "mcp_meta_trust",
+      "name": "Decisions on values a peer or the model chose: self-reported clientInfo and serverInfo, Mcp-Param headers in code and gateway configs"
     },
     {
       "module": "mcp_middleware",
@@ -228,7 +312,11 @@
     },
     {
       "module": "mcp_sampling_capability",
-      "name": "MCP `sampling` capability consent guard"
+      "name": "MCP `sampling` capability consent guard, and sampling requests for every server's context"
+    },
+    {
+      "module": "mcp_schema_ref_fetch",
+      "name": "MCP client resolves the $refs in a server's tool schema with a fetching resolver (CVE-2026-144453)"
     },
     {
       "module": "mcp_sdk_hardening",
@@ -241,6 +329,14 @@
     {
       "module": "mcp_server_card",
       "name": "MCP Server Card static audit (SEP-1649 /.well-known/mcp/server-card.json)"
+    },
+    {
+      "module": "mcp_server_code",
+      "name": "MCP server code: env dumps, leaked exception text, false annotations, trusted requestState"
+    },
+    {
+      "module": "mcp_server_results",
+      "name": "MCP server results and elicitation requests: public cache scope on per-caller results, credentials in form or URL elicitation"
     },
     {
       "module": "mcp_sidecar_http",
@@ -267,8 +363,20 @@
       "name": "MCP Tasks leakage"
     },
     {
+      "module": "mcp_tool_names",
+      "name": "Near-duplicate tool names across configured MCP servers"
+    },
+    {
+      "module": "mcp_tool_schema",
+      "name": "MCP tool schemas and icons: network $refs, secrets in x-mcp-header, schema bounds, unsafe icons"
+    },
+    {
       "module": "mcp_tool_unsafe_eval",
       "name": "Unsafe eval/exec inside @mcp.tool handler (CVE-2026-44717 class)"
+    },
+    {
+      "module": "mcp_toolbox_hosts",
+      "name": "MCP Toolbox launches with an open Host or Origin check (CVE-2026-11624)"
     },
     {
       "module": "mcp_toolgate_asymmetry",
@@ -291,6 +399,10 @@
       "name": "Metis POMDP closed-loop reasoning defense (arXiv:2605.10067)"
     },
     {
+      "module": "model_artifacts",
+      "name": "Model artifacts: pickle-based model files, pickle model loads and trust_remote_code"
+    },
+    {
       "module": "neo4j_cve",
       "name": "mcp-neo4j-cypher CVE-2026-35402"
     },
@@ -307,12 +419,36 @@
       "name": "OpenAPI smells for MCP-on-REST (Hermes paper, arXiv:2605.14312)"
     },
     {
+      "module": "org_policy",
+      "name": "Org policy allow and deny lists (AAK-ORGPOLICY-*)"
+    },
+    {
       "module": "pin_drift",
       "name": "Pin drift"
     },
     {
+      "module": "policy_failopen",
+      "name": "Policy gates that open on an unknown verdict or a missing policy module"
+    },
+    {
       "module": "policy_truncation",
       "name": "Deny policy evaluated on a truncated copy of the executed value (CVE-2026-73614 class)"
+    },
+    {
+      "module": "pq_certs",
+      "name": "Committed CA certificates on P-256 or smaller curves, and the certificate inventory"
+    },
+    {
+      "module": "pq_kex",
+      "name": "Post-quantum key exchange switched off in code, runtime settings or go.mod"
+    },
+    {
+      "module": "pq_runtime",
+      "name": "Runtimes older than the first release with post-quantum key exchange on by default"
+    },
+    {
+      "module": "pq_server_config",
+      "name": "Server, proxy and SSH configs that leave no post-quantum key exchange"
     },
     {
       "module": "project_deal_drift",
@@ -331,12 +467,16 @@
       "name": "Claude Code routines"
     },
     {
+      "module": "ruby_php_swift_sinks",
+      "name": "Ruby and PHP tool-handler data flow, Swift tool-handler sink patterns (MCP Ruby, PHP and Swift SDKs)"
+    },
+    {
       "module": "runtime_advisories",
       "name": "Runtime and bundled-codec advisories: Node.js, PHP, Python, Brotli (PHP2Shell, CVE-2026-111497)"
     },
     {
       "module": "rust_pattern_scan",
-      "name": "Rust pattern scan"
+      "name": "Rust MCP tool-handler data flow (rmcp) and sink patterns"
     },
     {
       "module": "sandbox_self_disable",
@@ -351,12 +491,20 @@
       "name": "Session-scoped tool-call argument splicing (AAK-AGENT-COMPOSE-002)"
     },
     {
+      "module": "settings_helpers",
+      "name": "Agent settings that run commands outside hooks, and project plugin marketplaces"
+    },
+    {
       "module": "shared_resource_authz",
       "name": "Shared/multi-agent resource missing per-actor authz (CVE-2026-44654)"
     },
     {
       "module": "skill_composition",
       "name": "Skill-set capability-union composition (AAK-AGENT-COMPOSE-001)"
+    },
+    {
+      "module": "skill_install_names",
+      "name": "Skill install and run lines vs the malicious-release feed (AAK-SKILL-INSTALL-*)"
     },
     {
       "module": "skill_lifecycle_attribution",
@@ -400,7 +548,7 @@
     },
     {
       "module": "startup_hooks",
-      "name": "Python startup hooks (.pth, .start, sitecustomize) and npm install scripts (litellm 1.107.0)"
+      "name": "Python startup hooks (.pth, .start, sitecustomize), npm install scripts (litellm 1.107.0) and conftest.py environment flows"
     },
     {
       "module": "state_privacy",
@@ -440,11 +588,19 @@
     },
     {
       "module": "typescript_pattern_scan",
-      "name": "TypeScript pattern scan"
+      "name": "TypeScript and JavaScript tool-handler data flow (tree-sitter) and sink patterns"
     },
     {
       "module": "ufo_mobile_mcp",
       "name": "Microsoft UFO mobile MCP servers unauthenticated on 8020/8021 (CVE-2026-73296)"
+    },
+    {
+      "module": "vector_store_deploy",
+      "name": "Vector stores a compose file runs with no authentication on a published port"
+    },
+    {
+      "module": "websocket_server",
+      "name": "WebSocket servers for MCP, model and policy traffic with open defaults"
     }
   ],
   "unregistered_shims": [

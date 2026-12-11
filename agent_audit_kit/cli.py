@@ -7,6 +7,7 @@ from pathlib import Path
 import click
 
 from agent_audit_kit import __version__
+from agent_audit_kit.commands import _policy_scan
 from agent_audit_kit.commands._common import (
     EXIT_ERROR,
     EXIT_FINDINGS,
@@ -15,12 +16,35 @@ from agent_audit_kit.commands._common import (
     SEVERITY_MAP,
     _apply_config_defaults,
     _load_config,
+    _project_policy,
+    _project_scan_args,
+    _project_suppressions,
     _to_list,
 )
+from agent_audit_kit.commands._help import START_HERE, SectionedGroup
+from agent_audit_kit.commands.bitbucket_insights import bitbucket_insights_cmd
+from agent_audit_kit.models import Severity
+from agent_audit_kit.commands.check_file import check_file_cmd
+from agent_audit_kit.commands.discover import discover_cmd
+from agent_audit_kit.commands.evidence import evidence_cmd
+from agent_audit_kit.commands.fix import fix_cmd
+from agent_audit_kit.commands.hook import hook_cmd
+from agent_audit_kit.commands._live_options import live_options, live_settings
+from agent_audit_kit.commands.inspect_ide import inspect_ide_cmd
 from agent_audit_kit.commands.install_precommit import install_precommit_cmd
+from agent_audit_kit.commands.integrate import integrate_cmd
+from agent_audit_kit.commands.inventory import inventory_cmd
+from agent_audit_kit.commands.mcp import mcp_cmd
+from agent_audit_kit.commands.policy import policy_group
+from agent_audit_kit.commands.proxy import kill_cmd, proxy_cmd
+from agent_audit_kit.commands.rule import rule_cmd
+from agent_audit_kit.commands.sbom import sbom_cmd
 from agent_audit_kit.commands.scan import scan_cmd
 from agent_audit_kit.commands.update import update_cmd
+from agent_audit_kit.commands.vet import vet_cmd
 from agent_audit_kit.engine import run_scan
+from agent_audit_kit.output.frameworks import REPORT_CHOICES
+from agent_audit_kit.output.notices import advisory_hidden_line
 
 # Re-exported so `from agent_audit_kit.cli import SEVERITY_MAP` (and the rest)
 # keeps resolving after the #701 split. Listed explicitly rather than left to
@@ -42,7 +66,7 @@ __all__ = [
 ]
 
 
-@click.group(invoke_without_command=True)
+@click.group(cls=SectionedGroup, invoke_without_command=True, epilog=START_HERE)
 @click.pass_context
 @click.version_option(version=__version__)
 @click.option(
@@ -74,102 +98,89 @@ def cli(ctx: click.Context, emit_coverage: bool, coverage_format: str) -> None:
 # agent_audit_kit/commands/, and a `@cli.command` there would need to import
 # this module, which imports them. See issue #701.
 cli.add_command(scan_cmd)
+cli.add_command(check_file_cmd)
+cli.add_command(discover_cmd)
+cli.add_command(inspect_ide_cmd)
 cli.add_command(install_precommit_cmd)
 cli.add_command(update_cmd)
-
-
-@cli.command("discover")
-@click.version_option(version=__version__)
-@click.argument(
-    "path",
-    required=False,
-    type=click.Path(exists=True, file_okay=False, resolve_path=True),
-)
-@click.option("--verbose", "-v", is_flag=True, default=False)
-@click.option(
-    "--format",
-    "output_format",
-    type=click.Choice(["console", "json"]),
-    default="console",
-    help="Output format. JSON emits a stable schema for programmatic use.",
-)
-def discover_cmd(path: str | None, verbose: bool, output_format: str) -> None:
-    """Discover AI agent configurations.
-
-    Without PATH, lists the home-directory configs on this machine. With
-    PATH, also checks that project for each platform's own config files
-    (.mcp.json, .cursor/mcp.json, .vscode/mcp.json, ...).
-    """
-    from dataclasses import asdict
-    import json as _json
-
-    from agent_audit_kit.discovery import discover_agents
-
-    # Project-level configs (discovery.AGENT_CONFIGS) are only read under a
-    # project root. Until PATH existed the command never passed one, so the
-    # per-platform list was reachable from tests alone and `discover` saw
-    # nothing but the home directory.
-    agents = discover_agents(project_root=Path(path) if path else None, verbose=verbose)
-
-    if output_format == "json":
-        # Stable schema: {"count": int, "agents": [{...DiscoveredAgent}]}
-        payload = {
-            "count": len(agents),
-            "agents": [asdict(a) for a in agents],
-        }
-        click.echo(_json.dumps(payload, indent=2, default=str))
-        return
-
-    if not agents:
-        click.echo("No AI agent configurations found.")
-        return
-    click.echo(f"\nDiscovered {len(agents)} agent configuration(s):\n")
-    for agent in agents:
-        click.echo(f"  {agent.name}")
-        for cf in agent.config_files:
-            click.echo(f"    {cf}")
-        if agent.mcp_server_count:
-            click.echo(f"    MCP servers: {agent.mcp_server_count}")
-        click.echo()
+cli.add_command(sbom_cmd)
+cli.add_command(proxy_cmd)
+cli.add_command(kill_cmd)
+cli.add_command(rule_cmd)
+cli.add_command(fix_cmd)
+cli.add_command(mcp_cmd)
+cli.add_command(vet_cmd)
+cli.add_command(hook_cmd)
+cli.add_command(integrate_cmd)
+cli.add_command(bitbucket_insights_cmd)
+cli.add_command(evidence_cmd)
+cli.add_command(policy_group)
+cli.add_command(inventory_cmd)
 
 
 @cli.command("pin")
 @click.version_option(version=__version__)
 @click.argument("path", default=".", type=click.Path(exists=True, file_okay=False, resolve_path=True))
-def pin_cmd(path: str) -> None:
-    """Pin current MCP tool definitions for rug pull detection.
+@live_options
+def pin_cmd(path: str, **live: object) -> None:
+    """Pin current MCP tool definitions and server launches for rug pull detection.
 
+    With --live, also pin what each configured server lists at run time (after
+    per-server consent for a stdio server), as `live:<server>/<tool>` entries.
     Exits 2 when the pin file cannot be written inside the project, for
     instance because `.agent-audit-kit` is a link that leads out of it.
     """
     from agent_audit_kit.fix import _PartlyWritten
-    from agent_audit_kit.pinning import PIN_FILE, PinWriteError, create_pins
+    from agent_audit_kit.pinning import PIN_FILE, PinWriteError, write_pins
 
     project_root = Path(path)
+    settings = live_settings(**live)  # type: ignore[arg-type]
+    live_tools = None
+    if settings is not None:
+        from agent_audit_kit.live.pins import pin_tools
+
+        live_tools = pin_tools(project_root, settings, lambda line: click.echo(line, err=True))
     try:
-        count = create_pins(project_root)
+        counts = write_pins(project_root, live_tools=live_tools)
     except PinWriteError as exc:
         # A write that failed part way says so itself; anything else wrote nothing.
         tail = "" if isinstance(exc.args[0], _PartlyWritten) else f" {PIN_FILE} was not written."
         click.echo(f"Cannot pin: {exc}.{tail}", err=True)
         sys.exit(EXIT_ERROR)
-    click.echo(f"Pinned {count} tool definition(s) to .agent-audit-kit/tool-pins.json")
+    click.echo(f"Pinned {counts.tools} tool definition(s) to .agent-audit-kit/tool-pins.json")
+    click.echo(f"Pinned {counts.servers} server launch(es) in the same file")
+    if live_tools is not None:
+        click.echo(f"Pinned {sum(map(len, live_tools.values()))} live tool definition(s) from "
+                   f"{len(live_tools)} server(s) in the same file")
 
 
 @cli.command("verify")
 @click.version_option(version=__version__)
 @click.argument("path", default=".", type=click.Path(exists=True, file_okay=False, resolve_path=True))
-def verify_cmd(path: str) -> None:
-    """Verify MCP tool definitions against pinned hashes.
+@live_options
+def verify_cmd(path: str, **live: object) -> None:
+    """Verify MCP tool definitions and server launches against pinned hashes.
 
-    Exits 1 when a tool changed, was added or was removed, 2 when the pin file
-    cannot be read or the check fails, and 0 when every tool matches its pin.
+    Exits 1 when a tool or server changed, was added or was removed, 2 when the
+    pin file cannot be read or the check fails, and 0 when everything matches
+    its pin. A pin file written before v2 is compared as it was written, and a
+    note on stderr says to pin again; the exit code is the comparison's. With
+    --live, the servers are listed again and the live pins compared too; when
+    nothing changed but a server with live pins was not listed, it exits 2.
     """
-    from agent_audit_kit.pinning import PinFileError, verify_pins
+    from agent_audit_kit.pinning import PIN_V1_NOTE, PinFileError, live_note, predates_v2, verify_pins
 
     project_root = Path(path)
+    settings = live_settings(**live)  # type: ignore[arg-type]
+    not_compared: list[str] = []
     try:
         findings = verify_pins(project_root)
+        if settings is not None:
+            from agent_audit_kit.live.pins import compare
+
+            compared = compare(project_root, settings, lambda line: click.echo(line, err=True))
+            findings += compared.findings
+            not_compared = compared.not_compared
     except PinFileError as exc:
         # This printed "All tool definitions match their pins." and exited 0:
         # nothing had been compared, because the pin file did not parse.
@@ -185,8 +196,17 @@ def verify_cmd(path: str) -> None:
             err=True,
         )
         sys.exit(EXIT_ERROR)
-    if not findings:
+    if predates_v2(project_root):
+        click.echo(PIN_V1_NOTE, err=True)
+    if settings is None and live_note(project_root):
+        click.echo(live_note(project_root), err=True)
+    if not_compared:
+        click.echo(f"Not compared: the live pins of {', '.join(not_compared)}, which were not listed this "
+                   "time (see the lines above); exiting 2.", err=True)
+    if not findings and not not_compared:
         click.echo("All tool definitions match their pins.")
+    elif not findings:
+        sys.exit(EXIT_ERROR)
     else:
         click.echo(f"{len(findings)} tool definition change(s) detected:")
         for f in findings:
@@ -196,45 +216,25 @@ def verify_cmd(path: str) -> None:
         sys.exit(EXIT_FINDINGS)
 
 
-@cli.command("fix")
-@click.version_option(version=__version__)
-@click.argument("path", default=".", type=click.Path(exists=True, file_okay=False, resolve_path=True))
-@click.option("--dry-run", is_flag=True, default=False, help="Preview fixes without applying.")
-@click.option(
-    "--cve",
-    "cve_only",
-    is_flag=True,
-    default=False,
-    help="Only run CVE-targeted fixes (safe subset: dependency version bumps for known CVEs).",
-)
-def fix_cmd(path: str, dry_run: bool, cve_only: bool) -> None:
-    """Auto-fix known security issues."""
-    from agent_audit_kit.fix import run_cve_fixes, run_fixes
-
-    project_root = Path(path)
-    fixes = (
-        run_cve_fixes(project_root, dry_run=dry_run)
-        if cve_only
-        else run_fixes(project_root, dry_run=dry_run)
-    )
-    if not fixes:
-        scope = "CVE-targeted " if cve_only else ""
-        click.echo(f"No {scope}auto-fixable issues found.")
-        return
-    label = "Would fix" if dry_run else "Fixed"
-    scope_label = " (CVE mode)" if cve_only else ""
-    click.echo(f"{label}{scope_label} {len(fixes)} issue(s):")
-    for fix in fixes:
-        click.echo(f"  {fix.rule_id}: {fix.description}")
-
-
 @cli.command("score")
 @click.version_option(version=__version__)
 @click.argument("path", default=".", type=click.Path(exists=True, file_okay=True, dir_okay=True, resolve_path=True))
 @click.option("--badge", is_flag=True, default=False, help="Generate SVG badge (project-score mode only).")
+@click.option(
+    "--badge-json", is_flag=True, default=False,
+    help="Write a shields.io endpoint badge to the -o file and NAME-provenance.json beside it "
+         "(release, rule-bundle SHA-256, commit, date, counts; project-score mode only).",
+)
 @click.option("--aivss", is_flag=True, default=False, help="Annotate a SARIF file with AIVSS v0.8 scores.")
 @click.option("--output", "-o", "output_file", type=click.Path(), default=None)
-def score_cmd(path: str, badge: bool, aivss: bool, output_file: str | None) -> None:
+@click.option(
+    "--include-advisory", is_flag=True, default=False,
+    help="Also count the findings of advisory-tier rules (AAK-MCP-ATTEST-001), as aak scan --include-advisory "
+         "does; the config's include-advisory does the same.",
+)
+def score_cmd(
+    path: str, badge: bool, badge_json: bool, aivss: bool, output_file: str | None, include_advisory: bool,
+) -> None:
     """Score a project (legacy AAK letter grade) OR annotate a SARIF
     file with AIVSS v0.8 scores via --aivss."""
     import json
@@ -242,6 +242,10 @@ def score_cmd(path: str, badge: bool, aivss: bool, output_file: str | None) -> N
     from agent_audit_kit.scoring import compute_score, generate_badge
 
     target = Path(path)
+    if badge_json and (badge or aivss or not output_file):
+        click.echo("score: --badge-json takes -o PATH (such as .aak/badge.json) and neither "
+                   "--badge nor --aivss.", err=True)
+        sys.exit(EXIT_ERROR)
 
     # SARIF mode: --aivss + a file path → annotate SARIF.
     if aivss:
@@ -268,7 +272,9 @@ def score_cmd(path: str, badge: bool, aivss: bool, output_file: str | None) -> N
             err=True,
         )
         sys.exit(EXIT_ERROR)
-    result = run_scan(project_root=target)
+    policy_run = _project_policy(target)
+    result = run_scan(project_root=target, **_project_scan_args(target, policy_run))
+    _project_suppressions(result, target, include_advisory=include_advisory, policy_run=policy_run)
     compute_score(result)
     grade = result.grade or "F"
     # Closes #14: ANSI-color the grade per band.
@@ -282,6 +288,8 @@ def score_cmd(path: str, badge: bool, aivss: bool, output_file: str | None) -> N
     score_text = click.style(f"{result.score}/100", bold=True)
     grade_text = click.style(grade, fg=grade_color, bold=True)
     click.echo(f"\nSecurity Score: {score_text}  Grade: {grade_text}\n")
+    if result.advisory_hidden:
+        click.echo(f"{advisory_hidden_line(result.advisory_hidden)}\n")
     # A grade computed from a run whose scanners crashed is an upper bound, not
     # a measurement: the findings those scanners would have produced are simply
     # absent from the penalty sum. Reporting the number without the caveat is
@@ -301,6 +309,16 @@ def score_cmd(path: str, badge: bool, aivss: bool, output_file: str | None) -> N
         for f in failures:
             click.echo(f"  {f.evidence}", err=True)
         sys.exit(EXIT_FINDINGS)
+    if badge_json and output_file:
+        from agent_audit_kit.scoring.badge_json import write_badge_files
+
+        try:
+            written = write_badge_files(result, target, Path(output_file))
+        except OSError as exc:
+            click.echo(f"score: cannot write the badge: {exc}", err=True)
+            sys.exit(EXIT_ERROR)
+        click.echo(f"Badge written to {written[0]}")
+        click.echo(f"Provenance written to {written[1]}")
     if badge:
         svg = generate_badge(result.score or 0, result.grade or "F")
         if output_file:
@@ -308,40 +326,6 @@ def score_cmd(path: str, badge: bool, aivss: bool, output_file: str | None) -> N
             click.echo(f"Badge written to {output_file}")
         else:
             click.echo(svg)
-
-
-@cli.command("proxy")
-@click.version_option(version=__version__)
-@click.option("--port", default=8765, help="Port to listen on.")
-@click.option("--target", required=True, help="Target MCP server URL to proxy.")
-def proxy_cmd(port: int, target: str) -> None:
-    """Start a local MCP proxy for runtime monitoring."""
-    from agent_audit_kit.proxy.interceptor import start_proxy
-
-    click.echo(f"Starting MCP proxy on port {port} -> {target}")
-    click.echo("Press Ctrl+C to stop.")
-    start_proxy(port=port, target=target)
-
-
-@cli.command("kill")
-@click.version_option(version=__version__)
-def kill_cmd() -> None:
-    """Terminate any running MCP proxy connections."""
-    import os
-    import signal
-
-    pid_file = Path.home() / ".agent-audit-kit" / "proxy.pid"
-    if pid_file.is_file():
-        try:
-            pid = int(pid_file.read_text().strip())
-            os.kill(pid, signal.SIGTERM)
-            pid_file.unlink()
-            click.echo(f"Proxy (PID {pid}) terminated.")
-        except (ProcessLookupError, ValueError):
-            pid_file.unlink(missing_ok=True)
-            click.echo("No running proxy found.")
-    else:
-        click.echo("No running proxy found.")
 
 
 @cli.group("corpus")
@@ -434,7 +418,12 @@ def corpus_update_cmd(
     "--fail-on-new",
     is_flag=True,
     default=False,
-    help="Exit 1 if any results are tagged `newly_introduced`.",
+    help=(
+        "Exit 1 if any results are tagged `newly_introduced`. Results from rules "
+        "that do not gate builds yet (instruction-file rules) are reported, not counted. "
+        "Under an org policy (AAK_ORG_POLICY) whose floor sets fail-on, a new result at or "
+        "above it exits 1 without this flag."
+    ),
 )
 def diff_cmd(
     baseline_path: str, current_path: str, output_path: str | None, fail_on_new: bool
@@ -463,8 +452,47 @@ def diff_cmd(
         f"{summary.get('still_present', 0)} still present.",
         err=True,
     )
-    if fail_on_new and summary.get("newly_introduced", 0) > 0:
-        sys.exit(EXIT_FINDINGS)
+    # The org policy's floor (`AAK_ORG_POLICY`): with a `fail-on`, a new result at or
+    # above it fails the diff even when the CI file leaves --fail-on-new out.
+    threshold = _diff_threshold(fail_on_new)
+    if threshold is not None:
+        # The same gate as `scan --fail-on`: rules in rules.gating.NOT_GATING
+        # report but do not fail a build until their precision is published.
+        from agent_audit_kit.rules.gating import gates_build, reasons
+
+        new = [
+            r for r in out.get("runs", [{}])[0].get("results", [])
+            if (r.get("properties") or {}).get("aak_diff_state") == "newly_introduced"
+            and _result_severity(r) >= SEVERITY_MAP[threshold]
+        ]
+        held = [r for r in new if not gates_build(r.get("ruleId", ""))]
+        if held:
+            click.echo(
+                f"diff: {len(held)} new result(s) from {reasons({r.get('ruleId', '') for r in held})} "
+                "are reported, not gating.",
+                err=True,
+            )
+        if len(new) > len(held):
+            sys.exit(EXIT_FINDINGS)
+
+
+def _diff_threshold(fail_on_new: bool) -> str | None:
+    """`_policy_scan.diff_threshold` under `AAK_ORG_POLICY` (a diff reads no project
+    config); a policy that cannot be used exits 2, as for `aak scan`."""
+    try:
+        return _policy_scan.diff_threshold(_policy_scan.for_project(Path.cwd(), {}), fail_on_new)
+    except ValueError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(EXIT_ERROR)
+
+
+def _result_severity(result: dict) -> Severity:
+    """A SARIF result's severity, from the `security-severity` AAK writes (which
+    follows a severity override); an unscored result counts as critical."""
+    from agent_audit_kit.output.sarif import SEVERITY_TO_SCORE
+
+    score = str((result.get("properties") or {}).get("security-severity", ""))
+    return next((sev for sev, value in SEVERITY_TO_SCORE.items() if value == score), Severity.CRITICAL)
 
 
 @cli.command("suggest")
@@ -476,8 +504,9 @@ def diff_cmd(
 )
 @click.option(
     "--apply-trivial", is_flag=True, default=False,
-    help="Apply the mechanically-safe fixes in-place, for rules marked auto-fixable. "
-         "Writes a log to .agent-audit-kit/fix-log.json. Same engine as `agent-audit-kit fix`.",
+    help="Apply the mechanically-safe fixes in-place, for rules marked auto-fixable (safe fixes only "
+         "unless --unsafe-fixes). Writes a log to .agent-audit-kit/fix-log.json. Same engine as "
+         "`agent-audit-kit fix`.",
 )
 @click.option(
     "--project", "project_path", default=".",
@@ -497,6 +526,10 @@ def diff_cmd(
          "AAK never handles a token: delivery runs under your own `gh auth`.",
 )
 @click.option(
+    "--unsafe-fixes", is_flag=True, default=False,
+    help="With --apply-trivial or --auto-pr, also apply fixes that can change what runs.",
+)
+@click.option(
     "--output", "-o", "output_path",
     type=click.Path(),
     default=None,
@@ -504,7 +537,7 @@ def diff_cmd(
 )
 def suggest_cmd(
     sarif_path: str, pr_mode: bool, apply_trivial: bool, project_path: str,
-    dry_run: bool, auto_pr: bool, output_path: str | None
+    dry_run: bool, auto_pr: bool, unsafe_fixes: bool, output_path: str | None
 ) -> None:
     """Generate per-finding remediation hints from a SARIF run."""
     from agent_audit_kit.remediation.engine import sarif_to_markdown
@@ -520,7 +553,7 @@ def suggest_cmd(
         from agent_audit_kit.autopr import AutoPrError, open_auto_pr, plan_auto_pr
 
         try:
-            plan = plan_auto_pr(Path(project_path))
+            plan = plan_auto_pr(Path(project_path), unsafe_fixes=unsafe_fixes)
         except AutoPrError as exc:
             click.echo(f"suggest --auto-pr: {exc}", err=True)
             sys.exit(EXIT_ERROR)
@@ -555,12 +588,12 @@ def suggest_cmd(
     # time — so the work was to wire the two together, not to write a fixer.
     from agent_audit_kit.fix import run_fixes
 
-    fixes = run_fixes(Path(project_path), dry_run=dry_run)
+    fixes = run_fixes(Path(project_path), dry_run=dry_run, unsafe_fixes=unsafe_fixes)
     if not fixes:
         click.echo(
             "suggest: no mechanically-safe fix applies here. Only rules marked "
-            "auto-fixable are applied; everything else in the body above needs a "
-            "human.",
+            "auto-fixable are applied, and only their safe fixes without --unsafe-fixes; "
+            "everything else in the body above needs a human.",
             err=True,
         )
         return
@@ -628,7 +661,11 @@ def watch_cmd(path: str, interval_seconds: int, webhook_url: str | None, once: b
     "config_path",
     type=click.Path(),
     default=None,
-    help="Path to .aak-notify.yaml. Default: <path>/.aak-notify.yaml.",
+    help=(
+        "Your notify config: the sinks, and the environment variables their credentials "
+        "and URL come from. Default: notify.yaml in AAK_HOME (~/.agent-audit-kit). A "
+        ".aak-notify.yaml in PATH is never read unless this option names it."
+    ),
 )
 @click.option(
     "--dry-run",
@@ -636,52 +673,67 @@ def watch_cmd(path: str, interval_seconds: int, webhook_url: str | None, once: b
     default=False,
     help="Run a scan and print which sinks would have been notified, without making network calls.",
 )
-def notify_cmd(path: str, config_path: str | None, dry_run: bool) -> None:
+@click.option(
+    "--include-advisory", is_flag=True, default=False,
+    help="Also send the findings of advisory-tier rules (AAK-MCP-ATTEST-001), as aak scan --include-advisory "
+         "does; the config's include-advisory does the same.",
+)
+def notify_cmd(path: str, config_path: str | None, dry_run: bool, include_advisory: bool) -> None:
     """Run a scan and dispatch findings to configured notification sinks.
 
-    Slack incoming webhooks, PagerDuty Events API v2, and Linear GraphQL
-    issue creation. Closes #66.
+    Slack incoming webhooks, PagerDuty Events API v2, Linear and Jira Cloud
+    issues, a Teams Workflows webhook, and a generic webhook signed with
+    HMAC-SHA256. Closes #66. The sinks come from --config or notify.yaml in
+    AAK_HOME (~/.agent-audit-kit), never from the scanned directory.
     """
     from agent_audit_kit.integrations import (
+        NotifyConfigError,
         load_notify_config,
+        resolve_notify_config,
         run_notify,
     )
+    from agent_audit_kit.integrations.notify import _gated
 
     project_root = Path(path)
-    cfg_path = Path(config_path) if config_path else project_root / ".aak-notify.yaml"
-
-    if not cfg_path.is_file():
-        click.echo(
-            f"notify: no config at {cfg_path}; create one to wire up sinks.",
-            err=True,
-        )
+    try:
+        cfg_path, note = resolve_notify_config(project_root, Path(config_path) if config_path else None)
+    except NotifyConfigError as exc:
+        click.echo(f"notify: {exc}", err=True)
         sys.exit(EXIT_ERROR)
+    if note:
+        click.echo(f"notify: {note}", err=True)
 
-    cfg = load_notify_config(cfg_path)
+    try:
+        cfg = load_notify_config(cfg_path)
+    except (ValueError, RuntimeError) as exc:  # a bad entry, or a variable it names is unset
+        click.echo(f"notify: {exc}", err=True)
+        sys.exit(EXIT_ERROR)
     if not cfg.sinks:
         click.echo("notify: config has no sinks configured.", err=True)
         sys.exit(EXIT_ERROR)
 
-    result = run_scan(project_root=project_root)
+    policy_run = _project_policy(project_root)
+    result = run_scan(project_root=project_root, **_project_scan_args(project_root, policy_run))
+    _project_suppressions(result, project_root, include_advisory=include_advisory, policy_run=policy_run)
+    if result.advisory_hidden:
+        click.echo(f"notify: {advisory_hidden_line(result.advisory_hidden)}", err=True)
 
     if dry_run:
         for sink in cfg.sinks:
-            gated = [
-                f for f in result.findings
-                if f.severity.value >= sink.min_severity.value
-            ]
+            gated = _gated(result.findings, sink.min_severity)
             click.echo(
                 f"  [dry-run] {sink.kind}: would post {len(gated)} finding(s) "
                 f"at or above {sink.min_severity.name}",
             )
         return
 
-    sent = run_notify(result, cfg)
+    try:
+        sent = run_notify(result, cfg, project_root=project_root)
+    except RuntimeError as exc:
+        click.echo(f"notify: {exc}", err=True)
+        sys.exit(EXIT_ERROR)
     for kind, count in sent.items():
-        if count == -1:
-            click.echo(f"  {kind}: STUB (NotImplementedError) — not yet shipped")
-        else:
-            click.echo(f"  {kind}: posted {count} finding(s)")
+        click.echo(f"  {kind}: posted {count} finding(s)")
 
 
 @cli.command("export-rules")
@@ -741,56 +793,6 @@ def verify_bundle_cmd(bundle: str, sig_path: str | None, tag: str | None, offlin
         sys.exit(EXIT_ERROR)
 
 
-@cli.command("sbom")
-@click.version_option(version=__version__)
-@click.argument("path", default=".", type=click.Path(exists=True, file_okay=False, resolve_path=True))
-@click.option(
-    "--format",
-    "sbom_format",
-    type=click.Choice(["cyclonedx", "spdx", "aibom"]),
-    default="cyclonedx",
-    help=(
-        "SBOM format. `cyclonedx` + `spdx` are standard SBOMs; `aibom` "
-        "emits a CycloneDX 1.5 AI/ML-BOM with machine-learning-model "
-        "components, detected agent-platform SDKs, and rule-bundle "
-        "provenance properties. The companion exploitability document comes "
-        "from `agent-audit-kit vex` and joins to this one on purl."
-    ),
-)
-@click.option("--output", "-o", "output_file", type=click.Path(), default=None,
-              help="Write SBOM to file (defaults to stdout).")
-def sbom_cmd(path: str, sbom_format: str, output_file: str | None) -> None:
-    """Emit a CycloneDX 1.5 / SPDX 2.3 SBOM or a CycloneDX AI-BOM (`--format aibom`).
-
-    The companion exploitability document comes from `agent-audit-kit vex`,
-    which emits OpenVEX statements keyed by the same purls this SBOM uses, so
-    the two join on purl without a mapping table.
-    """
-    from agent_audit_kit.output.sbom import emit_cyclonedx, emit_spdx
-
-    project = Path(path)
-    if sbom_format == "spdx":
-        payload = emit_spdx(project)
-    elif sbom_format == "aibom":
-        # Best-effort: pull the shipped rule-bundle hash if the user has
-        # the file committed locally; don't fail the emit if it's absent.
-        sha256_path = project / "rules.json.sha256"
-        rule_hash: str | None = None
-        if sha256_path.is_file():
-            try:
-                rule_hash = sha256_path.read_text(encoding="utf-8").split()[0]
-            except OSError:
-                rule_hash = None
-        payload = emit_cyclonedx(project, aibom=True, rule_bundle_sha256=rule_hash)
-    else:
-        payload = emit_cyclonedx(project)
-    if output_file:
-        Path(output_file).write_text(payload, encoding="utf-8")
-        click.echo(f"SBOM written to {output_file}", err=True)
-    else:
-        click.echo(payload)
-
-
 @cli.command("vex")
 @click.version_option(version=__version__)
 @click.argument("path", default=".", type=click.Path(exists=True, file_okay=False, resolve_path=True))
@@ -835,23 +837,7 @@ def vex_cmd(path: str, vex_format: str, output_file: str | None) -> None:
 @click.option(
     "--framework",
     required=True,
-    type=click.Choice([
-        "eu-ai-act",
-        "eu-ai-act-art55",
-        "soc2",
-        "iso27001",
-        "iso42001",
-        "hipaa",
-        "nist-ai-rmf",
-        "nsa-mcp-csi-2026",
-        "singapore-agentic",
-        "india-dpdp",
-        "alabama-dppa",
-        "tennessee-sb1580",
-        "colorado-admt",
-        "eu-ai-act-art50",
-        "standards-crosswalk",
-    ]),
+    type=click.Choice(REPORT_CHOICES),
     help="Compliance framework to format for. 'standards-crosswalk' emits the "
          "static rule → NSA MCP CSI + OWASP Agentic Top-10 mapping (no scan).",
 )
@@ -859,17 +845,26 @@ def vex_cmd(path: str, vex_format: str, output_file: str | None) -> None:
     "--format",
     "report_format",
     type=click.Choice(["pdf", "text"]),
-    default="pdf",
-    help="Output format. 'pdf' requires reportlab; falls back to text when missing.",
+    default=None,
+    help="pdf or text. Without --format: pdf when reportlab is installed, else text. "
+    "PDF output needs the pdf extra: pip install 'agent-audit-kit[pdf]'.",
 )
 @click.option("--output", "-o", "output_file", type=click.Path(), default=None)
-def report_cmd(path: str, framework: str, report_format: str, output_file: str | None) -> None:
+@click.option(
+    "--include-advisory", is_flag=True, default=False,
+    help="Also map the findings of advisory-tier rules (AAK-MCP-ATTEST-001), as aak scan --include-advisory "
+         "does; the config's include-advisory does the same.",
+)
+def report_cmd(
+    path: str, framework: str, report_format: str | None, output_file: str | None, include_advisory: bool,
+) -> None:
     """Produce an auditor-ready compliance report (EU AI Act Article 15 etc.).
 
-    Without --output, the PDF (or, without reportlab, its text fallback) goes into
-    the current directory; exits 2, leaving that file as it was, when it cannot be
-    written inside the directory, for instance because it is a link that leads out
-    of it.
+    Without --output, the PDF (or, without reportlab and without --format, the text
+    version, with a NOTE saying so) goes into the current directory; exits 2,
+    leaving that file as it was, when it cannot be written inside the directory, for
+    instance because it is a link that leads out of it. An explicit --format pdf
+    without reportlab exits 2 before scanning and writes nothing.
     """
     # The standards crosswalk is a static rule→control mapping — no scan needed.
     if framework == "standards-crosswalk":
@@ -884,38 +879,76 @@ def report_cmd(path: str, framework: str, report_format: str, output_file: str |
         return
 
     from agent_audit_kit.fix import _PartlyWritten
-    from agent_audit_kit.output.pdf_report import ReportWriteError, emit_pdf, emit_pdf_in, _text_report
+    from agent_audit_kit.output.pdf_report import (
+        PDF_EXTRA_INSTALL, ReportWriteError, emit_pdf, emit_pdf_in, _text_report, reportlab_installed,
+    )
+
+    # Asked for a PDF by name: a text file in its place, exit 0, read as success to
+    # anything that only checks the exit code, so say what to install and stop.
+    if report_format == "pdf" and not reportlab_installed():
+        click.echo(f"PDF output needs reportlab: {PDF_EXTRA_INSTALL}, or pass --format text.", err=True)
+        sys.exit(EXIT_ERROR)
 
     project = Path(path)
-    result = run_scan(project_root=project)
+    # The custom rules the project's .agent-audit-kit.yml lists, as `aak scan` runs them.
+    from agent_audit_kit.commands._common import _load_config
+    from agent_audit_kit.custom_rules import load_for_scan
+    from agent_audit_kit.custom_rules.evaluate import SCANNER_NAME
+    from agent_audit_kit.engine import _refused_file_findings
+    from agent_audit_kit.rules import lookup
 
-    if report_format == "pdf":
-        if output_file:
-            ok, msg = emit_pdf(result, framework, Path(output_file))
-        else:
-            try:
-                # "." rather than the current directory's path, so the file is opened
-                # from the directory itself and no directory above it can move the write.
-                ok, msg = emit_pdf_in(result, framework, Path("."))
-            except ReportWriteError as exc:
-                tail = "" if isinstance(exc.reason, _PartlyWritten) else f" {exc.name} was not changed."
-                click.echo(f"Cannot write the report: {exc}.{tail}", err=True)
+    import yaml
+
+    try:
+        config = _load_config(None, project)
+        custom = load_for_scan(config, project)
+    except (ValueError, OSError, yaml.YAMLError) as exc:
+        click.echo(f"Error: .agent-audit-kit.yml: {exc}", err=True)
+        sys.exit(EXIT_ERROR)
+    with lookup.active(custom.rules):
+        policy_run = _project_policy(project)
+        if policy_run.tree is not None:
+            from agent_audit_kit.config_tree import load_custom
+
+            lookup.hold(load_custom(policy_run.tree, custom).rules)
+        result = run_scan(project_root=project, custom_rules=custom.rules, **_project_scan_args(project, policy_run))
+        result.findings.extend(_refused_file_findings(SCANNER_NAME, custom.refused, project))
+        # The advisory tier, as `aak scan --compliance` applies it (`rules/tiers.py`),
+        # then the org policy's severity overrides, as `aak scan` applies them.
+        try:
+            _policy_scan.settle(policy_run, result, project, config, include=include_advisory, suppress=False)
+        except Exception as exc:  # noqa: BLE001 - a malformed config exits 2, as for aak scan
+            click.echo(f"Error: {exc}", err=True)
+            sys.exit(EXIT_ERROR)
+        if result.advisory_hidden:
+            click.echo(advisory_hidden_line(result.advisory_hidden), err=True)
+        if report_format != "text":
+            if output_file:
+                ok, msg = emit_pdf(result, framework, Path(output_file))
+            else:
+                try:
+                    # "." rather than the current directory's path, so the file is opened
+                    # from the directory itself and no directory above it can move the write.
+                    ok, msg = emit_pdf_in(result, framework, Path("."))
+                except ReportWriteError as exc:
+                    tail = "" if isinstance(exc.reason, _PartlyWritten) else f" {exc.name} was not changed."
+                    click.echo(f"Cannot write the report: {exc}.{tail}", err=True)
+                    sys.exit(EXIT_ERROR)
+            click.echo(msg, err=True)
+            if not ok and report_format == "pdf":
+                # reportlab was found but did not import; the text version is written.
                 sys.exit(EXIT_ERROR)
-        click.echo(msg, err=True)
-        if not ok:
-            # The text fallback is already written; nothing else to do.
-            return
-    else:
-        text = _text_report(result, framework)
-        if output_file:
-            Path(output_file).write_text(text, encoding="utf-8")
-            click.echo(f"wrote {output_file}", err=True)
         else:
-            click.echo(text)
+            text = _text_report(result, framework)
+            if output_file:
+                Path(output_file).write_text(text, encoding="utf-8")
+                click.echo(f"wrote {output_file}", err=True)
+            else:
+                click.echo(text)
 
 
 # ---------------------------------------------------------------------------
-# v0.3.9 commands: coverage, pipelock import, inspect-ide, parity report
+# v0.3.9 commands: coverage, pipelock import, parity report (inspect-ide is in commands/)
 # ---------------------------------------------------------------------------
 
 
@@ -1065,59 +1098,6 @@ def pipelock_import_cmd(
     click.echo(f"wrote {target}", err=True)
 
 
-@cli.command("inspect-ide")
-@click.version_option(version=__version__)
-@click.argument(
-    "path", default=".",
-    type=click.Path(exists=True, file_okay=True, dir_okay=True, resolve_path=True),
-)
-@click.option(
-    "--format",
-    "fmt",
-    type=click.Choice(["lsp", "json", "text"]),
-    default="text",
-    help="Output format. 'lsp' emits a single LSP-shape diagnostics array.",
-)
-@click.option(
-    "--serve",
-    is_flag=True,
-    default=False,
-    help="Run a minimal stdio LSP server (advertises diagnostics).",
-)
-def inspect_ide_cmd(path: str, fmt: str, serve: bool) -> None:
-    """Run AAK and emit IDE-shaped diagnostics (LSP / JSON / text)."""
-    if serve:
-        from agent_audit_kit.ide.lsp_diag import serve_stdio
-
-        serve_stdio(Path(path))
-        return
-
-    from agent_audit_kit.ide.lsp_diag import diagnostics_for
-
-    diags = diagnostics_for(Path(path))
-    if fmt == "lsp":
-        import json
-
-        click.echo(json.dumps(diags, indent=2))
-    elif fmt == "json":
-        import json
-
-        click.echo(json.dumps(diags, indent=2))
-    else:
-        if not diags:
-            click.echo("No findings.")
-            return
-        for d in diags:
-            sev = {1: "ERROR", 2: "WARN", 3: "INFO", 4: "HINT"}.get(
-                d.get("severity", 2), "WARN"
-            )
-            uri = d.get("uri", "<unknown>")
-            line = d.get("range", {}).get("start", {}).get("line", 0) + 1
-            click.echo(
-                f"[{sev}] {d.get('code', '?')} {uri}:{line} — {d.get('message', '')}"
-            )
-
-
 @cli.command("parity")
 @click.version_option(version=__version__)
 @click.argument(
@@ -1181,8 +1161,7 @@ def parity_cmd(
 @click.option(
     "--feeds",
     default="nvd",
-    help="Comma-separated feed IDs. Live: nvd (NVD 2.0 API). Stubbed (no fetcher "
-    "yet): ox, cert-cc, thaicert, ironplate.",
+    help="Comma-separated feed IDs. Available: nvd (NVD 2.0 API; network only with --online).",
 )
 @click.option(
     "--online",
@@ -1192,14 +1171,17 @@ def parity_cmd(
     "offline runs never make a network call; without it the nvd feed reads its "
     "on-disk cache.",
 )
-@click.option(
-    "--emit",
-    default=None,
-    help="Notification sink: slack://...|webhook://...|github://owner/repo",
-)
+# Hidden, and exits 2 on any value: it named three sinks that only printed the
+# payload to stderr. Kept one more release so an old script hears why.
+@click.option("--emit", default=None, hidden=True)
 @click.option("--interval-seconds", type=int, default=1800)
 @click.option("--max-iterations", type=int, default=0, help="0 = run forever.")
-@click.option("--dry-run", is_flag=True, default=False)
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    default=False,
+    help="Print new entries without recording them as seen, so the next run prints them again.",
+)
 def watch_cve_cmd(
     feeds: str,
     online: bool,
@@ -1208,20 +1190,19 @@ def watch_cve_cmd(
     max_iterations: int,
     dry_run: bool,
 ) -> None:
-    """[experimental] Poll CVE feeds and surface new entries that lack an AAK rule.
+    """[experimental] Poll the NVD feed and print each CVE not seen before.
 
-    Exactly one feed is live: nvd (the NVD 2.0 API). Its network call is opt-in
-    behind --online; without that flag the feed reads its on-disk cache, so a
-    default run never touches the network. The other feeds (ox, cert-cc, thaicert,
-    ironplate) are unimplemented stubs and print "not implemented"; the command
-    exits non-zero only when every requested feed is a stub, and 0 when at least one
-    live feed polled cleanly. Distinct from `aak watch` (the pin-drift monitor)."""
+    One feed: nvd (the NVD 2.0 API). Its network call is opt-in behind --online;
+    without that flag the feed reads its on-disk cache, so a default run never
+    touches the network. Each new CVE goes to stdout as one line of JSON, to pipe
+    into a notifier. An unknown feed id exits 2. Distinct from `aak watch` (the
+    pin-drift monitor)."""
     from agent_audit_kit.feeds import run_watch as run_feed_watch
 
     feed_ids = [f.strip() for f in feeds.split(",") if f.strip()]
     rc = run_feed_watch(
         feed_ids=feed_ids,
-        emit=emit,
+        emit=emit,  # set only by an old script; run_watch then exits 2 and says why
         interval_seconds=interval_seconds,
         max_iterations=max_iterations,
         dry_run=dry_run,
@@ -1230,46 +1211,33 @@ def watch_cve_cmd(
     sys.exit(rc)
 
 
-@cli.group("rule")
-def rule_cmd() -> None:
-    """Rule-registry hygiene commands."""
+def _replace_unencodable_output() -> None:
+    """Let stdout and stderr write what their encoding cannot spell as `?`.
+
+    On Windows, output sent to a pipe or a file is encoded with the ANSI code
+    page (cp1252 and the like), which has no emoji, so `aak scan . > out.txt`,
+    and a CI step reading the console report, stopped with UnicodeEncodeError
+    on the first severity label. A UTF-8 stream, and a Windows console, which
+    Python writes as UTF-16, are left as they are.
+    """
+    import codecs
+
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        encoding = getattr(stream, "encoding", None) or "utf-8"
+        try:
+            if reconfigure is None or codecs.lookup(encoding).name == "utf-8":
+                continue
+            reconfigure(errors="replace")
+        except (LookupError, ValueError, OSError):
+            continue
 
 
-@rule_cmd.command("lint")
-@click.option("--ci", is_flag=True, default=False, help="Exit 1 on any violation.")
-@click.option("--rule", "rule_filter", default=None, help="Lint only this rule_id.")
-@click.option("--incident", "incident_filter", default=None,
-              help="Lint only rules carrying this incident reference "
-                   "(e.g. OX-MCP-2026-05-01, DEADBUGZ-2026-09).")
-def rule_lint_cmd(ci: bool, rule_filter: str | None, incident_filter: str | None) -> None:
-    """Validate the RuleDefinition registry against AAK metadata invariants."""
-    from agent_audit_kit.rule_lint import rules_for_incident, run_lint
-
-    if incident_filter:
-        covered = rules_for_incident(incident_filter)
-        if not covered:
-            click.echo(
-                f"rule lint: no rule carries incident {incident_filter!r}.", err=True
-            )
-            if ci:
-                sys.exit(EXIT_FINDINGS)
-            return
-        click.echo(f"incident {incident_filter}: {len(covered)} rule(s) — {', '.join(covered)}")
-
-    violations = run_lint(rule_filter=rule_filter, incident_filter=incident_filter)
-    if not violations:
-        click.echo("rule lint: clean.")
-        return
-    for v in violations:
-        click.echo(f"  {v['rule_id']}: {v['message']}", err=True)
-    click.echo(f"rule lint: {len(violations)} violation(s).", err=True)
-    if ci:
-        sys.exit(EXIT_FINDINGS)
-
-
-# Backward compatibility: allow `agent-audit-kit .` without `scan` subcommand
-main = cli
+def main() -> None:
+    """The console scripts' entry point: `cli`, after `_replace_unencodable_output`."""
+    _replace_unencodable_output()
+    cli()
 
 
 if __name__ == "__main__":
-    cli()
+    main()

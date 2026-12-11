@@ -5,11 +5,10 @@ on:
     tags:
       - 'v*'
 
+# Every job below sets its own permissions, so this default reaches none of
+# them; it stays read-only so a job added without a block gets nothing more.
 permissions:
-  contents: write
-  packages: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
   # --------------------------------------------------------------------------
@@ -38,7 +37,8 @@ jobs:
   # --------------------------------------------------------------------------
   test:
     name: Test suite (tagged commit)
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: actions/python-versions has no 3.9 build for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     # Job-scoped, because the top-level block above lists explicit scopes and
     # anything unlisted is `none` -- so a GH_TOKEN handed to the test step
     # would read no issues and the cve-deferred gate tests would skip here, at
@@ -54,24 +54,30 @@ jobs:
       # 3.12-specific when they were not.
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.12"]
+        # A subset of ci.yml's matrix that must hold the requires-python floor
+        # and the version the Docker image runs (the Dockerfile's FROM line);
+        # tests/test_python_versions.py checks both.
+        python-version: ["3.9", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # The pin guard compares against the tag list, and `--points-at HEAD`
           # needs the tag that triggered this run to be present.
           fetch-tags: true
           fetch-depth: 0
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 
+      # As ci.yml installs: requirements/*.txt by hash, then the package with --no-deps.
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          python -m pip install --require-hashes -r requirements/pip.txt
+          pip install --require-hashes -r requirements/dev.txt
+          pip install --no-deps -e .
 
       - name: Run linting
         run: ruff check agent_audit_kit/ tests/
@@ -105,10 +111,12 @@ jobs:
       issues: read
       contents: read
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
 
@@ -175,10 +183,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
 
@@ -222,15 +232,19 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
 
       - name: Install the package (check_counts imports agent_audit_kit)
-        run: pip install -e .
+        run: |
+          pip install --require-hashes -r requirements/runtime.txt
+          pip install --no-deps -e .
 
       - name: No stale rule/scanner count in any tracked markdown
         run: |
@@ -246,10 +260,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
 
@@ -272,10 +288,73 @@ jobs:
           python scripts/cve_latency.py --check
 
   # --------------------------------------------------------------------------
-  # 1. Publish to PyPI using trusted publishing (OIDC)
+  # 0c. Gate: the feeds bundled in the wheel are as fresh as the tag.
+  #
+  #     A fresh install scans against agent_audit_kit/data/malicious_releases.json
+  #     and advisories.json. 0.6.39 was tagged on 2026-12-05 with an advisory
+  #     feed generated on 2026-11-14, so every offline scan of the newest release
+  #     warned, on the day it shipped, that its feed was 22 days old. The release
+  #     PR now runs `make bundled-feeds`; this job checks the tagged commit's files
+  #     and does not rewrite them, because the wheel, the image and the signed
+  #     bundle must be the bytes the tag points at. A tag more than 2 days after
+  #     the refresh fails here and nothing publishes: refresh in a new PR and tag
+  #     its merge. Offline; the script imports only the standard library.
+  # --------------------------------------------------------------------------
+  bundled-feeds:
+    name: Bundled feeds fresh at tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Fail if a bundled feed is more than 2 days older than the tagged commit
+        run: |
+          set -euo pipefail
+          python scripts/check_bundled_feeds.py --release-time "$(git log -1 --format=%cI)" --max-lag-days 2
+
+  # --------------------------------------------------------------------------
+  # 1. Build and attest the wheel, the sdist, the image and the binaries.
+  #
+  #    build-and-attest.yml builds them, smoke-tests and pushes the image to
+  #    GHCR, smoke-tests each standalone binary on its own runner, and attests
+  #    each with SLSA build provenance (and the image with a CycloneDX SBOM),
+  #    signed by that reusable workflow rather than by this one: SLSA v1 Build
+  #    L3 (docs/verify.md). Behind the same three gates as every publishing
+  #    job. No `secrets:` are passed: GitHub hands a called workflow
+  #    GITHUB_TOKEN by itself, and the build needs nothing else.
+  # --------------------------------------------------------------------------
+  build:
+    name: Build and attest the wheel, image and binaries
+    needs: [bundled-feeds, cve-response-gate, test]
+    uses: ./.github/workflows/build-and-attest.yml
+    with:
+      version: ${{ github.ref_name }}
+      push: true
+    # A called workflow's jobs get no more than this grant.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+
+  # --------------------------------------------------------------------------
+  # 2. Publish to PyPI using trusted publishing (OIDC)
+  #
+  #    It publishes the wheel and sdist the build job attested, from this
+  #    workflow: PyPI's trusted publisher names release.yml and the `pypi`
+  #    environment, and does not accept a reusable workflow as the publisher.
+  #    The PEP 740 attestations the action uploads carry release.yml's identity.
   # --------------------------------------------------------------------------
   pypi:
-    needs: [cve-response-gate, test]
+    needs: [bundled-feeds, cve-response-gate, test, build]
     name: Publish to PyPI
     runs-on: ubuntu-latest
     environment:
@@ -284,143 +363,56 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/checkout@v7.0.1
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - name: Download the attested wheel and sdist
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          python-version: '3.11'
-
-      - name: Install build tools
-        run: python -m pip install --upgrade pip build
-
-      - name: Build package
-        run: python -m build
+          name: ${{ needs.build.outputs.dist-artifact }}
+          path: dist
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@v1.14.3
-
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
   # --------------------------------------------------------------------------
-  # 2. Build, scan, and push Docker image to GHCR
-  # --------------------------------------------------------------------------
-  docker:
-    name: Push Docker image to GHCR
-    needs: [cve-response-gate, test]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      # arm64 is built under QEMU. Through 0.6.15 the image was amd64-only, so
-      # the documented `docker pull` failed on Apple Silicon and ARM runners
-      # ("no matching manifest for linux/arm64/v8") unless the caller added
-      # --platform linux/amd64. The python base is pinned to a multi-arch index.
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract version from tag
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Build image for scanning
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          tags: agent-audit-kit:scan
-
-      # The documented one-liner, on the image about to be pushed. Through 0.6.9
-      # the image's entrypoint was the Action bridge, which read `scan` as the
-      # path and `/project` as the severity: every documented `docker run`
-      # exited 2, and nothing ever ran one to notice.
-      - name: Smoke-test the documented docker run
-        run: |
-          set -euo pipefail
-          docker run --rm agent-audit-kit:scan --version
-          docker run --rm -v "$PWD/tests/fixtures/cves/cve-2026-94044-mcp-route/vulnerable:/project:ro" \
-            agent-audit-kit:scan scan /project --format json --fail-on none > smoke.json
-          python3 -c 'import json; ids = {f["ruleId"] for f in json.load(open("smoke.json"))["findings"]}; assert "AAK-MCP-015" in ids, sorted(ids)'
-
-      - name: Scan Docker image with Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: agent-audit-kit:scan
-          format: sarif
-          output: trivy-results.sarif
-          severity: CRITICAL,HIGH
-          limit-severities-for-sarif: true
-          ignore-unfixed: true
-
-      - name: Build and push
-        id: push
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ghcr.io/sattyamjjain/agent-audit-kit:${{ steps.version.outputs.version }}
-            ghcr.io/sattyamjjain/agent-audit-kit:latest
-          labels: |
-            org.opencontainers.image.title=AgentAuditKit
-            org.opencontainers.image.description=Security scanner for MCP-connected AI agent pipelines
-            org.opencontainers.image.version=${{ steps.version.outputs.version }}
-            org.opencontainers.image.source=https://github.com/sattyamjjain/agent-audit-kit
-            org.opencontainers.image.licenses=Apache-2.0
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # The smoke test above ran the amd64 build this runner loaded. This one runs
-      # the arm64 image that was just pushed, through QEMU, so a broken arm64 build
-      # fails the release instead of the first Apple Silicon user.
-      - name: Smoke-test the pushed arm64 image
-        run: |
-          set -euo pipefail
-          docker run --rm --platform linux/arm64 \
-            "ghcr.io/sattyamjjain/agent-audit-kit:${{ steps.version.outputs.version }}" --version \
-            | grep -q "version ${{ steps.version.outputs.version }}"
-
-      - name: Generate SLSA provenance attestation
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-name: ghcr.io/sattyamjjain/agent-audit-kit
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
-
-  # --------------------------------------------------------------------------
-  # 3. Sign the rule bundle + SBOMs with Sigstore (keyless OIDC)
+  # 3. Sign the rule bundle, the SBOMs and the binaries' checksums file with
+  #    Sigstore (keyless OIDC). It waits for the build only for that file.
   # --------------------------------------------------------------------------
   bundle-and-sign:
     name: Rule bundle + SBOM (Sigstore)
-    needs: [cve-response-gate, test]
+    needs: [bundled-feeds, cve-response-gate, test, build]
     runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
+    env:
+      CHECKSUMS: ${{ needs.build.outputs.checksums-file }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the attested binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.binaries-artifact }}
+          path: ${{ runner.temp }}/binaries
+
+      # Signed beside the other files, so its .sigstore.json joins the signed
+      # bundle; only a file the six archives match is signed.
+      - name: The checksums file names the archives the build attested
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/binaries" && sha256sum --check --strict "$CHECKSUMS")
+          test "$(wc -l < "$RUNNER_TEMP/binaries/$CHECKSUMS")" -eq 6
+          cp "$RUNNER_TEMP/binaries/$CHECKSUMS" .
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
 
       - name: Install agent-audit-kit
-        run: pip install -e .
+        run: |
+          pip install --require-hashes -r requirements/runtime.txt
+          pip install --no-deps -e .
 
       - name: Export rule bundle + compute digest
         run: |
@@ -443,12 +435,13 @@ jobs:
             --cyclonedx sbom.cdx.json --spdx sbom.spdx.json
 
       - name: Sigstore keyless sign
-        uses: sigstore/gh-action-sigstore-python@v3.5.0
+        uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
         with:
           inputs: |
             rules.json
             sbom.cdx.json
             sbom.spdx.json
+            ${{ env.CHECKSUMS }}
           # Keep sigs in the workflow; we attach them ourselves in github-release.
           release-signing-artifacts: false
           upload-signing-artifacts: true
@@ -459,7 +452,7 @@ jobs:
           ls -la ./rules.json ./sbom.cdx.json ./sbom.spdx.json
 
       - name: Upload signed artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-bundle
           path: |
@@ -488,34 +481,70 @@ jobs:
   metadata-sync:
     name: Sync repo metadata
     needs: github-release
+    # Explicit, because the implicit success() also reads the jobs behind
+    # github-release, and the VS Code extension job is allowed to fail there.
+    if: ${{ !cancelled() && needs.github-release.result == 'success' }}
     uses: ./.github/workflows/sync-repo-metadata.yml
+    # A called workflow's job gets no more than this grant: it pushes a branch
+    # and opens a pull request with the README and docs pins.
     permissions:
       contents: write
+      pull-requests: write
     secrets: inherit
 
   github-release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
-    needs: [pypi, docker, bundle-and-sign]
+    # vscode-extension is optional: the release is created whether that job
+    # succeeded, failed or skipped, and carries its .vsix whenever it packaged
+    # one. Only the three publish jobs decide.
+    needs: [pypi, build, bundle-and-sign, vscode-extension]
+    if: ${{ !cancelled() && needs.pypi.result == 'success' && needs.build.result == 'success' && needs.bundle-and-sign.result == 'success' }}
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Download signed artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: signed-bundle
           path: signed
 
-      # The docker job pushes the image as the tag without its `v`; the notes
-      # said `docker pull ...:v0.6.9`, which is a 404. Same step, same id.
+      - name: Download the binaries and their checksums file
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.binaries-artifact }}
+          path: binaries
+
+      - name: Download the VS Code extension package
+        if: needs.vscode-extension.outputs.vsix != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vscode-extension
+          path: vsix
+
+      # build-and-attest.yml pushes the image as the tag without its `v`; the
+      # notes said `docker pull ...:v0.6.9`, which is a 404. This strips the
+      # `v` the way that workflow's version job does.
       - name: Extract version from tag
         id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
+      # What OpenAI's plugin directory accepts: the plugin without its hooks
+      # (docs/agent-plugin.md). Uploaded there by hand from this release.
+      - name: Build the Codex directory zip
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 scripts/build_plugin_dist.py --out "$RUNNER_TEMP/codex-directory" \
+            --target codex-directory --zip "agent-audit-kit-codex-${VERSION}.zip"
+
       - name: Create release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           generate_release_notes: true
           files: |
@@ -526,6 +555,9 @@ jobs:
             signed/*.sigstore
             signed/*.sigstore.json
             signed/*.sig
+            binaries/agent-audit-kit_*
+            vsix/*.vsix
+            agent-audit-kit-codex-*.zip
           body: |
             ## Installation
 
@@ -539,12 +571,32 @@ jobs:
             docker pull ghcr.io/sattyamjjain/agent-audit-kit:${{ steps.version.outputs.version }}
             ```
 
+            Image digest: `${{ needs.build.outputs.image-digest }}`. `ci-templates-${{ steps.version.outputs.version }}.tar.gz`, attached once this release exists, holds the CI templates (GitLab, Azure Pipelines, Jenkins, Bitbucket, CircleCI, Tekton) pinned to it.
+
             **GitHub Action:**
             ```yaml
             - uses: sattyamjjain/agent-audit-kit@${{ github.ref_name }}
               with:
                 fail-on: high
             ```
+
+            **Standalone binaries** (no Python needed; unpack, then run `aak`, [docs/install.md](https://github.com/sattyamjjain/agent-audit-kit/blob/main/docs/install.md)):
+
+            | Platform | Archive | Extras |
+            |---|---|---|
+            | Linux x86_64 (glibc 2.28+) | `agent-audit-kit_${{ steps.version.outputs.version }}_linux_amd64.tar.gz` | taint, verify, pdf |
+            | Linux arm64 (glibc 2.28+) | `agent-audit-kit_${{ steps.version.outputs.version }}_linux_arm64.tar.gz` | taint, verify, pdf |
+            | macOS Apple silicon | `agent-audit-kit_${{ steps.version.outputs.version }}_darwin_arm64.tar.gz` | taint, verify, pdf |
+            | macOS Intel | `agent-audit-kit_${{ steps.version.outputs.version }}_darwin_amd64.tar.gz` | taint, pdf |
+            | Windows x64 | `agent-audit-kit_${{ steps.version.outputs.version }}_windows_amd64.zip` | taint, verify, pdf |
+            | Windows arm64 | `agent-audit-kit_${{ steps.version.outputs.version }}_windows_arm64.zip` | taint, pdf |
+
+            `agent-audit-kit_${{ steps.version.outputs.version }}_checksums.txt` lists their SHA-256 and carries a Sigstore signature. The binaries are not code-signed: on macOS, a browser download needs `xattr -dr com.apple.quarantine` on the unpacked directory, and Windows SmartScreen or an antivirus may warn on a new release.
+
+            **Editors and agent plugins:**
+
+            - `agent-audit-kit-${{ steps.version.outputs.version }}.vsix` — the VS Code extension, for **Extensions: Install from VSIX...** (attached when this release packaged it)
+            - `agent-audit-kit-codex-${{ steps.version.outputs.version }}.zip` — the agent plugin without its hooks, as OpenAI's plugin directory takes it; other hosts install from [`sattyamjjain/agent-audit-kit-plugin`](https://github.com/sattyamjjain/agent-audit-kit-plugin)
 
             ## Supply chain
 
@@ -556,6 +608,24 @@ jobs:
             ```bash
             pip install "agent-audit-kit[verify]"
             agent-audit-kit verify-bundle rules.json --signature rules.json.sigstore.json --tag ${{ github.ref_name }}
+            ```
+
+            - The wheel, the sdist, the image and each binary archive carry SLSA build provenance signed by `build-and-attest.yml`, and the image a CycloneDX SBOM attestation. Verify them with the GitHub CLI ([docs/verify.md](https://github.com/sattyamjjain/agent-audit-kit/blob/main/docs/verify.md)):
+
+            ```bash
+            gh attestation verify oci://ghcr.io/sattyamjjain/agent-audit-kit:${{ steps.version.outputs.version }} \
+              --repo sattyamjjain/agent-audit-kit \
+              --signer-workflow sattyamjjain/agent-audit-kit/.github/workflows/build-and-attest.yml \
+              --source-ref refs/tags/${{ github.ref_name }} --deny-self-hosted-runners
+            pip download agent-audit-kit==${{ steps.version.outputs.version }} --no-deps --dest aak-dl
+            gh attestation verify aak-dl/agent_audit_kit-${{ steps.version.outputs.version }}-py3-none-any.whl \
+              --repo sattyamjjain/agent-audit-kit \
+              --signer-workflow sattyamjjain/agent-audit-kit/.github/workflows/build-and-attest.yml \
+              --source-ref refs/tags/${{ github.ref_name }} --deny-self-hosted-runners
+            gh attestation verify agent-audit-kit_${{ steps.version.outputs.version }}_linux_amd64.tar.gz \
+              --repo sattyamjjain/agent-audit-kit \
+              --signer-workflow sattyamjjain/agent-audit-kit/.github/workflows/build-and-attest.yml \
+              --source-ref refs/tags/${{ github.ref_name }} --deny-self-hosted-runners
             ```
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -571,7 +641,7 @@ jobs:
       # release never breaks on a missing secret -- the behaviour is exactly
       # what it was before, minus the automation.
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
 
@@ -612,3 +682,961 @@ jobs:
               echo "To automate it, create a fine-grained PAT with **Administration: write** on this repository and save it as the \`REPO_ADMIN_TOKEN\` secret."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  # --------------------------------------------------------------------------
+  # 6. Publishing beyond PyPI and GHCR: the MCP Registry, the agent plugin's
+  #    own repository, and the two VS Code extension registries.
+  #
+  #    None of these is a dependency of pypi, build or bundle-and-sign, and
+  #    github-release does not wait on their success. Like the liveness jobs,
+  #    a failure turns the run red and blocks nothing already published.
+  #    A job that needs something only the owner can set up (a deploy key, a
+  #    registry account) checks for it first; when it is missing, the job says
+  #    what to set up in the step summary and stays green, because a registry
+  #    account nobody has created yet is a known state, not a broken release.
+  #    docs/RELEASING.md section 8 lists every prerequisite.
+  # --------------------------------------------------------------------------
+  mcp-registry:
+    name: Publish to the MCP Registry
+    # The registry checks that the PyPI package and the GHCR image the entry
+    # lists exist and name this server, so it runs after both are published.
+    needs: [pypi, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # `mcp-publisher login github-oidc` proves the io.github.sattyamjjain/
+      # namespace with the workflow's OIDC token; no secret is stored.
+      id-token: write
+    env:
+      # One version here and in agent-plugin.yml's registry-validate job;
+      # tests/test_releasing_doc.py holds them equal.
+      MCP_PUBLISHER_VERSION: v1.8.9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The registry entry names this release
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if ! jq -e --arg v "$version" '
+              .version == $v
+              and ([.packages[] | select(.registryType == "pypi") | .version == $v] | all)
+              and ([.packages[] | select(.registryType == "oci") | .identifier | endswith(":" + $v)] | all)
+            ' integrations/mcp-registry/server.json > /dev/null; then
+            echo "::error::integrations/mcp-registry/server.json does not name ${version} everywhere; the release PR's sync_repo_metadata.py --write moves it"
+            exit 1
+          fi
+
+      # PyPI's JSON API can lag the upload by minutes (docs/RELEASING.md §4),
+      # and the registry refuses an entry whose package it cannot find.
+      - name: Wait until PyPI serves the release
+        run: |
+          set -euo pipefail
+          url="https://pypi.org/pypi/agent-audit-kit/${GITHUB_REF_NAME#v}/json"
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --output /dev/null "$url"; then
+              echo "PyPI serves ${url} (attempt ${attempt})"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::PyPI did not serve ${url} within 10 minutes; nothing was sent to the registry"
+          exit 1
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # As agent-plugin.yml's registry-validate job and the registry's own
+      # GitHub Actions guide do it: a pinned release whose Sigstore bundle is
+      # checked against the registry's release workflow before it is unpacked.
+      - name: Download and verify mcp-publisher
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+
+      - name: Log in with the workflow's OIDC token
+        run: '"$RUNNER_TEMP/mcp-publisher" login github-oidc'
+
+      - name: Publish server.json
+        working-directory: integrations/mcp-registry
+        run: '"$RUNNER_TEMP/mcp-publisher" publish'
+
+      - name: The registry lists this version
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          url="https://registry.modelcontextprotocol.io/v0.1/servers/io.github.sattyamjjain%2Fagent-audit-kit/versions/${version}"
+          for _ in $(seq 1 6); do
+            if curl --fail --silent --output /dev/null "$url"; then
+              echo "MCP Registry: \`io.github.sattyamjjain/agent-audit-kit\` ${version} is listed: ${url}" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::the publish step succeeded but ${url} does not answer"
+          exit 1
+
+  plugin-mirror:
+    name: Mirror the agent plugin
+    # The plugin launches `uvx agent-audit-kit==<this release>`, so the mirror
+    # moves only once PyPI has that release.
+    needs: pypi
+    runs-on: ubuntu-latest
+    # Read-only on this repository: the push goes to
+    # sattyamjjain/agent-audit-kit-plugin with that repository's deploy key.
+    permissions:
+      contents: read
+    env:
+      # 'true' or 'false', never the key itself: a step's `if:` cannot read
+      # secrets, and only the mirror checkout below is handed the key.
+      HAS_DEPLOY_KEY: ${{ secrets.PLUGIN_REPO_DEPLOY_KEY != '' }}
+    steps:
+      - name: Skip with a notice when the mirror's deploy key is not configured
+        id: key
+        run: |
+          set -euo pipefail
+          if [ "$HAS_DEPLOY_KEY" = "true" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Plugin mirror skipped::No PLUGIN_REPO_DEPLOY_KEY secret, so sattyamjjain/agent-audit-kit-plugin was not updated. See docs/RELEASING.md section 8."
+          {
+            echo "### Plugin mirror skipped"
+            echo ""
+            echo "No \`PLUGIN_REPO_DEPLOY_KEY\` secret is configured, so \`sattyamjjain/agent-audit-kit-plugin\` was not updated for this release."
+            echo "Create that repository with a first commit, add a deploy key with write access there, and save its private key in this repository as the \`PLUGIN_REPO_DEPLOY_KEY\` secret (docs/RELEASING.md section 8)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.key.outputs.configured == 'true'
+        with:
+          path: source
+          persist-credentials: false
+
+      # The one checkout in this workflow that keeps its credentials: the last
+      # step pushes the release to the mirror with this deploy key.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.key.outputs.configured == 'true'
+        with:
+          repository: sattyamjjain/agent-audit-kit-plugin
+          ssh-key: ${{ secrets.PLUGIN_REPO_DEPLOY_KEY }}
+          persist-credentials: true
+          path: mirror
+
+      - name: Replace the mirror's tree with this release's plugin
+        if: steps.key.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          python3 source/scripts/build_plugin_dist.py --out "$RUNNER_TEMP/plugin"
+          got="$(jq -r .version "$RUNNER_TEMP/plugin/plugin.json")"
+          if [ "$got" != "$version" ]; then
+            echo "::error::the plugin manifest says ${got} and the tag ${version}; the release PR's sync_repo_metadata.py --write moves it"
+            exit 1
+          fi
+          cd mirror
+          git rm -r -q --ignore-unmatch -- .
+          cp -R "$RUNNER_TEMP/plugin/." .
+          git add -A
+
+      - name: Commit, tag and push the release to the mirror
+        if: steps.key.outputs.configured == 'true'
+        working-directory: mirror
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+            echo "::notice::the mirror already has ${tag}; nothing pushed"
+            echo "Plugin mirror: already at ${tag}, nothing pushed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="$(git symbolic-ref --short HEAD)"
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "release ${tag}" -m "Built from ${GITHUB_REPOSITORY}@${GITHUB_SHA} by scripts/build_plugin_dist.py."
+          fi
+          git tag "$tag"
+          git push --atomic origin "HEAD:refs/heads/${branch}" "refs/tags/${tag}"
+          echo "Plugin mirror: \`sattyamjjain/agent-audit-kit-plugin\` ${branch} and ${tag} at \`$(git rev-parse HEAD)\`." >> "$GITHUB_STEP_SUMMARY"
+
+  vscode-extension:
+    name: Publish the VS Code extension
+    # Behind the same gates as the publish jobs, and after PyPI: with no
+    # command configured, the extension starts `uvx agent-audit-kit==<its own
+    # version>`, which has to exist before anyone installs it.
+    needs: [bundled-feeds, cve-response-gate, test, pypi]
+    runs-on: ubuntu-latest
+    # The Marketplace's trusted publishing policy names this environment (and
+    # Open VSX's trusted publisher may). Its variables say which registry the
+    # owner has set up; docs/RELEASING.md section 8.
+    environment: vscode-marketplace
+    permissions:
+      contents: read
+      # `vsce publish --oidc` and `ovsx publish --trusted-publishing` exchange
+      # the workflow's OIDC token; neither needs a stored token.
+      id-token: write
+    outputs:
+      # Set once the .vsix is kept as an artifact, so github-release attaches
+      # it even when a publish step below fails.
+      vsix: ${{ steps.kept.outputs.vsix }}
+    defaults:
+      run:
+        working-directory: vscode-extension
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # vsce and ovsx need Node 22 or later.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: The manifest names this release
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          got="$(node -p 'require("./package.json").version')"
+          if [ "$got" != "$version" ]; then
+            echo "::error::vscode-extension/package.json says ${got} and the tag ${version}; the release PR's sync_repo_metadata.py --write moves it"
+            exit 1
+          fi
+
+      # vsce and ovsx are exact-version devDependencies, run with
+      # `npx --no-install` so nothing else is fetched at publish time, and `npm ci`
+      # installs every package at the integrity hash package-lock.json names.
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Package (compiles first through vscode:prepublish)
+        id: package
+        run: |
+          set -euo pipefail
+          file="agent-audit-kit-${GITHUB_REF_NAME#v}.vsix"
+          npx --no-install vsce package --out "$RUNNER_TEMP/$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the package for the GitHub Release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vscode-extension
+          path: ${{ runner.temp }}/${{ steps.package.outputs.file }}
+          if-no-files-found: error
+
+      - name: Record the kept package
+        id: kept
+        env:
+          VSIX: ${{ steps.package.outputs.file }}
+        run: echo "vsix=$VSIX" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to the Visual Studio Marketplace
+        env:
+          VSIX: ${{ steps.package.outputs.file }}
+          TRUSTED_PUBLISHING: ${{ vars.VSCE_TRUSTED_PUBLISHING }}
+        run: |
+          set -euo pipefail
+          if [ "${TRUSTED_PUBLISHING:-}" != "true" ]; then
+            echo "::notice title=Marketplace publish skipped::The vscode-marketplace environment does not set VSCE_TRUSTED_PUBLISHING to true. See docs/RELEASING.md section 8."
+            {
+              echo "### Visual Studio Marketplace publish skipped"
+              echo ""
+              echo "The \`vscode-marketplace\` environment does not set the variable \`VSCE_TRUSTED_PUBLISHING\` to \`true\`, so ${VSIX} was not published there. It is attached to the GitHub Release."
+              echo "Set it once publisher \`sattyamjjain\` has a trusted publishing policy for this repository, \`release.yml\` and that environment (docs/RELEASING.md section 8)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npx --no-install vsce publish --oidc --packagePath "$RUNNER_TEMP/$VSIX" --skip-duplicate
+          echo "Visual Studio Marketplace: published ${VSIX}." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to Open VSX
+        env:
+          VSIX: ${{ steps.package.outputs.file }}
+          # ovsx reads the token from OVSX_PAT, so it never reaches a command line.
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          OVSX_TRUSTED: ${{ vars.OVSX_TRUSTED_PUBLISHING }}
+        run: |
+          set -euo pipefail
+          if [ -n "${OVSX_PAT:-}" ]; then
+            npx --no-install ovsx publish "$RUNNER_TEMP/$VSIX" --skip-duplicate
+          elif [ "${OVSX_TRUSTED:-}" = "true" ]; then
+            npx --no-install ovsx publish "$RUNNER_TEMP/$VSIX" --trusted-publishing --skip-duplicate
+          else
+            echo "::notice title=Open VSX publish skipped::No OVSX_PAT secret, and OVSX_TRUSTED_PUBLISHING is not true. See docs/RELEASING.md section 8."
+            {
+              echo "### Open VSX publish skipped"
+              echo ""
+              echo "Neither the \`OVSX_PAT\` secret nor the variable \`OVSX_TRUSTED_PUBLISHING\` set to \`true\` is configured, so ${VSIX} was not published to Open VSX. It is attached to the GitHub Release."
+              echo "Claim the \`sattyamjjain\` namespace on open-vsx.org, then register this workflow as a trusted publisher or save a token as \`OVSX_PAT\` (docs/RELEASING.md section 8)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "Open VSX: published ${VSIX}." >> "$GITHUB_STEP_SUMMARY"
+
+  # --------------------------------------------------------------------------
+  # 6b. Package managers: the Homebrew tap, the Scoop bucket and winget.
+  #
+  #     Each renders its files with scripts/render_packaging.py from the
+  #     checksums file the release has just attached, so a formula or manifest
+  #     names the archives users download and their SHA-256, and nothing else.
+  #     They run in the `distribution` environment, which holds their tokens
+  #     (and, once the owner adds one, a required reviewer). Like the jobs
+  #     above they gate nothing, and one whose repository, token or first
+  #     listing the owner has not set up yet skips with a notice and stays green
+  #     (docs/RELEASING.md section 8). The tap and bucket jobs push, each to its
+  #     own repository with its own token, never to this one.
+  # --------------------------------------------------------------------------
+  homebrew-tap:
+    name: Update the Homebrew tap
+    needs: github-release
+    # Explicit, for the same reason as metadata-sync.
+    if: ${{ !cancelled() && needs.github-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: distribution
+    # Read-only on this repository: the push goes to sattyamjjain/homebrew-tap
+    # with that repository's own token.
+    permissions:
+      contents: read
+    env:
+      # 'true' or 'false', never the token itself: a step's `if:` cannot read
+      # secrets, and only the tap checkout below is handed the token.
+      HAS_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+    steps:
+      - name: Skip with a notice when the tap's token is not configured
+        id: token
+        run: |
+          set -euo pipefail
+          if [ "$HAS_TOKEN" = "true" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Homebrew tap skipped::The distribution environment has no HOMEBREW_TAP_TOKEN secret, so sattyamjjain/homebrew-tap was not updated. See docs/RELEASING.md section 8."
+          {
+            echo "### Homebrew tap skipped"
+            echo ""
+            echo "The \`distribution\` environment has no \`HOMEBREW_TAP_TOKEN\` secret, so \`sattyamjjain/homebrew-tap\` was not updated for this release."
+            echo "Create that repository with a first commit, then save a fine-grained token with Contents: write on it alone as \`HOMEBREW_TAP_TOKEN\` in the \`distribution\` environment (docs/RELEASING.md section 8)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.configured == 'true'
+        with:
+          path: source
+          persist-credentials: false
+
+      - name: Render the formula from the release's checksums file
+        if: steps.token.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          sums="agent-audit-kit_${version}_checksums.txt"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" --pattern "$sums"
+          python3 source/scripts/render_packaging.py --version "$version" \
+            --checksums "$RUNNER_TEMP/release/$sums" --out "$RUNNER_TEMP/rendered"
+          ruby -c "$RUNNER_TEMP/rendered/homebrew/Formula/agent-audit-kit.rb"
+
+      # Keeps its credentials: the last step pushes the formula with this token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.configured == 'true'
+        with:
+          repository: sattyamjjain/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          persist-credentials: true
+          path: tap
+
+      - name: Commit and push the formula
+        if: steps.token.outputs.configured == 'true'
+        working-directory: tap
+        run: |
+          set -euo pipefail
+          mkdir -p Formula
+          cp "$RUNNER_TEMP/rendered/homebrew/Formula/agent-audit-kit.rb" Formula/agent-audit-kit.rb
+          git add Formula/agent-audit-kit.rb
+          if git diff --cached --quiet; then
+            echo "Homebrew tap: already at ${GITHUB_REF_NAME}, nothing pushed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="$(git symbolic-ref --short HEAD)"
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "agent-audit-kit ${GITHUB_REF_NAME#v}" \
+            -m "Rendered from ${GITHUB_REPOSITORY}@${GITHUB_SHA} by scripts/render_packaging.py."
+          git push origin "HEAD:refs/heads/${branch}"
+          echo "Homebrew tap: \`sattyamjjain/homebrew-tap\` ${branch} at \`$(git rev-parse HEAD)\`; \`brew install sattyamjjain/tap/agent-audit-kit\` installs ${GITHUB_REF_NAME#v}." >> "$GITHUB_STEP_SUMMARY"
+
+  scoop-bucket:
+    name: Update the Scoop bucket
+    needs: github-release
+    # Explicit, for the same reason as metadata-sync.
+    if: ${{ !cancelled() && needs.github-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: distribution
+    # Read-only on this repository: the push goes to sattyamjjain/scoop-bucket
+    # with that repository's own token.
+    permissions:
+      contents: read
+    env:
+      HAS_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN != '' }}
+    steps:
+      - name: Skip with a notice when the bucket's token is not configured
+        id: token
+        run: |
+          set -euo pipefail
+          if [ "$HAS_TOKEN" = "true" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Scoop bucket skipped::The distribution environment has no SCOOP_BUCKET_TOKEN secret, so sattyamjjain/scoop-bucket was not updated. See docs/RELEASING.md section 8."
+          {
+            echo "### Scoop bucket skipped"
+            echo ""
+            echo "The \`distribution\` environment has no \`SCOOP_BUCKET_TOKEN\` secret, so \`sattyamjjain/scoop-bucket\` was not updated for this release."
+            echo "Create that repository with a first commit, then save a fine-grained token with Contents: write on it alone as \`SCOOP_BUCKET_TOKEN\` in the \`distribution\` environment (docs/RELEASING.md section 8)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.configured == 'true'
+        with:
+          path: source
+          persist-credentials: false
+
+      - name: Render the manifest from the release's checksums file
+        if: steps.token.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          sums="agent-audit-kit_${version}_checksums.txt"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" --pattern "$sums"
+          python3 source/scripts/render_packaging.py --version "$version" \
+            --checksums "$RUNNER_TEMP/release/$sums" --out "$RUNNER_TEMP/rendered"
+
+      # Keeps its credentials: the last step pushes the manifest with this token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.configured == 'true'
+        with:
+          repository: sattyamjjain/scoop-bucket
+          token: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          persist-credentials: true
+          path: bucket
+
+      - name: Commit and push the manifest
+        if: steps.token.outputs.configured == 'true'
+        working-directory: bucket
+        run: |
+          set -euo pipefail
+          mkdir -p bucket
+          cp "$RUNNER_TEMP/rendered/scoop/bucket/agent-audit-kit.json" bucket/agent-audit-kit.json
+          git add bucket/agent-audit-kit.json
+          if git diff --cached --quiet; then
+            echo "Scoop bucket: already at ${GITHUB_REF_NAME}, nothing pushed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="$(git symbolic-ref --short HEAD)"
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "agent-audit-kit ${GITHUB_REF_NAME#v}" \
+            -m "Rendered from ${GITHUB_REPOSITORY}@${GITHUB_SHA} by scripts/render_packaging.py."
+          git push origin "HEAD:refs/heads/${branch}"
+          echo "Scoop bucket: \`sattyamjjain/scoop-bucket\` ${branch} at \`$(git rev-parse HEAD)\`; \`scoop install sattyamjjain/agent-audit-kit\` installs ${GITHUB_REF_NAME#v}." >> "$GITHUB_STEP_SUMMARY"
+
+  winget:
+    name: Submit to winget
+    needs: github-release
+    # Explicit, for the same reason as metadata-sync.
+    if: ${{ !cancelled() && needs.github-release.result == 'success' }}
+    # wingetcreate is a Windows program.
+    runs-on: windows-2025
+    environment: distribution
+    # Read-only on this repository: wingetcreate opens the pull request from
+    # the token owner's fork of microsoft/winget-pkgs.
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      HAS_TOKEN: ${{ secrets.WINGET_TOKEN != '' }}
+      # One wingetcreate release, checked against the SHA-256 its release page
+      # lists (wingetcreate.exe.txt) before it runs.
+      WINGETCREATE_VERSION: v1.28.1.0
+      WINGETCREATE_SHA256: 63d980ba79e97042395bd6eb5992c2db9e01e9e7a8a22958a95c288f27310413
+    steps:
+      # Microsoft reviews a new package by hand, so the first submission is the
+      # owner's (docs/RELEASING.md section 8); until winget-pkgs lists the
+      # package, a release opens nothing. A re-run after the version is listed
+      # opens nothing either.
+      - name: Skip with a notice when winget is not set up or already lists this release
+        id: token
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          package="manifests/s/Sattyamjjain/AgentAuditKit"
+          skip() {
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=winget submission skipped::$1 See docs/RELEASING.md section 8."
+            {
+              echo "### winget submission skipped"
+              echo ""
+              echo "$1 See docs/RELEASING.md section 8."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          # 0 when microsoft/winget-pkgs has the path and 1 when it answers 404;
+          # any other answer fails the job rather than passing for "not listed".
+          listed() {
+            local out status=0
+            out="$(gh api "repos/microsoft/winget-pkgs/contents/$1" --jq 'length' 2>&1)" || status=$?
+            if [ "$status" = 0 ]; then
+              return 0
+            fi
+            if grep -q "HTTP 404" <<< "$out"; then
+              return 1
+            fi
+            echo "::error::reading microsoft/winget-pkgs/$1 failed: $out"
+            exit 1
+          }
+          if [ "$HAS_TOKEN" != "true" ]; then
+            skip "The distribution environment has no WINGET_TOKEN secret, so no winget pull request was opened for ${version}."
+          fi
+          if ! listed "$package"; then
+            skip "microsoft/winget-pkgs does not list Sattyamjjain.AgentAuditKit yet, so no pull request was opened for ${version}: the first submission is made by hand."
+          fi
+          if listed "$package/$version"; then
+            skip "microsoft/winget-pkgs already lists Sattyamjjain.AgentAuditKit ${version}; nothing was submitted."
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.configured == 'true'
+        with:
+          path: source
+          persist-credentials: false
+
+      - name: Set up Python
+        if: steps.token.outputs.configured == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Render the manifests from the release's checksums file
+        if: steps.token.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          sums="agent-audit-kit_${version}_checksums.txt"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir release --pattern "$sums"
+          python source/scripts/render_packaging.py --version "$version" --checksums "release/$sums" --out rendered
+
+      - name: Download wingetcreate and check its SHA-256
+        if: steps.token.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p tools
+          curl --fail --location --silent --show-error --output tools/wingetcreate.exe \
+            "https://github.com/microsoft/winget-create/releases/download/${WINGETCREATE_VERSION}/wingetcreate.exe"
+          echo "${WINGETCREATE_SHA256}  tools/wingetcreate.exe" | sha256sum --check --strict
+
+      - name: Open the pull request to microsoft/winget-pkgs
+        if: steps.token.outputs.configured == 'true'
+        env:
+          # wingetcreate reads its token from here, so it never reaches a command line.
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          ./tools/wingetcreate.exe submit --no-open \
+            --prtitle "New version: Sattyamjjain.AgentAuditKit version ${version}" \
+            "rendered/winget/manifests/s/Sattyamjjain/AgentAuditKit/${version}"
+          echo "winget: opened a pull request to microsoft/winget-pkgs for Sattyamjjain.AgentAuditKit ${version}; Microsoft's checks and review merge it." >> "$GITHUB_STEP_SUMMARY"
+
+  # --------------------------------------------------------------------------
+  # 7. The feed bundle for hosts with no network (docs/how-to/air-gapped-ci.md).
+  #
+  #    `feeds-bundle` refreshes the feeds at tag time into an empty AAK_HOME
+  #    (`update --nvd-days 30`, a bounded NVD read), packs them with
+  #    `update --export --no-refresh --no-sign`, proves the bundle installs, and
+  #    signs it as release.yml at this tag, the identity
+  #    `aak update --import --signature ... --release-tag <tag>` checks. It
+  #    publishes nothing, so it holds no write scope beyond the OIDC token;
+  #    `feeds-bundle-attach` adds the three files to the release once
+  #    `github-release` has made it. Both are self-contained, so neither the
+  #    publishing jobs nor the release they make wait on, or change with, a
+  #    feed download: a failure here leaves a release without the bundle,
+  #    which the next tag (or a re-run of these two jobs) attaches.
+  # --------------------------------------------------------------------------
+  feeds-bundle:
+    name: Feed bundle (Sigstore)
+    needs: [bundled-feeds, cve-response-gate, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      bundle: ${{ steps.export.outputs.bundle }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      # Not editable, as before: the wheel built from the checkout, installed with
+      # --no-deps after runtime.txt brought its dependencies by hash.
+      - name: Install agent-audit-kit
+        run: |
+          pip install --require-hashes -r requirements/runtime.txt
+          pip wheel --no-deps --wheel-dir dist .
+          pip install --no-deps dist/*.whl
+
+      - name: Refresh the feeds, export the bundle and import it back
+        id: export
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+          AAK_HOME: ${{ runner.temp }}/aak-home
+        run: |
+          set -euo pipefail
+          bundle="aak-feeds-${GITHUB_REF_NAME#v}.tar.gz"
+          agent-audit-kit update --nvd-days 30
+          agent-audit-kit update --export "$bundle" --no-refresh --no-sign
+          # The cached file sizes, to set the import caps from (feed_bundle.FEED_FILES).
+          ls -l "$AAK_HOME"
+          agent-audit-kit update --import "$bundle" --to "$RUNNER_TEMP/import-check"
+          echo "bundle=$bundle" >> "$GITHUB_OUTPUT"
+
+      - name: Sigstore keyless sign
+        uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
+        with:
+          inputs: ${{ steps.export.outputs.bundle }}
+          verify: true
+          verify-cert-identity: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+          verify-oidc-issuer: https://token.actions.githubusercontent.com
+          release-signing-artifacts: false
+          upload-signing-artifacts: false
+
+      - name: Upload the signed bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feeds-bundle
+          path: |
+            ${{ steps.export.outputs.bundle }}
+            ${{ steps.export.outputs.bundle }}.sha256
+            ${{ steps.export.outputs.bundle }}.sigstore.json
+          if-no-files-found: error
+
+  feeds-bundle-attach:
+    name: Attach the feed bundle
+    needs: [feeds-bundle, github-release]
+    # Explicit, for the same reason as metadata-sync: the implicit success()
+    # also reads the jobs behind github-release, so a failed vscode-extension
+    # would skip this job and leave the release without its feed bundle.
+    if: ${{ !cancelled() && needs.feeds-bundle.result == 'success' && needs.github-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the signed bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: feeds-bundle
+          path: feeds
+
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUNDLE: ${{ needs.feeds-bundle.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          cd feeds
+          sha256sum --check "$BUNDLE.sha256"
+          gh release upload "$GITHUB_REF_NAME" "$BUNDLE" "$BUNDLE.sha256" "$BUNDLE.sigstore.json" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+  # The CI templates pinned to this release's image digest and wheel hash, which
+  # build-and-attest.yml rendered and attested (scripts/render_ci_templates.py).
+  # Attached after the release exists, like the feed bundle, so a failure here
+  # leaves the release without the archive and holds nothing else.
+  ci-templates:
+    name: Attach the CI templates
+    needs: [build, github-release]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.github-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the rendered templates
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.ci-templates-artifact }}
+          path: ci-templates
+
+      - name: Attach them to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release upload "$GITHUB_REF_NAME" "ci-templates/ci-templates-${GITHUB_REF_NAME#v}.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+  # --------------------------------------------------------------------------
+  # 8. Use the published release as a user would (docs/verify.md).
+  #
+  #    A green run proves the assets were produced, not that they verify or
+  #    work: four broken release assets shipped through v0.6.9 with every job
+  #    green. Once the GitHub Release exists, this runs docs/verify.md's
+  #    commands against what was published: the image's provenance and SBOM
+  #    attestations, the wheel's and sdist's provenance, PyPI's PEP 740
+  #    attestations, the bytes PyPI serves against the attested ones, the
+  #    image's documented `docker run`, the package SBOM's components,
+  #    `verify-bundle` with two refusals, and the binaries: their signed
+  #    checksums, each archive's provenance, and a run of the Linux x86_64
+  #    binary. It gates nothing (no job needs it, and
+  #    everything it checks is already published); a failure turns the run red.
+  # --------------------------------------------------------------------------
+  verify-attestations:
+    name: Verify the published release
+    needs: [build, github-release]
+    # Explicit, for the same reason as metadata-sync: the implicit success()
+    # also reads the jobs behind github-release, and vscode-extension may fail.
+    if: ${{ !cancelled() && needs.github-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      attestations: read
+      packages: read
+    env:
+      IMAGE: ghcr.io/sattyamjjain/agent-audit-kit
+      SIGNER: sattyamjjain/agent-audit-kit/.github/workflows/build-and-attest.yml
+      DIGEST: ${{ needs.build.outputs.image-digest }}
+      # The CLI is not a stable interface (its README says so): one exact version.
+      PYPI_ATTESTATIONS_VERSION: 0.0.32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Download the attested wheel and sdist
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.dist-artifact }}
+          path: ${{ runner.temp }}/dist
+
+      # gh reads an image's manifest with the Docker credentials on the runner.
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract version from tag
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: The image's provenance and SBOM name build-and-attest.yml at this tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for predicate in https://slsa.dev/provenance/v1 https://cyclonedx.org/bom; do
+            attested="$(gh attestation verify "oci://${IMAGE}:${VERSION}" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$SIGNER" --source-ref "$GITHUB_REF" --deny-self-hosted-runners \
+              --predicate-type "$predicate" --format json \
+              --jq '.[0].verificationResult.statement.subject[0].digest.sha256')"
+            # The tag users pull resolves to the digest the build pushed and attested.
+            if [ "sha256:${attested}" != "$DIGEST" ]; then
+              echo "::error::${IMAGE}:${VERSION} verified as sha256:${attested}, but the build pushed ${DIGEST}"
+              exit 1
+            fi
+            echo "Image ${predicate}: verified, ${DIGEST}." >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: The wheel and sdist are attested, and PyPI serves those bytes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          url="https://pypi.org/pypi/agent-audit-kit/${VERSION}/json"
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error --output "$RUNNER_TEMP/pypi.json" "$url"; then
+              break
+            fi
+            if [ "$attempt" = 30 ]; then
+              echo "::error::PyPI did not serve ${url} within 10 minutes"
+              exit 1
+            fi
+            sleep 20
+          done
+          for file in "$RUNNER_TEMP"/dist/*; do
+            name="$(basename "$file")"
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$SIGNER" --source-ref "$GITHUB_REF" --deny-self-hosted-runners
+            built="$(sha256sum "$file" | cut -d' ' -f1)"
+            served="$(jq -r --arg name "$name" '.urls[] | select(.filename == $name) | .digests.sha256' "$RUNNER_TEMP/pypi.json")"
+            if [ "$served" != "$built" ]; then
+              echo "::error::PyPI serves ${name} as ${served:-nothing}; the attested file is ${built}"
+              exit 1
+            fi
+            echo "${name}: attested, and PyPI serves the same bytes." >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: PyPI's PEP 740 attestations name this repository
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          python -m venv pypi-attestations-env
+          # requirements/pypi-attestations.txt pins PYPI_ATTESTATIONS_VERSION and its
+          # dependencies by hash (tests/test_ci_requirements.py holds the two equal).
+          pypi-attestations-env/bin/pip install --quiet --no-cache-dir --require-hashes \
+            -r "$GITHUB_WORKSPACE/requirements/pypi-attestations.txt"
+          # PyPI's JSON API can list a file before the provenance lookup this
+          # tool makes finds it: v0.7.1's first run failed here 30 seconds after
+          # the upload with "Could not find the artifact", and passed on a re-run.
+          for file in dist/*; do
+            for attempt in $(seq 1 20); do
+              if pypi-attestations-env/bin/pypi-attestations verify pypi \
+                  --repository "https://github.com/${GITHUB_REPOSITORY}" "pypi:$(basename "$file")"; then
+                break
+              fi
+              if [ "$attempt" = 20 ]; then
+                echo "::error::PyPI did not serve the provenance of $(basename "$file") within 10 minutes"
+                exit 1
+              fi
+              sleep 30
+            done
+          done
+
+      - name: Download the release's rule bundle and package SBOM
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir assets \
+            --pattern rules.json --pattern rules.json.sigstore.json --pattern sbom.cdx.json
+
+      # From the runner's temporary directory, so the checkout cannot shadow
+      # the package installed from PyPI.
+      - name: The published image, package SBOM and rule bundle work
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          out="$(docker run --rm "${IMAGE}:${VERSION}" --version)"
+          grep -q "version ${VERSION}" <<< "$out"
+          docker run --rm -v "$GITHUB_WORKSPACE/tests/fixtures/cves/cve-2026-94044-mcp-route/vulnerable:/project:ro" "${IMAGE}:${VERSION}" scan /project --format json --fail-on none > smoke.json
+          python3 -c 'import json; ids = {f["ruleId"] for f in json.load(open("smoke.json"))["findings"]}; assert "AAK-MCP-015" in ids, sorted(ids)'
+
+          components="$(jq '.components | length' assets/sbom.cdx.json)"
+          if [ "$components" -lt 1 ]; then
+            echo "::error::the release's sbom.cdx.json lists no components"
+            exit 1
+          fi
+
+          # The release comes from PyPI under the hashes of the two files the build
+          # attested (the step above checked PyPI serves those bytes), and its
+          # dependencies under the hashes requirements/verify.txt names, so pip
+          # installs nothing this check has not named by hash.
+          {
+            printf 'agent-audit-kit[verify]==%s' "$VERSION"
+            for file in dist/*; do
+              printf ' --hash=sha256:%s' "$(sha256sum "$file" | cut -d' ' -f1)"
+            done
+            printf '\n'
+          } > aak-release.txt
+          python -m venv aak-env
+          for attempt in $(seq 1 10); do
+            if aak-env/bin/pip install --quiet --no-cache-dir --require-hashes \
+                -r "$GITHUB_WORKSPACE/requirements/verify.txt" -r aak-release.txt; then
+              break
+            fi
+            if [ "$attempt" = 10 ]; then
+              echo "::error::pip could not install agent-audit-kit[verify]==${VERSION}"
+              exit 1
+            fi
+            sleep 30
+          done
+          aak-env/bin/agent-audit-kit verify-bundle assets/rules.json \
+            --signature assets/rules.json.sigstore.json --tag "$GITHUB_REF_NAME"
+          # Two refusals: a signature checked against another tag, and a changed byte.
+          refuses() {
+            status=0
+            aak-env/bin/agent-audit-kit verify-bundle "$@" || status=$?
+            if [ "$status" != 2 ]; then
+              echo "::error::verify-bundle $* exited ${status}; it must refuse with 2"
+              exit 1
+            fi
+          }
+          mkdir tampered
+          cp assets/rules.json tampered/rules.json
+          printf ' ' >> tampered/rules.json
+          refuses assets/rules.json --signature assets/rules.json.sigstore.json --tag v0.0.0
+          refuses tampered/rules.json --signature assets/rules.json.sigstore.json --tag "$GITHUB_REF_NAME"
+          echo "Image ${VERSION}: runs; sbom.cdx.json: ${components} components; verify-bundle: accepts the release, refuses a wrong tag and a changed byte." >> "$GITHUB_STEP_SUMMARY"
+
+      # docs/verify.md's binary block, on the release's own assets: the signed
+      # checksums file names all six archives and matches them, each archive's
+      # provenance names build-and-attest.yml at this tag, and the Linux x86_64
+      # binary, unpacked, runs the image's smoke scan.
+      - name: The binaries match the signed checksums, are attested, and run
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir bin \
+            --pattern "agent-audit-kit_${VERSION}_*"
+          sums="agent-audit-kit_${VERSION}_checksums.txt"
+          aak-env/bin/agent-audit-kit verify-bundle "bin/$sums" --signature "bin/$sums.sigstore.json" --tag "$GITHUB_REF_NAME"
+          (cd bin && sha256sum --check --strict "$sums")
+          test "$(wc -l < "bin/$sums")" -eq 6
+          while read -r _digest archive; do
+            gh attestation verify "bin/$archive" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$SIGNER" --source-ref "$GITHUB_REF" --deny-self-hosted-runners < /dev/null
+          done < "bin/$sums"
+          tar -xzf "bin/agent-audit-kit_${VERSION}_linux_amd64.tar.gz" -C bin
+          aak="bin/agent-audit-kit_${VERSION}_linux_amd64/aak"
+          grep -q "version ${VERSION}" <<< "$("$aak" --version)"
+          "$aak" scan "$GITHUB_WORKSPACE/tests/fixtures/cves/cve-2026-94044-mcp-route/vulnerable" --format json --fail-on none -o bin-smoke.json
+          python3 -c 'import json; ids = {f["ruleId"] for f in json.load(open("bin-smoke.json"))["findings"]}; assert "AAK-MCP-015" in ids, sorted(ids)'
+          echo "Binaries: six archives match the signed ${sums}, each attested by build-and-attest.yml; linux_amd64 runs." >> "$GITHUB_STEP_SUMMARY"

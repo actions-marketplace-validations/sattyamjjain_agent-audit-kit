@@ -149,6 +149,8 @@ PINS = {
     "AAK-CHATCHAT-CVE-2026-75128-001": "critical",
     # 2026-10-21 (#1059, #1065)
     "AAK-MCP-TSSDK-CVE-2026-111767-001": "high",
+    "AAK-MCP-TSSDK-CVE-2026-111768-001": "high",
+    "AAK-MCP-TOOLBOX-HOSTS-001": "medium",
     "AAK-MCP-RIPGREP-CVE-2026-113378-001": "medium",
     # 2026-10-22 (#1071)
     "AAK-MCP-D365FO-CVE-2026-114123-001": "high",
@@ -485,14 +487,15 @@ def test_healthomics_below_floor_fires(tmp_path: Path) -> None:
     )
 
 
-def test_openclaw_rule_cites_all_five_cves() -> None:
+def test_openclaw_rule_cites_all_six_cves() -> None:
     # CVE-2026-100585 (#809) joined the pin that already carried the first two
     # and raised its floor to 2026.7.1. CVE-2026-100587 (#839) and CVE-2026-100596
     # (#840) are both `< 2026.7.1` per their GHSAs, so they join at that floor.
+    # CVE-2026-62197 (#1128) is `< 2026.6.6`, under it.
     rule = RULES["AAK-MCP-OPENCLAW-CVE-2026-62195-001"]
     assert set(rule.cve_references) == {
         "CVE-2026-62195", "CVE-2026-62208", "CVE-2026-100585",
-        "CVE-2026-100587", "CVE-2026-100596",
+        "CVE-2026-100587", "CVE-2026-100596", "CVE-2026-62197",
     }
 
 
@@ -985,9 +988,10 @@ def test_flyto_below_floor_fires(tmp_path: Path) -> None:
 
 
 def test_flyto_patched_passes(tmp_path: Path) -> None:
-    # All versions below 2.26.6 are affected; the fix floor clears.
+    # The fix floor clears: 2.26.7 since 2026-12-09, the release PyPI has after 2.26.5 (the
+    # 2.26.6 fix was a git tag alone).
     assert "AAK-MCP-FLYTO-CVE-2026-67425-001" not in _ids(
-        tmp_path, "requirements.txt", "flyto-core==2.26.6\n"
+        tmp_path, "requirements.txt", "flyto-core==2.26.7\n"
     )
 
 
@@ -1541,19 +1545,21 @@ def test_ckan_later_release_passes(tmp_path: Path) -> None:
 
 
 def test_ckan_one_pin_carries_every_cve_its_floor_covers() -> None:
-    """One pin, five CVEs, and the last two arrived free.
+    """One pin, eight CVEs, and the last five arrived free.
 
     Three came from the 2026-08-15 batch, which shared a package and a fix
     version. CVE-2026-53509 (2026-08-22) is fixed in 0.4.106 and CVE-2026-61612
     (2026-09-21) in 0.4.108, both below this pin's 0.4.112 floor, so each was
     already being reported before it was published -- recorded here rather than
-    given a second pin that would report one dependency twice.
+    given a second pin that would report one dependency twice. CVE-2026-76895,
+    CVE-2026-76896 and CVE-2026-76897 (2026-12-07) were fixed in the vendor's
+    0.4.109, which npm never got, so 0.4.112 is their first published fix too.
     """
     from agent_audit_kit.rules.builtin import RULES
     refs = set(RULES[_CKAN].cve_references)
     assert refs == {
         "CVE-2026-73846", "CVE-2026-73845", "CVE-2026-73844", "CVE-2026-53509",
-        "CVE-2026-61612",
+        "CVE-2026-61612", "CVE-2026-76895", "CVE-2026-76896", "CVE-2026-76897",
     }
 
 
@@ -2016,8 +2022,9 @@ def test_office_powerpoint_longer_name_is_another_package(tmp_path: Path) -> Non
 
 def test_penpot_bridge_fixtures_positive_and_negative() -> None:
     """CVE-2026-100868 (#867): the plugin WebSocket bridge listens on every interface
-    before Penpot 2.18.0, and npm has no @penpot/mcp 2.18.x yet. 2.17.0 is past the
-    REPL RCE's 2.15.0 fix, so only the bridge rule fires on it."""
+    before Penpot 2.18.0. npm has no @penpot/mcp 2.18.x, and the negative is 2.19.1,
+    its first fixed release (#872). 2.17.0 is past the REPL RCE's 2.15.0 fix, so only
+    the bridge rule fires on it."""
     vulnerable = {f.rule_id for f in scan(_PENPOT_FIXTURES / "vulnerable")[0]}
     assert _PENPOT_BRIDGE in vulnerable
     assert _PENPOT_REPL not in vulnerable
@@ -2049,25 +2056,26 @@ def test_penpot_bridge_stays_a_separate_lower_severity_rule() -> None:
     assert RULES[_PENPOT_REPL].cve_references == ["CVE-2026-45805"]
 
 
-def test_penpot_bridge_label_says_the_fix_is_not_on_npm_yet() -> None:
-    """Re-checked 2026-10-04 (#872). The fix, b5274a44 (2026-09-22), is in Penpot's
-    2.18.0 tag, but that tag's mcp/package.json reads 2.17.0 (penpot/penpot#12007)
-    and npm has no build from it: `latest` is 2.15.4, and `next` is 2.17.0, which
-    was published on 2026-07-08 and still binds every interface.
+def test_penpot_bridge_label_says_where_the_fix_is_published() -> None:
+    """Re-checked 2026-11-14 (#872). The fix, b5274a44 (2026-09-22), is in every
+    Penpot tag from 2.18.0 to 2.18.7, whose mcp/package.json reads 2.17.0
+    (penpot/penpot#12007), so npm never got a 2.18.x build. npm's first fixed release
+    is 2.19.1 (2026-11-10), under the `next` dist-tag; `latest` is still 2.15.4.
 
-    The wording is pinned on purpose. When npm publishes a fixed build, this label
-    and the 2.18.0 floor are both out of date (a fixed build numbered 2.17.x would
-    be reported), so changing either one should mean revisiting both."""
+    The wording is pinned on purpose. When `latest` moves to a fixed release, this
+    label, the rule text and the unpinned-reference behaviour are out of date
+    together, so changing one should mean revisiting all three."""
     pin = next(p for p in _PINS if p.rule_id == _PENPOT_BRIDGE)
     assert pin.floor == (2, 18, 0)
     assert pin.fix_label == (
-        "Penpot 2.18.0, but no npm build has been published from that tag yet "
-        "(its mcp/package.json reads 2.17.0, penpot/penpot#12007, and npm's 2.17.0 "
-        "predates the fix); meanwhile firewall the plugin WebSocket port, 4402 by default"
+        "Penpot 2.18.0; on npm, 2.19.1, published under the `next` dist-tag while "
+        "`latest` is still the affected 2.15.4; meanwhile firewall the plugin "
+        "WebSocket port, 4402 by default"
     )
     description = RULES[_PENPOT_BRIDGE].description
-    assert "no `@penpot/mcp` has been published to npm from that tag yet" in description
+    assert "The first `@penpot/mcp` on npm with the fix is 2.19.1 (2026-11-10)" in description
     assert "still reads 2.17.0 (penpot/penpot#12007)" in description
+    assert "not been published" not in description
 
 
 # --- 2026-10-03 wave, third batch (#879-#883) -------------------------------
@@ -3713,7 +3721,7 @@ N8NMCP = "AAK-MCP-N8NMCP-CVE-2026-54052-001"
 def _lines(tmp_path: Path, name: str, content: str, rule: str = LITELLM) -> list[int | None]:
     path = tmp_path / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    path.write_bytes(content.encode("utf-8"))  # a CRLF case stays CRLF, not CR CR LF, on Windows
     return [f.line_number for f in scan(tmp_path)[0] if f.rule_id == rule]
 
 

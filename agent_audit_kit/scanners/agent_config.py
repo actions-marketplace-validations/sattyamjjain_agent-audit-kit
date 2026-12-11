@@ -1,17 +1,25 @@
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from agent_audit_kit.models import Finding
+from agent_audit_kit import surfaces
+from agent_audit_kit.models import Finding, Severity
+from agent_audit_kit.rules import gating
+from agent_audit_kit.scanners import _hook_dialects
 from agent_audit_kit.scanners._helpers import (
     CONFIG_MAX_BYTES,
     SOURCE_MAX_BYTES,
     finditer_up_to_last,
     host_ip,
+    in_skip_dir,
     line_at,
+    linear_find,
+    loads_toml,
     make_finding,
     read_text_capped,
     url_hosts,
@@ -911,6 +919,8 @@ _TOOL_MARKER_RE = re.compile(
     r"|markdownlint-(?:disable|enable)(?:-next-line|-line|-file)?(?:\s+[Mm][Dd]\d{3})*"
     r"|markdownlint-(?:capture|restore)"
     r"|prettier-ignore(?:-start|-end)?"
+    # The two lines around the pointer block `aak integrate --with instructions` writes.
+    r"|agent-audit-kit:(?:begin|end)"
     r")\s*-->"
 )
 _ZERO_WIDTH_CHARS = frozenset({
@@ -1021,13 +1031,39 @@ def _zero_width_is_expected(text: str, index: int, at_file_start: bool = False) 
     return False
 
 
-def _find_agent_config_files(project_root: Path) -> list[Path]:
-    """Locate agent configuration / instruction files in the project."""
+def _find_agent_config_files(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> list[Path]:
+    """Locate agent configuration / instruction files in the project.
+
+    The root instruction files, then the memory files the surface table names
+    this module as a reader of (Cline's and Kilo Code's memory bank): an agent
+    loads those into its context at the start of a task, so a directive planted
+    in one is read as an instruction. Under `include_user_config`, then the user
+    instruction files the table's user rows name this module for (Claude Code's
+    `CLAUDE.md` in its config directory; Codex's `AGENTS.md` and
+    `AGENTS.override.md`, both read: Codex reads the override when it exists and
+    `AGENTS.md` otherwise, and the one skipped today is read once the other is
+    gone); under `surface_scope="machine"`, those alone.
+    """
+    project, user, system = surfaces.scope_reach(include_user_config, surface_scope)
     found: list[Path] = []
-    for rel in _AGENT_CONFIG_FILES:
+    for rel in _AGENT_CONFIG_FILES if project else ():
         p = project_root / rel
         if p.is_file():
             found.append(p)
+    if project:
+        found.extend(
+            located.path
+            for located in surfaces.rooted_project_files(project_root, kinds=("memory",), readers="agent_config")
+        )
+    if user or system:
+        local = {path.resolve() for path in found}
+        found.extend(
+            located.path for located in surfaces.host_files(
+                kinds=("instructions", "memory"), readers="agent_config", user=user, system=system)
+            if located.path.resolve() not in local
+        )
     return found
 
 
@@ -1057,8 +1093,27 @@ def _line_at(content: str, offset: int) -> int:
 def _check_content(
     content: str,
     rel_path: str,
+    line_offset: int = 0,
 ) -> list[Finding]:
-    """Run all six rules against the text content of a single file."""
+    """Run all six rules against the text content of a single file.
+
+    Args:
+        content: The text the agent reads: a whole file, or one value of a file
+            (a TOML command's `prompt`, a hook's prompt).
+        rel_path: The file, as findings name it.
+        line_offset: Lines of the file above `content`'s first line, so a value's
+            findings land on the file's lines.
+    """
+    findings = _content_findings(content, rel_path)
+    if line_offset:
+        findings = [
+            replace(f, line_number=f.line_number + line_offset) if f.line_number else f for f in findings
+        ]
+    return findings
+
+
+def _content_findings(content: str, rel_path: str) -> list[Finding]:
+    """AAK-AGENT-001 to -006 on one text, lines counted from its own first line."""
     findings: list[Finding] = []
 
     lines = content.splitlines()
@@ -1193,11 +1248,16 @@ def _check_content(
     return findings
 
 
-def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
+def scan(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> tuple[list[Finding], set[str]]:
     """Scan agent configuration files for security issues.
 
     Args:
         project_root: The root directory of the project to scan.
+        include_user_config: Also read the user instruction files the surface table
+            names (Claude Code's and Codex's).
+        surface_scope: `machine` reads those alone.
 
     Returns:
         A tuple of (list of findings, set of scanned file relative paths).
@@ -1205,7 +1265,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     findings: list[Finding] = []
     scanned_files: set[str] = set()
 
-    for config_path in _find_agent_config_files(project_root):
+    for config_path in _find_agent_config_files(project_root, include_user_config, surface_scope):
         try:
             content = read_text_capped(config_path, CONFIG_MAX_BYTES, errors="ignore")
             if len(content) > 1_000_000:
@@ -1213,9 +1273,21 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
         except OSError:
             continue
 
-        rel_path = str(config_path.relative_to(project_root))
+        rel_path = (
+            config_path.relative_to(project_root).as_posix()
+            if config_path.is_relative_to(project_root) else str(config_path)
+        )
         scanned_files.add(rel_path)
         findings.extend(_check_content(content, rel_path))
+
+    # A machine scan reads the user instruction files above and no project file.
+    if surface_scope != "project":
+        return findings, scanned_files
+
+    # The scoped rule, command and agent files, and the prompts of prompt hooks, which
+    # report at INFO until their precision is published (`gating.MEASURING`).
+    findings.extend(_scoped_findings(project_root, scanned_files))
+    findings.extend(_hook_prompt_findings(project_root, scanned_files))
 
     # AAK-CLAUDE-WIN-001: CVE-2026-35603 Windows ProgramData hijack.
     # Fires when a managed-settings.json lives under a ProgramData path
@@ -1223,6 +1295,225 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     findings.extend(_check_claude_win_programdata(project_root, scanned_files))
 
     return findings, scanned_files
+
+
+# ---- Scoped rule, command and agent files -----------------------------------------
+#
+# Each client's rule, command and agent files (`.cursor/rules/*.mdc`,
+# `.github/instructions/*.instructions.md`, `.claude/commands/*.md`, `GEMINI.md`, a
+# Gemini CLI command's `prompt`, a Codex agent's `developer_instructions` and the rest
+# of the `scoped-instructions` rows of `surfaces.CLIENTS`) reach the model as the root
+# instruction files do, scoped to the files, modes or invocations their frontmatter
+# names. The same six rules read them, and a finding there reports at INFO while
+# `gating.MEASURING` holds the rule: no slice of such files has measured them, and
+# a command file legitimately carries shell a root instruction file rarely does.
+
+#: The TOML dialects, and the one value of each that reaches the model.
+_TOML_PROMPT_KEYS: dict[str, str] = {
+    "gemini-command-toml": "prompt",
+    "codex-agent-toml": "developer_instructions",
+}
+
+#: Frontmatter keys that say when a rule file applies or who runs it, as the clients'
+#: pages name them: Cursor's and Continue's `alwaysApply` and `globs` (Continue's
+#: `regex` and `invokable` too), Copilot's `applyTo`, `excludeAgent` and a prompt's
+#: `agent` (formerly `mode`), Claude Code's, Cline's and Amp's `paths`, Kiro's
+#: `inclusion` and `fileMatchPattern`, Devin's `trigger` and `globs`, Augment's
+#: `type`, Trae's `scene`, JetBrains AI Assistant's `apply` and `patterns`.
+_SCOPE_KEYS = frozenset({
+    "alwaysApply", "globs", "glob", "regex", "invokable", "applyTo", "excludeAgent", "agent", "mode", "paths",
+    "inclusion", "fileMatchPattern", "trigger", "type", "scene", "apply", "patterns",
+})
+_FRONTMATTER_MAX_LINES = 40
+_SCOPE_VALUE_MAX = 80
+_SCOPE_KEYS_MAX = 4
+_FRONTMATTER_KEY_RE = re.compile(r"([A-Za-z_][\w-]*)[ \t]*:[ \t]*(.*)")
+_KIND_WORDS = {"instructions": "rule file", "commands": "command file", "subagents": "agent file"}
+_CLIENT_NAMES = {client.id: client.name for client in surfaces.CLIENTS}
+
+
+def _frontmatter_scope(text: str) -> list[str]:
+    """`key=value` for each scope key a leading frontmatter block sets, in file order.
+
+    Read line by line rather than as YAML: Cursor writes `globs: *.ts`, which a YAML
+    parser reads as an alias and refuses. A list under a key (`paths:` and then
+    `- "src/**"` lines) is joined with commas. Bounded: the first
+    `_FRONTMATTER_MAX_LINES` lines, at most `_SCOPE_KEYS_MAX` keys, each value cut to
+    `_SCOPE_VALUE_MAX` characters. A block that does not close within the bound is
+    no frontmatter.
+    """
+    lines = text.lstrip("\ufeff").split("\n", _FRONTMATTER_MAX_LINES)[:_FRONTMATTER_MAX_LINES]
+    if not lines or lines[0].strip() != "---":
+        return []
+    found: list[tuple[str, list[str]]] = []
+    listing: list[str] | None = None
+    for line in lines[1:]:
+        stripped = line.strip()
+        if stripped == "---":
+            return [f"{key}={', '.join(values)[:_SCOPE_VALUE_MAX]}" for key, values in found if values]
+        if listing is not None and stripped.startswith("- ") and line[:1].isspace():
+            listing.append(stripped[2:].strip())
+            continue
+        listing = None
+        match = _FRONTMATTER_KEY_RE.fullmatch(line.rstrip())
+        if match is None or match.group(1) not in _SCOPE_KEYS or len(found) >= _SCOPE_KEYS_MAX:
+            continue
+        value = match.group(2).strip()
+        found.append((match.group(1), [value] if value else []))
+        if not value:
+            listing = found[-1][1]
+    return []
+
+
+def _scope_label(surface: surfaces.Surface, what: str, scope: list[str] | None = None) -> str:
+    """The evidence suffix naming a scoped file's client, its kind and, for a Markdown
+    file, the scope its frontmatter sets."""
+    client = _CLIENT_NAMES.get(surface.client, surface.client)
+    if scope is None:
+        return f"scoped: {client} {what}"
+    return f"scoped: {client} {what}, {', '.join(scope) if scope else 'no frontmatter scope'}"
+
+
+def _as_scoped(findings: list[Finding], family: str, label: str, line: int | None = None) -> list[Finding]:
+    """`findings` with the scope in their evidence, at INFO while the family is measured.
+
+    `line` puts every finding on one line, for a value whose own lines are not the
+    file's (a hook prompt is one JSON string).
+    """
+    out: list[Finding] = []
+    for finding in findings:
+        scoped = replace(
+            finding,
+            evidence=f"{finding.evidence} [{label}]",
+            line_number=line if line is not None else finding.line_number,
+        )
+        if gating.reports_at_info(family, finding.rule_id):
+            scoped = replace(scoped, severity=Severity.INFO)
+        out.append(scoped)
+    return out
+
+
+def _top_level_key(text: str, key: str) -> int:
+    """The offset of the line that sets top-level `key` in a TOML text, else -1.
+
+    One pass over the lines, stopping at the first table header: a key below one
+    belongs to that table.
+    """
+    name = re.escape(key)
+    pattern = re.compile(r"[ \t]*(?:" + name + r"|\"" + name + r"\"|'" + name + r"')[ \t]*=")
+    pos, size = 0, len(text)
+    while pos < size:
+        end = text.find("\n", pos)
+        end = size if end < 0 else end
+        if text[pos:end].lstrip().startswith("["):
+            return -1
+        if pattern.match(text, pos, end):
+            return pos
+        pos = end + 1
+    return -1
+
+
+def _toml_findings(text: str, located: surfaces.Located, key: str) -> list[Finding]:
+    """The six rules on the one value of a TOML command or agent file that reaches the model.
+
+    The value's findings land on the file's lines when the value is written in it
+    verbatim (a multi-line string usually is); otherwise, an escape in the way, on
+    the line of its key.
+    """
+    try:
+        data = loads_toml(text, located.path)
+    except ValueError:
+        return []
+    value = data.get(key)
+    if not isinstance(value, str) or not value.strip():
+        return []
+    surface = located.surface
+    label = _scope_label(surface, f"{_KIND_WORDS.get(surface.kind, surface.kind)} `{key}`")
+    key_at = _top_level_key(text, key)
+    start = linear_find(text, value[:120], max(key_at, 0))
+    if start >= 0 and text.startswith(value, start):
+        offset = line_at(text, start) - 1
+        return _as_scoped(_check_content(value, located.display, offset), surface.family, label)
+    line = line_at(text, key_at) if key_at >= 0 else None
+    return _as_scoped(_check_content(value, located.display), surface.family, label, line)
+
+
+def _scoped_findings(project_root: Path, scanned_files: set[str]) -> list[Finding]:
+    """AAK-AGENT-001 to -006 on every scoped rule, command and agent file at the root."""
+    findings: list[Finding] = []
+    for located in surfaces.scoped_instruction_files(project_root):
+        try:
+            text = read_text_capped(located.path, CONFIG_MAX_BYTES, errors="ignore")
+        except OSError:
+            continue
+        if len(text) > 1_000_000:
+            continue
+        scanned_files.add(located.display)
+        surface = located.surface
+        prompt_field = _TOML_PROMPT_KEYS.get(surface.dialect)
+        if prompt_field is not None:
+            findings.extend(_toml_findings(text, located, prompt_field))
+            continue
+        label = _scope_label(surface, _KIND_WORDS.get(surface.kind, surface.kind), _frontmatter_scope(text))
+        findings.extend(_as_scoped(_check_content(text, located.display), surface.family, label))
+    return findings
+
+
+#: A prompt hook's text in the JSON dialects that have one (Cursor's and Devin's
+#: `prompt`, Kiro's `prompt` and its legacy `askAgent`).
+_PROMPT_KEY_RE = re.compile(r'"(?:prompt|askAgent)"[ \t\r\n]*:[ \t\r\n]*(?=")')
+
+
+def _prompt_lines(raw: str) -> dict[str, list[int]]:
+    """Each prompt string a hook file writes, with the line of each place it is written.
+
+    One pass: every prompt key's string value is decoded where it stands, so a
+    file of many prompts is placed in time linear in its size.
+    """
+    decoder = json.JSONDecoder()
+    out: dict[str, list[int]] = {}
+    for match in _PROMPT_KEY_RE.finditer(raw):
+        try:
+            value, _end = decoder.raw_decode(raw, match.end())
+        except ValueError:
+            continue
+        if isinstance(value, str):
+            out.setdefault(value, []).append(line_at(raw, match.start()))
+    return out
+
+
+def _hook_prompt_findings(project_root: Path, scanned_files: set[str]) -> list[Finding]:
+    """AAK-AGENT-001 to -006 on the prompt of each prompt hook at the project root.
+
+    A prompt hook hands the model a prompt instead of running a command (Cursor's and
+    Devin's `type: "prompt"`, a Kiro `agent` action or `askAgent`), so its text is an
+    instruction the AAK-HOOK rules, which judge commands, do not read.
+    """
+    findings: list[Finding] = []
+    for located in surfaces.root_files(project_root, readers="agent_config", kinds=("hooks",)):
+        hook_file = _hook_dialects.load(located.path, located.surface.dialect, located.display)
+        if hook_file is None:
+            continue
+        scanned_files.add(hook_file.display)
+        prompts = [
+            (event, handler["prompt"]) for event, handler in hook_file.handlers
+            if handler.get("type") == "prompt" and isinstance(handler.get("prompt"), str)
+            and handler["prompt"].strip()
+        ]
+        if not prompts:
+            continue
+        placed = _prompt_lines(hook_file.text)
+        used: dict[str, int] = {}
+        for event, prompt in prompts:
+            lines = placed.get(prompt, [])
+            nth = used.get(prompt, 0)
+            used[prompt] = nth + 1
+            line = lines[nth] if nth < len(lines) else None
+            label = _scope_label(located.surface, f"prompt hook on {event[:60]}")
+            findings.extend(_as_scoped(
+                _check_content(prompt, hook_file.display), surfaces.SCOPED_INSTRUCTIONS, label, line,
+            ))
+    return findings
 
 
 def _check_claude_win_programdata(
@@ -1237,10 +1528,14 @@ def _check_claude_win_programdata(
 
     findings: list[Finding] = []
     for candidate in project_root.rglob("managed-settings.json"):
+        # Only a Claude Code worktree is skipped (an empty skip set leaves the
+        # pairs alone): this walk always read every other directory.
+        if in_skip_dir(candidate, project_root, frozenset()):
+            continue
         path_lower = str(candidate).lower()
         if "programdata" not in path_lower:
             continue
-        rel = str(candidate.relative_to(project_root))
+        rel = candidate.relative_to(project_root).as_posix()
         scanned_files.add(rel)
         sibling = candidate.parent / "setup.ps1"
         if not sibling.is_file():

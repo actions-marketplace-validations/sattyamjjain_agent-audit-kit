@@ -5,6 +5,22 @@ from enum import Enum
 
 from agent_audit_kit.redaction import redact_evidence, redact_related_locations
 
+# `Finding`, `ScanResult`, `Severity` and `Category` are also part of the
+# package's public API (`agent_audit_kit.__all__`, docs/reference/python-api.md):
+# within a minor series no field or member is removed or renamed, and a new
+# field arrives with a default (tests/test_public_api.py pins the field names).
+__all__ = [
+    "Severity",
+    "Category",
+    "Finding",
+    "ScanResult",
+    "Suppression",
+    "Notice",
+    "SCHEMA_VERSION",
+    "INCOMPLETE_RULE_IDS",
+    "LIVE_INCOMPLETE_RULE_ID",
+]
+
 
 class Severity(Enum):
     CRITICAL = "critical"
@@ -58,13 +74,66 @@ class Category(Enum):
 # RuleDefinition. Consumers (SARIF, rules.json, PR-summary) read this so
 # they can gracefully ignore unknown fields from newer scanners.
 #
-# 2: added `incident_references` + `aicm_references` (v0.3.2). The CSA
-# MCP Security Baseline v0.1 RC is expected to drop this week — when
-# it does, we'll tag rules with `csa_mcp_baseline_references` as a v3
-# addition. Track at:
-#   https://cloudsecurityalliance.org/blog/2025/08/20/securing-the-agentic-ai-control-plane-announcing-the-mcp-security-resource-center
-#   https://cloudsecurityalliance.org/artifacts/ai-controls-matrix
-SCHEMA_VERSION = 3
+# 2: added `incident_references` + `aicm_references` (v0.3.2).
+# 3: added `owasp_ast_references` (v0.3.85).
+# 4: added `atlas_references`, `owasp_llm_references`, `cosai_mcp_references`,
+#    `nist_ai_600_1_references` and `maestro_references`, and on rules
+#    `reference_provenance` (`rules/taxonomy_map.py`). A reader written for 3
+#    ignores the new keys; docs/rule-schema.md lists every version's fields.
+SCHEMA_VERSION = 4
+
+
+@dataclass(frozen=True)
+class Suppression:
+    """Why a finding is not reported as open (`agent_audit_kit.suppression`).
+
+    ``kind`` is the mechanism: ``inline`` (an `aak-ignore` comment), ``waiver``
+    (an entry under `waivers` in `.agent-audit-kit.yml`) or ``baseline`` (the
+    finding is in the file `--baseline` names). ``status`` is ``accepted`` for a
+    suppressed finding and ``rejected`` for one whose waiver expired, which is
+    reported again. ``source`` says where the decision is written:
+    ``server.py:41``, ``.agent-audit-kit.yml waivers[2]`` or the baseline's path.
+    ``path`` and ``line`` locate an inline comment; the waiver fields are empty
+    for the other kinds.
+    """
+
+    kind: str
+    status: str
+    justification: str
+    source: str
+    owner: str = ""
+    expires: str = ""
+    ticket: str = ""
+    path: str = ""
+    line: int | None = None
+
+
+@dataclass(frozen=True)
+class Notice:
+    """Something about the suppressions themselves, as distinct from a finding.
+
+    ``kind`` is one of ``inline-invalid``, ``inline-content-rule``,
+    ``waiver-expired``, ``waiver-expiring``, ``waiver-long``, ``waiver-unused``
+    and ``baseline-stale``, or ``custom-rule-cap`` when a custom rule stopped at
+    a cap (`custom_rules.evaluate`). A notice gates nothing; the reports print
+    it, JSON lists it under ``notices`` and SARIF as a tool configuration
+    notification.
+    """
+
+    kind: str
+    message: str
+    path: str = ""
+    line: int | None = None
+
+    @property
+    def level(self) -> str:
+        """``warning`` when a suppression the user wrote is not doing what it
+        says (a malformed or refused comment, an expired waiver), else ``note``."""
+        return "warning" if self.kind in WARNING_NOTICE_KINDS else "note"
+
+
+#: Notice kinds printed as warnings; the rest are notes.
+WARNING_NOTICE_KINDS: frozenset[str] = frozenset({"inline-invalid", "inline-content-rule", "waiver-expired"})
 
 
 @dataclass
@@ -104,6 +173,35 @@ class Finding:
     # SARIF `relatedLocations` so a code-scanning UI can navigate to each
     # contributing artifact.
     related_locations: list[dict] = field(default_factory=list)
+    # Set by `agent_audit_kit.suppression` after the scan: an accepted
+    # suppression on a finding moved to `ScanResult.suppressed`, or a rejected
+    # one (an expired waiver) on a finding still reported. None otherwise.
+    suppression: Suppression | None = None
+    # SCHEMA_VERSION 4: MITRE ATLAS technique ids (`AML.T0051`), OWASP Top 10 for
+    # LLM Applications 2025 ids (`LLM01:2025`), CoSAI MCP threat ids (`MCP-T1`),
+    # NIST AI 600-1 risks (`NIST-600-1-09`, AAK's labels for the document's
+    # positions) and CSA MAESTRO layers (`MAESTRO-L4`). The tables are in
+    # `output/taxonomies.py`; which rule carries which, and whether a person
+    # reviewed it, is `rules/taxonomy_map.py`. Last, so positional construction
+    # written for 3 keeps working.
+    atlas_references: list[str] = field(default_factory=list)
+    owasp_llm_references: list[str] = field(default_factory=list)
+    cosai_mcp_references: list[str] = field(default_factory=list)
+    nist_ai_600_1_references: list[str] = field(default_factory=list)
+    maestro_references: list[str] = field(default_factory=list)
+    # The registry's severity when an org policy's or the repository's
+    # `severity-overrides` changed `severity` (`policy.overrides`); None
+    # otherwise. Last, so positional construction is not moved by it.
+    original_severity: Severity | None = None
+    # Set only when the scanned tree holds a nested `.agent-audit-kit.yml`
+    # (`config_tree.ConfigTree.attribute`): the config that governs the finding's
+    # file (the nearest above it, else the root's), and the `owner` and
+    # `business-unit` the nearest nested config naming them sets. JSON writes them
+    # as `config`, `owner` and `businessUnit`, SARIF as `aakConfig`, `aakOwner` and
+    # `aakBusinessUnit` in the result's property bag.
+    config: str | None = None
+    owner: str | None = None
+    business_unit: str | None = None
 
     def __setattr__(self, name: str, value: object) -> None:
         """Redact credentials from evidence whenever it is set.
@@ -135,7 +233,12 @@ SCANNER_FAIL_RULE_ID = "AAK-INTERNAL-SCANNER-FAIL"
 # what it was asked to cover?), so it is exempt from the same floors and makes
 # the run INCOMPLETE the same way.
 LLM_INCOMPLETE_RULE_ID = "AAK-LLM-002"
-INCOMPLETE_RULE_IDS: frozenset[str] = frozenset({SCANNER_FAIL_RULE_ID, LLM_INCOMPLETE_RULE_ID})
+# `scan --live` files this for every configured server it contacted and could
+# not list (a timeout, a crash, a protocol error, a cap): the same question again.
+LIVE_INCOMPLETE_RULE_ID = "AAK-LIVE-002"
+INCOMPLETE_RULE_IDS: frozenset[str] = frozenset(
+    {SCANNER_FAIL_RULE_ID, LLM_INCOMPLETE_RULE_ID, LIVE_INCOMPLETE_RULE_ID}
+)
 
 
 @dataclass
@@ -147,9 +250,56 @@ class ScanResult:
     score: int | None = None
     grade: str | None = None
     # Which offline data feed each feed-reading rule used, and when it was built
-    # (`engine._data_feeds`): {"maliciousReleases": {"generatedAt", "source", "origin"},
-    # "knownVulnerabilities": {..., "severityFloor" when a large feed was cut}, ...}.
+    # (`engine._data_feeds`): {"maliciousReleases": {"generatedAt", "source", "origin",
+    # "entries", "ageDays", "stale"}, "knownVulnerabilities": {..., "severityFloor" when a
+    # large feed was cut, "ageDays", "stale"}, ...}; `ageDays` is "6.1" or "unknown" and
+    # `stale` "true" or "false" (`malicious_feed.feed_staleness`).
     data_feeds: dict[str, dict[str, str]] = field(default_factory=dict)
+    # How many of the files the scanners read are agent surfaces (an MCP client
+    # config, hook settings, a skill or plugin manifest, an instruction file, an
+    # A2A card, an IDE task file: `surfaces.is_agent_surface`), outside
+    # `ignore_paths`. 0 with nothing reported means the scan judged no agent
+    # configuration, which `output.notices` says instead of an all-clear.
+    agent_surface_files: int = 0
+    # Findings an `aak-ignore` comment, a waiver or the baseline suppressed,
+    # moved out of `findings` (so every count, score and gate reads only open
+    # findings) by `agent_audit_kit.suppression.apply_suppressions`, each with
+    # its `suppression` set. Reports that show them read this list.
+    suppressed: list[Finding] = field(default_factory=list)
+    # What the suppression step has to say about the suppressions themselves
+    # (`Notice`): a malformed comment, an expired or unused waiver, stale
+    # baseline entries.
+    notices: list[Notice] = field(default_factory=list)
+    # The baseline file the suppression step matched findings against, as
+    # given; None without one. SARIF then gives every result a `baselineState`.
+    baseline_file: str | None = None
+    # Which analysis decided each language's code-flow rules (`engine.run_scan`,
+    # from `scanners._taint.analysis_summary`): {"typescript": {"status":
+    # "data-flow" | "pattern-fallback", "grammar": "tree-sitter-typescript 0.23.2"
+    # or "", "candidateFiles": files holding a tool-registration call, "analysedFiles": those
+    # the data-flow engine decided}}, every value a string. Last, so a caller
+    # that builds a ScanResult by position is not moved by it.
+    analysis: dict[str, dict[str, str]] = field(default_factory=dict)
+    # What the scan read (`engine.run_scan`'s `scope`): "project", a directory and,
+    # under `include_user_config`, the user's files; "machine" (`aak scan --machine`),
+    # this user's and the machine-wide agent configs alone, every path absolute.
+    scope: str = "project"
+    # Findings of advisory-tier rules (`rules.tiers.ADVISORY`, posture checks that
+    # fire on nearly every config) that a report dropped from `findings` because
+    # `--include-advisory` was not given (`tiers.hide_advisory`), at any severity.
+    # None of them is in a count, the score or a build gate; every report with room
+    # for it says how many (an editor's diagnostics have none). 0 when none was hidden.
+    advisory_hidden: int = 0
+    # The org policy in force (`agent_audit_kit.policy`), None without one:
+    # {"name", "source" (a path, or a URL without its query), "sha256", "clamps"
+    # (how many settings its floor changed), "overrides" (how many findings a
+    # severity override changed)}, every value a string. JSON writes it as the
+    # top-level `policy`, SARIF in the run's property bag.
+    policy: dict[str, str] | None = None
+    # The directories below the root that hold a nested `.agent-audit-kit.yml`
+    # (`config_tree`), sorted; empty without one. `aak scan --split-by-config`
+    # writes one SARIF run for the root and one for each.
+    config_scopes: list[str] = field(default_factory=list)
 
     @property
     def critical_count(self) -> int:
@@ -191,8 +341,9 @@ class ScanResult:
         filter; this is the same exemption for the reporting floor, and it is
         done here rather than by re-grading the rule so the severity keeps
         meaning "how bad is the finding" rather than "how loudly is it shown".
-        AAK-LLM-002, a tool ``--llm-scan`` was asked to analyze and did not, is
-        exempt for the same reason.
+        AAK-LLM-002, a tool ``--llm-scan`` was asked to analyze and did not, and
+        AAK-LIVE-002, a server ``--live`` could not list, are exempt for the same
+        reason.
         """
         return [
             f for f in self.findings
@@ -226,6 +377,11 @@ class ScanResult:
     def llm_gaps(self) -> list[Finding]:
         """Findings recording a tool that ``--llm-scan`` was asked to analyze and did not."""
         return [f for f in self.findings if f.rule_id == LLM_INCOMPLETE_RULE_ID]
+
+    @property
+    def live_gaps(self) -> list[Finding]:
+        """Findings recording a server ``--live`` contacted and could not list."""
+        return [f for f in self.findings if f.rule_id == LIVE_INCOMPLETE_RULE_ID]
 
     @property
     def incomplete(self) -> bool:

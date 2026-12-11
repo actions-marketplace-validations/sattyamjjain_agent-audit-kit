@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Iterator
 
 from agent_audit_kit.models import Finding
-from agent_audit_kit.scanners._helpers import make_finding, in_skip_dir, placed
+from agent_audit_kit.scanners._helpers import make_finding, in_skip_dir, placed, read_text_refusing
 
 
 _SCAN_EXTS = {
@@ -157,10 +157,10 @@ def _masked(value: str) -> str:
 def _check_file(path: Path, project_root: Path) -> list[Finding]:
     unplaced: list[tuple[Finding, str]] = []
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_text_refusing(path, _MAX_FILE_BYTES, errors="replace")
     except OSError:
         return []
-    rel = str(path.relative_to(project_root))
+    rel = path.relative_to(project_root).as_posix()
 
     for m in _AADHAAR_RE.finditer(text):
         digits_only = re.sub(r"[ -]", "", m.group(0))
@@ -243,7 +243,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     findings: list[Finding] = []
     scanned: set[str] = set()
     for path in _iter_source(project_root):
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         scanned.add(rel)
         findings.extend(_check_file(path, project_root))
     return findings, scanned

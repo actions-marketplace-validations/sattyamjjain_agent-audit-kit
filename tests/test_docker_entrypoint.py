@@ -53,7 +53,9 @@ def _documented_docker_runs() -> list[tuple[str, list[str]]]:
              *sorted((REPO / "examples").rglob("*.sh"))]
     runs: list[tuple[str, list[str]]] = []
     for path in files:
-        for line in path.read_text(encoding="utf-8").splitlines():
+        # A command continued with a trailing backslash is one command line.
+        text = path.read_text(encoding="utf-8").replace("\\\n", " ")
+        for line in text.splitlines():
             if "docker run" not in line or IMAGE not in line:
                 continue
             words = shlex.split(line)
@@ -72,10 +74,11 @@ def test_every_documented_docker_run_is_a_cli_command() -> None:
 
 
 def test_the_release_image_runs_a_documented_command_before_it_is_pushed() -> None:
-    names = [s.get("name", "") for s in _workflow_steps("release.yml", "docker")]
+    # The release builds the image in build-and-attest.yml, the workflow release.yml calls.
+    names = [s.get("name", "") for s in _workflow_steps("build-and-attest.yml", "image")]
     smoke = next(i for i, n in enumerate(names) if n.startswith("Smoke-test"))
     assert smoke < names.index("Build and push")
-    run = _workflow_steps("release.yml", "docker")[smoke]["run"]
+    run = _workflow_steps("build-and-attest.yml", "image")[smoke]["run"]
     assert "agent-audit-kit:scan scan /project" in run
 
 

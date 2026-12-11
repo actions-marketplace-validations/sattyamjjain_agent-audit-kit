@@ -13,7 +13,9 @@ missed a real true positive on this corpus.
 
 Nothing here labels a finding true or false. `adjudication.json` is a human
 judgement; `--init-adjudication` writes the empty template for it and refuses to
-touch a file that already holds a verdict.
+touch a file that already holds a verdict. The verdicts reach it through
+`adjudicate.py`'s flags, which this script hands over: `--blind-sheet`,
+`--import-verdicts`, `--compare-proposals`, `--agreement` and `--write-status`.
 
 Committed output carries no third-party text: each finding is keyed by
 repository, path, line and rule, with a SHA-256 of its evidence. `--sheet`
@@ -27,6 +29,15 @@ order-independent finding-set digest, no wall-clock.
     python benchmarks/false_positive/instruction_files/run.py            # summary
     python benchmarks/false_positive/instruction_files/run.py --write    # results.json
     python benchmarks/false_positive/instruction_files/run.py --check    # drift guard
+    python benchmarks/false_positive/instruction_files/run.py --blind-sheet /outside/sheet.csv
+    python benchmarks/false_positive/instruction_files/run.py --import-verdicts /outside/sheet.csv --rater NAME
+    python benchmarks/false_positive/instruction_files/run.py --write-status
+    python benchmarks/false_positive/instruction_files/run.py --scoped --write    # results-scoped.json, sample
+    python benchmarks/false_positive/instruction_files/run.py --scoped --blind-sheet /outside/scoped.csv
+
+`--scoped` runs the same steps on the scoped rule, command and agent files of the
+same repositories (`manifest-scoped.json`, `scoped.py`), so the root numbers above
+do not move.
 """
 
 from __future__ import annotations
@@ -48,7 +59,8 @@ if str(REPO_ROOT) not in sys.path:
 
 from agent_audit_kit.engine import run_scan  # noqa: E402
 
-from benchmarks.false_positive.instruction_files import corpus  # noqa: E402
+from benchmarks.false_positive.instruction_files import adjudicate, corpus  # noqa: E402
+from benchmarks.feed_snapshot import pinned_feeds  # noqa: E402
 
 RESULTS_JSON = _HERE / "results.json"
 ADJUDICATION_JSON = _HERE / "adjudication.json"
@@ -125,8 +137,11 @@ def run_benchmark(records: list[dict[str, Any]] | None = None) -> dict[str, Any]
     slice_records = corpus.benign_slice() if records is None else records
     n = len(slice_records)
     findings: list[dict[str, Any]] = []
-    for rec in slice_records:
-        findings.extend(_scan_repo(rec))
+    # Against the committed feed snapshot with an empty HOME (`benchmarks.feed_snapshot`),
+    # so a release's feed refresh or a local `aak update` cache does not move the slice.
+    with pinned_feeds():
+        for rec in slice_records:
+            findings.extend(_scan_repo(rec))
     findings.sort(key=_sort_key)
 
     hc = [f for f in findings if f["severity"] in _HIGH_CRIT]
@@ -166,11 +181,12 @@ def adjudication_template(results: dict[str, Any]) -> dict[str, Any]:
     return {
         "_comment": (
             "Human adjudication of EVERY HIGH/CRITICAL finding on the instruction-file "
-            "benign slice. No script writes a verdict. Set each `verdict` to "
-            "true_positive, false_positive or ambiguous (ambiguous counts in the "
-            "denominator only, as in the MCP slice), fill in rater and run_date, then "
-            "update RESULTS.md and run `make fp-instruction-check`. While any verdict "
-            "is null the slice is pending and no rate may be stated."
+            "benign slice. No script writes a verdict except run.py --import-verdicts, "
+            "which copies them from the blind sheet a person filled in "
+            "(run.py --blind-sheet). Verdicts are true_positive, false_positive or "
+            "ambiguous (ambiguous counts in the denominator only, as in the MCP slice); "
+            "then run.py --write-status and `make fp-instruction-check`. While any "
+            "verdict is null the slice is pending and no rate may be stated."
         ),
         "rater": None,
         "run_date": None,
@@ -219,6 +235,64 @@ def write_sheet(results: dict[str, Any], out: Path, records: list[dict[str, Any]
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _scoped_artifacts(records: list[dict[str, Any]]) -> tuple[str, str, str]:
+    """results-scoped.json, sample-scoped.json and the page's "Scoped run" subsection."""
+    from benchmarks.false_positive.instruction_files import scoped
+
+    data = scoped.run_scoped(records)
+    sample = scoped.draw_sample(data)
+    run_block = scoped.render_run(data, sample, corpus.scoped_summary())
+    return (json.dumps(data, indent=2, sort_keys=True) + "\n",
+            json.dumps(sample, indent=2, sort_keys=True) + "\n", run_block)
+
+
+def scoped_main(args: argparse.Namespace) -> int:
+    """``--scoped`` (summary), ``--scoped --write``, ``--scoped --check``: the scoped files' run and sample.
+
+    Prints a summary; with ``--write`` also writes results-scoped.json and
+    sample-scoped.json and rewrites the page's "Scoped run" subsection from them,
+    and with ``--check`` compares the two files with a fresh run instead. Never writes a verdict: verdicts reach
+    adjudication-scoped.json only through ``--scoped --import-verdicts``.
+    """
+    from benchmarks import adjudication as shared
+    from benchmarks.false_positive.instruction_files import scoped
+
+    if not corpus.SCOPED_MANIFEST.is_file():
+        print(f"{corpus.SCOPED_MANIFEST.name} is missing; run `make fp-instruction-pin-scoped`")
+        return 1
+    records = corpus.scoped_slice()
+    problems = cache_problems(records)
+    if problems:
+        if args.check:
+            print(f"scoped results: NOT CHECKED, {len(problems)} pinned scoped file(s) missing from the "
+                  "cache (run `make fp-instruction-fetch`). This is a skip, not a pass.")
+            return 0
+        print("cache is incomplete (run `make fp-instruction-fetch`):\n  " + "\n  ".join(problems[:20]))
+        return 1
+    results_blob, sample_blob, run_block = _scoped_artifacts(records)
+    if args.check:
+        stale = [p.name for p, blob in ((scoped.RESULTS_JSON, results_blob), (scoped.SAMPLE_JSON, sample_blob))
+                 if (p.read_text(encoding="utf-8") if p.is_file() else "") != blob]
+        if stale:
+            print(f"scoped {' and '.join(stale)} stale: run 'make fp-instruction'; a moved sample "
+                  "is adjudicated again, never merged by hand")
+            return 1
+        print("scoped results and sample are up to date")
+        return 0
+    if args.write:
+        scoped.RESULTS_JSON.write_text(results_blob, encoding="utf-8")
+        scoped.SAMPLE_JSON.write_text(sample_blob, encoding="utf-8")
+        page = adjudicate.PAGE.read_text(encoding="utf-8")
+        adjudicate.PAGE.write_text(shared.replace_section(page, scoped.RUN_HEADING, run_block), encoding="utf-8")
+        print(f"wrote {scoped.RESULTS_JSON.name}, {scoped.SAMPLE_JSON.name} and the scoped run section")
+    data, sample = json.loads(results_blob), json.loads(sample_blob)
+    measured = {r: m["findings"] for r, m in data["measured_by_rule"].items()}
+    print(f"scoped files: {data['files_scanned']} on {data['slice_n']} repos | findings = {data['total_findings']} | "
+          f"measured = {measured}\n"
+          f"sampled for adjudication = {len(sample['entries'])} | digest = {data['finding_set_digest'][:16]}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--write", action="store_true", help="(Re)write results.json.")
@@ -229,7 +303,13 @@ def main() -> int:
         help="Write the empty adjudication.json for the committed results; refuses if any verdict is set.",
     )
     ap.add_argument("--sheet", default=None, help="Write the adjudication sheet (with third-party text) here.")
+    adjudicate.add_arguments(ap)
     args = ap.parse_args()
+
+    if adjudicate.wants(args):
+        return adjudicate.cli(args)
+    if args.scoped:
+        return scoped_main(args)
 
     if args.init_adjudication:
         results = json.loads(RESULTS_JSON.read_text(encoding="utf-8"))

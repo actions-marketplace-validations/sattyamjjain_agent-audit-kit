@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -321,6 +322,23 @@ def test_hook_008_does_not_report_an_image_digest_pin(tmp_path: Path) -> None:
     assert _hits(tmp_path, "AAK-HOOK-008") == []
 
 
+@pytest.mark.parametrize(("command", "reported"), [
+    # A program under an `x64` or `x86` directory: the segment is not an escape.
+    ("C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe .claude/hooks/guard.py", False),
+    ('"C:\\Program Files\\tools\\x86\\guard.exe" --check', False),
+    # Escapes one after another, or after a quote, are still escapes.
+    ("printf '\\x63\\x75\\x72\\x6c' | sh", True),
+    ('echo -e "\\x41"', True),
+    ("C:\\tools\\x64\\x86\\guard.exe", True),
+    # The limitation: one escape between plain text, set off by backslashes.
+    ("echo a\\x41\\nb", False),
+])
+def test_hook_008_reads_a_windows_path_segment_as_a_directory(tmp_path: Path, command: str, reported: bool) -> None:
+    """A hook naming `C:\\tools\\x64\\node.exe` was CRITICAL for `\\x64`, a hex escape's shape."""
+    _write_settings(tmp_path, {"hooks": {"PreToolUse": [_group(command)]}})
+    assert _hits(tmp_path, "AAK-HOOK-008") == ([f"Event 'PreToolUse': {command}"] if reported else [])
+
+
 def test_a_long_crafted_command_line_is_read_in_linear_time(tmp_path: Path) -> None:
     import time
 
@@ -342,6 +360,10 @@ def test_a_long_crafted_command_line_is_read_in_linear_time(tmp_path: Path) -> N
 
 def test_hook_004_lists_a_hook_without_failing_a_high_gate(tmp_path: Path) -> None:
     _write_settings(tmp_path, {"hooks": {"PreToolUse": [_group("bash .claude/hooks/check.sh")]}})
+    # The script is there: one that is not cannot start, and AAK-HOOK-FAILOPEN-001 (HIGH)
+    # reports that the call then runs.
+    (tmp_path / ".claude" / "hooks").mkdir(parents=True, exist_ok=True)
+    (tmp_path / ".claude" / "hooks" / "check.sh").write_text("#!/bin/sh\necho checked\n", encoding="utf-8")
     findings = scan(tmp_path)[0]
     assert [(f.rule_id, f.severity) for f in findings] == [("AAK-HOOK-004", Severity.LOW)]
     runner = CliRunner()
@@ -545,13 +567,14 @@ def test_a_marketplace_plugins_hooks_json_is_read(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("manifest", "hooks_file"), [
-    (".codex-plugin/plugin.json", "hooks/hooks.json"),      # another agent's plugin
+    # A Codex plugin's root and GitHub Copilot's `.github/hooks/` are read since
+    # the hook dialects (tests/test_hook_dialects.py), so neither is here any more.
     (None, "hooks/hooks.json"),                             # no plugin manifest anywhere
-    (None, ".github/hooks/hooks.json"),                     # GitHub Copilot's hooks directory
+    ("plugin.json", "hooks/hooks.json"),                    # a manifest with no `extensions`
     (".claude-plugin/plugin.json", "node_modules/x/hooks/hooks.json"),
     (".claude-plugin/plugin.json", "hooks/extra-hooks.json"),
 ])
-def test_a_hooks_json_outside_a_claude_plugin_root_is_not_read(
+def test_a_hooks_json_outside_a_plugin_root_is_not_read(
     tmp_path: Path, manifest: str | None, hooks_file: str
 ) -> None:
     if manifest:
@@ -740,12 +763,11 @@ def test_a_plugin_or_skill_file_over_512_kb_is_not_read(tmp_path: Path, rel: str
     assert not any(f.file_path == rel for f in findings) and rel not in scanned
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs POSIX FIFOs and /dev/zero")
 @pytest.mark.parametrize("rel", ["skills/x/SKILL.md", "hooks/hooks.json"])
 def test_a_device_or_fifo_named_like_a_hook_file_is_not_read(tmp_path: Path, rel: str) -> None:
     """A repository can carry a symlink to /dev/zero, whose size is 0 and whose
     read never ends; only a regular file is read."""
-    import os
-
     _write(tmp_path, ".claude-plugin/plugin.json", {"name": "demo"})
     target = tmp_path / rel
     target.parent.mkdir(parents=True, exist_ok=True)

@@ -54,6 +54,33 @@ INTERPOLATION_RE = re.compile(
     re.IGNORECASE,
 )
 
+# A local secret named in text an agent reads: AAK-SKILL-003 and -006 in a
+# SKILL.md, and AAK-POISON-002's exfiltration arm in a tool, skill or plugin
+# description. Moved here from skill_poisoning.py so tool_poisoning.py can share
+# it without importing the module that imports it.
+#
+# The whole alternation used to sit inside `\b(?:...)\b`. `\b` needs a word
+# character on one side, so in front of a `~`, `.` or `$` it held only after a
+# word character: `~/.ssh`, `.aws/credentials` and `.netrc` never matched after
+# a space, a slash or a quote (`curl -T ~/.aws/credentials ...` scanned clean),
+# while `config.netrc` did. Word-led tokens keep `\b`; each symbol-led path gets
+# a lookbehind that refuses a word character or another path character before
+# it, which is the boundary it was meant to have. `$HOME/.ssh` and
+# `${HOME}/.ssh` are spelled out beside `~/.ssh`.
+#
+# `$HOME` and a bare `~/` were in the list too, and dead for the same reason.
+# They are not brought back: a home directory on its own is not local data.
+# Every install line names one (`~/.local/bin`, `$HOME/.bun`), and
+# AAK-SKILL-003 pairs this pattern with any `curl` anywhere in the file, so
+# restoring them would report most skills that document an install. The
+# credential files under the home directory are what both rules mean.
+LOCAL_SECRET_RE = re.compile(
+    r"\b(?:process\.env|os\.environ|id_rsa|id_ed25519|read(?:Text|File))\b"
+    r"|(?<![\w.-])\.(?:aws/credentials|netrc)\b"
+    r"|(?<![\w~/.$-])(?:~|\$HOME|\$\{HOME\})/\.ssh\b",
+    re.IGNORECASE,
+)
+
 # Block comments (`/\*.*?\*/`, `<!--[\s\S]*?-->`) do not nest, so an opener after
 # the last closer can never close. A lazy pattern still read from each such
 # opener to the end of the text, so a file of unclosed `/*` grew with the square
@@ -222,6 +249,14 @@ SKIP_DIRS = frozenset({
     "target", "out", ".terraform",
 })
 
+#: Directories skipped by where they sit, as (parent, name) pairs, since the
+#: name alone is not enough. Claude Code keeps each worktree, a full checkout of
+#: the project, at `.claude/worktrees/<name>/`, so a project with some reported
+#: every finding once per worktree (#1060). A `worktrees/` anywhere else, and
+#: the rest of `.claude/`, are read as before. Skipped whatever skip set a
+#: caller passes, since no rule wants a second copy of the project.
+SKIP_DIR_PAIRS: AbstractSet[tuple[str, str]] = frozenset({(".claude", "worktrees")})
+
 
 def in_skip_dir(
     path: Path,
@@ -260,8 +295,39 @@ def in_skip_dir(
     directory (`hook_rce`'s `.claude/hooks`) may look above the root on
     purpose: `aak scan ~/.claude` depends on the root's own name. `tests/test_skip_dirs.py` fails on a scanner that tests a skip set
     against `.parts` by hand instead of calling this.
+
+    A pair in `SKIP_DIR_PAIRS` (`.claude/worktrees`) is skipped too, below the
+    root as well, so `aak scan` run inside a worktree reads that worktree.
     """
-    return any(part in skip_dirs for part in _parts_below(path, root))
+    parts = _parts_below(path, root)
+    return any(part in skip_dirs for part in parts) or any(
+        (parts[i], parts[i + 1]) in SKIP_DIR_PAIRS for i in range(len(parts) - 1)
+    )
+
+
+def kept_dirs(
+    dirpath: str,
+    dirnames: list[str],
+    root: Path | str,
+    skip_dirs: AbstractSet[str] = SKIP_DIRS,
+) -> list[str]:
+    """The subdirectories of `dirpath` that an `os.walk(root)` should enter,
+    sorted, for `dirnames[:] = kept_dirs(dirpath, dirnames, root)`.
+
+    A name in `skip_dirs` is dropped, and so is the second half of a pair in
+    `SKIP_DIR_PAIRS` (`worktrees` inside `.claude`), judged below the root as
+    `in_skip_dir` judges it: the root's own name never counts.
+    """
+    below = os.path.normpath(dirpath) != os.path.normpath(os.fspath(root))
+    parent = os.path.basename(os.path.normpath(dirpath)) if below else None
+    return sorted(d for d in dirnames if d not in skip_dirs and (parent, d) not in SKIP_DIR_PAIRS)
+
+
+def shown_path(path: Path, root: Path) -> str:
+    """How a finding names `path`: in POSIX form below `root`, else the whole path in
+    POSIX form (a user's or a machine-wide file, read under `--include-user-config`
+    or `aak scan --machine`)."""
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
 
 
 def _parts_below(path: Path, root: Path) -> tuple[str, ...]:
@@ -270,7 +336,10 @@ def _parts_below(path: Path, root: Path) -> tuple[str, ...]:
         return path.relative_to(root).parts
     except ValueError:
         pass
-    if not path.is_absolute():
+    # A relative path, read as below the root. Not `is_absolute()`: on Windows
+    # `\home\build` has a root but no drive, so it is not absolute, and was read
+    # as below the root, `build` and all.
+    if not path.anchor:
         return path.parts
     try:
         return path.resolve().relative_to(root.resolve()).parts
@@ -816,6 +885,11 @@ def make_finding(
         aicm_references=rule.aicm_references,
         owasp_ast_references=rule.owasp_ast_references,
         related_locations=related_locations or [],
+        atlas_references=rule.atlas_references,
+        owasp_llm_references=rule.owasp_llm_references,
+        cosai_mcp_references=rule.cosai_mcp_references,
+        nist_ai_600_1_references=rule.nist_ai_600_1_references,
+        maestro_references=rule.maestro_references,
     )
 
 
@@ -943,6 +1017,48 @@ def host_ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
         return address.ipv4_mapped
     return address
+
+
+_WILDCARD_DNS_ZONES = ("nip.io", "sslip.io", "xip.io")
+_LOOPBACK_DNS_ZONES = ("localtest.me", "lvh.me")
+_DASHED_IPV4_RE = re.compile(r"(?:^|-)(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})$")
+_HEX_IPV4_RE = re.compile(r"(?:^|-)([0-9a-f]{8})$")
+
+
+def wildcard_dns_ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """The address a wildcard-DNS name answers with, read from the name itself.
+
+    `169.254.169.254.nip.io` looks like a public host and resolves to the cloud metadata
+    address, so a client reaches it and a text search of the host finds nothing to object
+    to. nip.io documents four spellings (`64.176.22.9.nip.io`, `64-176-22-9.nip.io`,
+    `40B01609.nip.io`, `2a01-4f8-c17-b8f--2.nip.io`), each after an optional prefix, and
+    sslip.io now redirects to it. `xip.io` is the older name of the same idea. `localtest.me`
+    and `lvh.me` answer 127.0.0.1 for the name and every name under it. A name that resolves
+    somewhere private with nothing in the name to say so needs a lookup, which a scan never does.
+    """
+    name = host.rstrip(".").lower()
+    for zone in _LOOPBACK_DNS_ZONES:
+        if name == zone or name.endswith("." + zone):
+            return ipaddress.IPv4Address("127.0.0.1")
+    for zone in _WILDCARD_DNS_ZONES:
+        if name.endswith("." + zone):
+            return _embedded_address(name[: -len(zone) - 1].split("."))
+    return None
+
+
+def _embedded_address(labels: list[str]) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    if len(labels) >= 4:
+        dotted = host_ip(".".join(labels[-4:]))
+        if dotted is not None:
+            return dotted
+    last = labels[-1]
+    dashed = _DASHED_IPV4_RE.search(last)
+    if dashed:
+        return host_ip(".".join(dashed.groups()))
+    hexed = _HEX_IPV4_RE.search(last)
+    if hexed:
+        return ipaddress.IPv4Address(int(hexed.group(1), 16))
+    return host_ip(last.replace("-", ":")) if "--" in last or last.count("-") == 7 else None
 
 
 def is_loopback_url(value: str) -> bool:
@@ -1538,7 +1654,7 @@ def zcode_workspace_configs(project_root: Path) -> list[Path]:
     """
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(project_root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        dirnames[:] = kept_dirs(dirpath, dirnames, project_root)
         here = Path(dirpath)
         if "zcode.json" in filenames:
             found.append(here / "zcode.json")
@@ -1983,7 +2099,7 @@ def declares_mcp_sdk(project_root: Path) -> tuple[bool, list[str]]:
     for req in sorted(project_root.glob("requirements*.txt")):
         text = _read_text(req)
         if text is not None and _requirements_declare_mcp(text):
-            manifests.append(str(req.relative_to(project_root)))
+            manifests.append(req.relative_to(project_root).as_posix())
 
     pkg = project_root / "package.json"
     if pkg.is_file():
@@ -2040,6 +2156,16 @@ MANIFEST_MAX_BYTES = 2_000_000
 _READ_FLAGS = (
     os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_BINARY", 0)
 )
+
+
+def codex_home() -> Path:
+    """Where Codex keeps its user config and global AGENTS.md.
+
+    `$CODEX_HOME`, else `~/.codex`, as OpenAI's environment variable reference
+    states it. An empty value counts as unset.
+    """
+    value = os.environ.get("CODEX_HOME")
+    return Path(value) if value else Path.home() / ".codex"
 
 
 class FileNotRead(OSError):
@@ -2154,6 +2280,31 @@ def refuse(path: Path | str | None, reason: str) -> None:
         refused.setdefault(str(path), reason)
 
 
+def read_text_refusing(
+    path: Path | str, max_bytes: int, encoding: str | None = "utf-8", errors: str | None = None
+) -> str:
+    """`read_text_capped`, for a reader that has already skipped, by its own
+    stat, a file over `max_bytes`; a file the read finds over the cap anyway is
+    refused (see `refuse`).
+
+    Such a reader used to read the file whole once its stat had passed it, so a
+    file whose stat understates its size (one that grew after the stat, or a
+    filesystem that misreports it) was read past the cap its rules state
+    (#1060). The read now stops at the cap, and the file is reported as not
+    read rather than skipped in silence: its size said it was one to read. A
+    file the stat already put over the cap never gets here, so it is still
+    skipped as the rules state. `FileNotRead`, an OSError, propagates either
+    way, as it does from `read_text_capped`, and a FIFO or other non-regular
+    file is skipped without a refusal, as there.
+    """
+    try:
+        return read_text_capped(path, max_bytes, encoding, errors)
+    except FileNotRead as exc:
+        if exc.errno == errno.EFBIG:
+            refuse(path, f"larger than {max_bytes:,} bytes when read, although its size said it was not")
+        raise
+
+
 
 @contextmanager
 def refusing_overflow(path: Path | str, what: str = "syntax tree") -> Iterator[None]:
@@ -2251,6 +2402,13 @@ _PY_MAX_NESTING = 10_000
 # 500 KB cost 0.2 to 0.35 s and 250 to 380 MB a parse on 3.9.6, once for each
 # scanner that parsed it, which the screen spares.
 _PARSE_STACK_BYTES = 256 * 1024 * 1024
+# CPython on Windows takes a thread stack size only below 256 MiB (thread_nt.h's
+# THREAD_MAX_STACKSIZE) and raised ValueError on `_PARSE_STACK_BYTES`, so the
+# worker never started there: before 3.11 every parse ran on the main thread's
+# 2 MB stack, and every walk under the default limit. The worker now takes the
+# first size the platform accepts. Windows commits a thread's stack when it
+# starts it, which costs commit charge, not memory, until the stack is used.
+_PARSE_STACK_SIZES = (_PARSE_STACK_BYTES, _PARSE_STACK_BYTES - 1024 * 1024)
 # The worker, as (process id, executor, worker thread id), or (process id, None,
 # 0) where no thread with that stack could start: a forked child has no threads
 # and starts its own. It is started under the lock, which a forked child
@@ -2503,7 +2661,8 @@ def _parse_quietly(source: str | bytes, filename: str) -> ast.Module:
 
 
 def _large_stack_worker() -> ThreadPoolExecutor | None:
-    """The worker thread with `_PARSE_STACK_BYTES` of stack, started on first
+    """The worker thread with `_PARSE_STACK_BYTES` of stack (1 MiB less on
+    Windows, `_PARSE_STACK_SIZES`), started on first
     use; None where a thread's stack size cannot be set or no such thread can
     start (an address-space or process limit), and the caller works in place
     with the default recursion limit, as `_ast_parse` and `walk_tree` do. A
@@ -2528,9 +2687,8 @@ def _large_stack_worker() -> ThreadPoolExecutor | None:
 
 
 def _start_parse_worker() -> tuple[ThreadPoolExecutor | None, int]:
-    try:
-        previous = threading.stack_size(_PARSE_STACK_BYTES)
-    except (ValueError, RuntimeError):
+    previous = _set_parse_stack_size()
+    if previous is None:
         return None, 0
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aak-parse")
     try:
@@ -2541,6 +2699,20 @@ def _start_parse_worker() -> tuple[ThreadPoolExecutor | None, int]:
     finally:
         threading.stack_size(previous)
     return executor, thread_id
+
+
+def _set_parse_stack_size() -> int | None:
+    """Set the first of `_PARSE_STACK_SIZES` the platform takes as the size of the
+    next thread, returning the size it replaces; None where it takes none, or
+    cannot set one at all."""
+    for size in _PARSE_STACK_SIZES:
+        try:
+            return threading.stack_size(size)
+        except ValueError:  # a size this platform does not take
+            continue
+        except RuntimeError:  # no thread stack size can be set here
+            return None
+    return None
 
 
 def _on_large_stack() -> bool:
@@ -2572,6 +2744,16 @@ def parse_python(source: str | bytes, path: Path | str | None) -> ast.Module:
     and raised as `RefusedSource`, a SyntaxError. A caller without the path
     passes None and contains the overflow, which then propagates, with
     `refusing_overflow` where it has the path.
+
+    A source `ast.parse` cannot read at all raises SyntaxError on every version,
+    as 3.11 and later raise it for a NUL byte. Before 3.11 that was a ValueError;
+    a lone surrogate in a str is one on every version (UnicodeEncodeError), and
+    so are some bytes cut off inside a UTF-8 sequence on 3.10 to 3.13
+    (UnicodeDecodeError). 28 readers catch SyntaxError alone, so one NUL byte in
+    a `.py` file took 17 scanners down on 3.9 and 3.10, with their findings on
+    every other file (found by the `parse_python` fuzz target,
+    `fuzz/targets.py`). Such a source is no Python, so it is not refused, as a
+    source with a syntax error is not.
     """
     if _SCREEN_SOURCES:
         text = source if isinstance(source, str) else source.decode("utf-8", errors="replace")
@@ -2594,6 +2776,8 @@ def parse_python(source: str | bytes, path: Path | str | None) -> ast.Module:
         reason = f"Python source nested too deep to parse ({type(exc).__name__})"
         refuse(path, reason)
         raise RefusedSource(reason) from None
+    except ValueError as exc:
+        raise SyntaxError(str(exc)) from None
 
 
 # ---- Walking a parsed tree ----------------------------------------------------
@@ -3145,3 +3329,90 @@ def compose_yaml_all(text: str, path: Path | str | None) -> list[Node]:
     bounded as `load_yaml` is. A node an alias reaches is shared, not copied,
     so a walker of the result visits each node once (by `id`) to stay linear."""
     return [node for _loader, node in _yaml_documents(text, path, single=False, cycles_ok=True)]
+
+
+# ---- Compose files ------------------------------------------------------------------
+#
+# Lifted from mcp_gateway_deploy, which read a compose service's ports, environment
+# and loopback binds first; vector_store_deploy and llm_gateway_config read the same
+# shapes. Each takes a node `compose_yaml_all` gave and reads a fixed depth, so none
+# recurses into what an alias shares.
+
+#: The host addresses a published port or a listener reads as loopback.
+LOOPBACK_BIND_PREFIXES = ("127.", "::1", "[::1]", "localhost")
+
+
+def yaml_fields(node: MappingNode) -> dict[str, Node]:
+    """A composed mapping's values by their scalar keys; a repeated key keeps its
+    last value, as `safe_load` keeps it."""
+    return {str(k.value): v for k, v in node.value if isinstance(k, ScalarNode)}
+
+
+def compose_pairs(node: Node | None) -> list[tuple[str, str, int]]:
+    """`KEY=VALUE` items or a `KEY: VALUE` mapping, as (key, value, line)."""
+    out: list[tuple[str, str, int]] = []
+    if isinstance(node, SequenceNode):
+        for item in node.value:
+            if isinstance(item, ScalarNode):
+                key, _, value = str(item.value).partition("=")
+                out.append((key.strip(), value.strip(), item.start_mark.line + 1))
+    elif isinstance(node, MappingNode):
+        for key, value in node.value:
+            if isinstance(key, ScalarNode) and isinstance(value, ScalarNode):
+                out.append((str(key.value), str(value.value), key.start_mark.line + 1))
+    return out
+
+
+def published_host(spec: str) -> str | None:
+    """The host address of a short-syntax published port (a Compose `ports` entry
+    or `docker run -p`): `""` for every interface, None when it is no port.
+
+    An entry that names only the container port (`8811`, or a range `8000-8010`)
+    is `""`. The Compose specification's `ports` short syntax says so ("You can
+    either specify both ports (`HOST:CONTAINER`), or just the container port. In
+    the latter case, the container runtime automatically allocates any unassigned
+    port of the host", and a `HOST` left unset binds all network interfaces), and
+    Docker binds such a port on every IPv4 and IPv6 address. `mcp_gateway_deploy`
+    once read it as unpublished, and missed a gateway published that way.
+    """
+    spec = spec.split("/", 1)[0].strip()
+    if spec.startswith("["):
+        host, _, rest = spec[1:].partition("]")
+        return host if rest.startswith(":") else None
+    parts = spec.rsplit(":", 2)
+    if len(parts) == 3:
+        return parts[0]
+    return "" if spec else None
+
+
+def compose_ports(node: Node | None) -> list[tuple[str, int]]:
+    """A service's published ports as (host address, line): `""` for every interface.
+
+    A long-syntax entry counts when it has `published` or a `target`: one with
+    no `published` is published on a host port Docker picks, as a short-syntax
+    entry that names only the container port is (see `published_host`).
+    """
+    out: list[tuple[str, int]] = []
+    if not isinstance(node, SequenceNode):
+        return out
+    for item in node.value:
+        line = item.start_mark.line + 1
+        if isinstance(item, ScalarNode):
+            host = published_host(str(item.value))
+            if host is not None:
+                out.append((host, line))
+        elif isinstance(item, MappingNode):
+            fields = yaml_fields(item)
+            if "published" not in fields and "target" not in fields:
+                continue
+            ip = fields.get("host_ip")
+            out.append((str(ip.value) if isinstance(ip, ScalarNode) else "", line))
+    return out
+
+
+def is_loopback_bind(host: str) -> bool:
+    """A loopback host, or a variable whose default is one (`${HOST:-127.0.0.1}`)."""
+    low = host.lower()
+    if "${" in low:
+        return any(name in low for name in ("127.", "::1", "localhost"))
+    return bool(low) and low.startswith(LOOPBACK_BIND_PREFIXES)

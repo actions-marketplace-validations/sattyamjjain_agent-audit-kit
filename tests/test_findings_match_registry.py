@@ -68,16 +68,79 @@ SEVERITY_OVERRIDE_MODULES = {
     "known_vulns.py": (
         "AAK-KNOWN-VULN-001 takes the severity of the advisory that decided it "
         "(CRITICAL, the registry's level, from CVSS 9.0), and INFO for a range "
-        "that admits affected and unaffected releases"
+        "that admits affected and unaffected releases; AAK-KNOWN-VULN-003 takes the "
+        "advisory's when every release a launch can fetch is affected, and is MEDIUM, "
+        "the registry's level, otherwise"
     ),
     "known_vulns_launch.py": (
         "AAK-KNOWN-VULN-002 takes the severity of the advisory that decided it "
         "(CRITICAL, the registry's level, from CVSS 9.0), and MEDIUM for a launch "
         "whose release could not be read"
     ),
+    "trust_boundary.py": (
+        "AAK-TRUST-009 is HIGH for the user's own Codex config, read under "
+        "--include-user-config, where they may have set the provider on purpose"
+    ),
+    "codex_config.py": (
+        "AAK-CODEX-001 and -002 are MEDIUM, and -003 LOW, one level below the registry, for the "
+        "user's own Codex config and profile files, read under --include-user-config, where they "
+        "may have chosen the setting"
+    ),
+    "settings_helpers.py": (
+        "AAK-SETTINGS-HELPER-002 is HIGH and -001 INFO, one level below the registry, for the user's own "
+        "Claude Code, Copilot and Codex settings, read under --include-user-config"
+    ),
+    "agent_permissions.py": (
+        "AAK-PERM-AUTOAPPROVE-001 is MEDIUM and -002 LOW, one level below the registry, for a key current "
+        "clients ignore in that file but an older release or a deprecated mode honours (VS Code's Local "
+        "harness, the legacy Cursor CLI, Zed before v0.224.0, Amp before it stopped asking), and for the "
+        "user's own settings, read under --include-user-config"
+    ),
     "agent_server_noauth.py": (
         "AAK-AGENT-SERVER-NOAUTH-001 is MEDIUM for a Docker launch on 1.52.0 or a "
         "release it cannot read, whose port is published on loopback only"
+    ),
+    "agent_trust_surface.py": (
+        "AAK-AGENT-TRUST-003 is MEDIUM for a permission mode of `auto` or `acceptEdits`, "
+        "which approve some actions without a prompt short of the registry's HIGH bypass, and "
+        "for a project or local Claude Code file's `defaultMode: bypassPermissions`, which "
+        "Claude Code ignores there since v2.1.257"
+    ),
+    "startup_hooks.py": (
+        "AAK-STARTUP-HOOK-CONFTEST-001 is MEDIUM when the environment goes to a file "
+        "write rather than a network call, the registry's HIGH"
+    ),
+    "websocket_server.py": (
+        "AAK-WEBSOCKET-SERVER-002 escalates HIGH -> CRITICAL when the file that builds the "
+        "`ws` server also starts processes through child_process (the stdio bridge)"
+    ),
+    "skill_install_names.py": (
+        "AAK-SKILL-INSTALL-MALICIOUS-001 is HIGH, below the registry's CRITICAL, for a command "
+        "with no exact version when the feed lists only some releases of the package"
+    ),
+    "dns_rebind.py": (
+        "AAK-HOST-GATE-001 is HIGH, below the registry's CRITICAL, when neither the file nor one "
+        "beside it binds beyond loopback, where only a local process or a proxy can send the header"
+    ),
+    "mcp_middleware.py": (
+        "AAK-AUTH-PREFIX-001 is HIGH, below the registry's CRITICAL, when no open route names an "
+        "action and the file binds no address beyond loopback"
+    ),
+    "mcp_db_login_auth.py": (
+        "AAK-MCP-DB-LOGIN-AUTH-001 is CRITICAL when a password-free pg_hba line is in the same project; "
+        "AAK-PG-HBA-NOPASS-001 is HIGH for a loopback or local trust line and MEDIUM for peer and ident, "
+        "CRITICAL beside a database-login server; AAK-MCP-AIDB-CVE-2026-141488-001 is MEDIUM with the "
+        "endpoint turned off or no version stated"
+    ),
+    "agent_config.py": (
+        "AAK-AGENT-001 to -006 are INFO on a scoped rule, command or agent file and on a hook's prompt "
+        "(the `scoped-instructions` family) until benchmarks/false_positive/instruction_files/RESULTS.md "
+        "publishes their precision there (rules.gating.MEASURING)"
+    ),
+    "mcp_gateway_deploy.py": (
+        "AAK-MCP-GATEWAY-DEPLOY-001 is HIGH for a gateway port published beyond loopback, and MEDIUM "
+        "for a gateway whose version no file states and for signature checks turned off; a release "
+        "below 0.43.1, the Docker socket and --allow-unauthenticated keep the registry's CRITICAL"
     ),
 }
 SEVERITY_OVERRIDE_RULES = {
@@ -87,7 +150,32 @@ SEVERITY_OVERRIDE_RULES = {
     "AAK-GHA-SECRET-DUMP-001": {Severity.CRITICAL},
     "AAK-KNOWN-VULN-001": {Severity.HIGH, Severity.MEDIUM, Severity.INFO},
     "AAK-KNOWN-VULN-002": {Severity.HIGH, Severity.MEDIUM},
+    "AAK-KNOWN-VULN-003": {Severity.CRITICAL, Severity.HIGH},
     "AAK-AGENT-SERVER-NOAUTH-001": {Severity.MEDIUM},
+    "AAK-TRUST-009": {Severity.HIGH},
+    "AAK-CODEX-001": {Severity.MEDIUM},
+    "AAK-CODEX-002": {Severity.MEDIUM},
+    "AAK-CODEX-003": {Severity.LOW},
+    "AAK-SETTINGS-HELPER-001": {Severity.INFO},
+    "AAK-SETTINGS-HELPER-002": {Severity.HIGH},
+    "AAK-PERM-AUTOAPPROVE-001": {Severity.MEDIUM},
+    "AAK-PERM-AUTOAPPROVE-002": {Severity.LOW},
+    "AAK-STARTUP-HOOK-CONFTEST-001": {Severity.MEDIUM},
+    "AAK-AGENT-TRUST-003": {Severity.MEDIUM},
+    "AAK-WEBSOCKET-SERVER-002": {Severity.CRITICAL},
+    "AAK-SKILL-INSTALL-MALICIOUS-001": {Severity.HIGH},
+    "AAK-HOST-GATE-001": {Severity.HIGH},
+    "AAK-AUTH-PREFIX-001": {Severity.HIGH},
+    "AAK-MCP-GATEWAY-DEPLOY-001": {Severity.HIGH, Severity.MEDIUM},
+    "AAK-MCP-DB-LOGIN-AUTH-001": {Severity.CRITICAL},
+    "AAK-PG-HBA-NOPASS-001": {Severity.HIGH, Severity.MEDIUM},
+    "AAK-MCP-AIDB-CVE-2026-141488-001": {Severity.MEDIUM},
+    "AAK-AGENT-001": {Severity.INFO},
+    "AAK-AGENT-002": {Severity.INFO},
+    "AAK-AGENT-003": {Severity.INFO},
+    "AAK-AGENT-004": {Severity.INFO},
+    "AAK-AGENT-005": {Severity.INFO},
+    "AAK-AGENT-006": {Severity.INFO},
 }
 
 # The fixtures root fires most scanners. These three only read configs at the
@@ -97,6 +185,13 @@ SCAN_ROOTS = (
     FIXTURES / "cves" / "cve-2026-26015-docsgpt" / "config-unsafe",
     FIXTURES / "cves" / "cve-2025-65720-gpt-researcher" / "config-unsafe",
     FIXTURES / "openapi_smells",
+    FIXTURES / "limitations" / "AAK-PQC-KEX-001" / "positive",
+    FIXTURES / "limitations" / "AAK-PQC-KEX-003" / "positive",
+    FIXTURES / "settings-helpers" / "every-key",
+    FIXTURES / "agent-permissions" / "workspace",
+    FIXTURES / "agent-permissions" / "cursor-cli",
+    FIXTURES / "agent-permissions" / "kiro",
+    FIXTURES / "agent-permissions" / "opencode",
 )
 
 # The rules whose scanners built findings by hand until this guard existed.
@@ -173,11 +268,21 @@ def test_registry_fields_are_overridden_only_where_listed() -> None:
     )
 
 
+#: Roots scanned under an org policy, so the AAK-ORGPOLICY rules (which report
+#: nothing without one) are compared too: (project, policy file).
+POLICY_SCAN_ROOTS = ((FIXTURES / "org_policy" / "project", FIXTURES / "org_policy" / "policy.yml"),)
+
+
 @pytest.fixture(scope="module")
 def emitted() -> list[Finding]:
+    from agent_audit_kit.policy import PolicySource, load_policy
+
     findings: list[Finding] = []
     for root in SCAN_ROOTS:
         findings.extend(run_scan(project_root=root).findings)
+    for root, policy_file in POLICY_SCAN_ROOTS:
+        policy = load_policy(PolicySource(policy_file.name, "--org-policy", path=policy_file))
+        findings.extend(run_scan(project_root=root, org_policy=policy).findings)
     return findings
 
 

@@ -1,31 +1,17 @@
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
 
+from agent_audit_kit import surfaces
 from agent_audit_kit.models import Finding
 from agent_audit_kit.scanners._helpers import (
-    CONFIG_MAX_BYTES,
-    in_skip_dir,
     is_loopback_url,
-    iter_mcp_servers,
-    loads_jsonc,
     make_finding,
-    placed,
-    read_text_capped,
     url_readings,
 )
-
-# ---- MCP config file discovery (mirrors mcp_config.py) ----
-_MCP_CONFIG_FILES: list[str] = [
-    ".mcp.json",
-    ".cursor/mcp.json",
-    ".vscode/mcp.json",
-    ".amazonq/mcp.json",
-    "mcp.json",
-]
+from agent_audit_kit.scanners._mcp_dialects import load
 
 # ---- AAK-TRANSPORT-001: cleartext URLs (excluding localhost / loopback) ----
 #
@@ -86,19 +72,15 @@ _TOKEN_QUERY_RE = re.compile(
 )
 
 
-def _find_mcp_configs(project_root: Path) -> list[Path]:
-    """Discover MCP configuration files in the project."""
-    found: list[Path] = []
-    for name in _MCP_CONFIG_FILES:
-        p = project_root / name
-        if p.is_file():
-            found.append(p)
-    for p in project_root.rglob("*mcp*.json"):
-        if in_skip_dir(p, project_root):
-            continue
-        if p.is_file() and p not in found:
-            found.append(p)
-    return found
+def _find_mcp_configs(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> list[Path]:
+    """The MCP configs read here: every client's at the root, in its own dialect,
+    and every `*mcp*.json` and publisher manifest below it (`surfaces.mcp_config_files`);
+    the user's and the machine-wide ones as the scope asks (`surfaces.scoped_mcp_config_files`)."""
+    return surfaces.scoped_mcp_config_files(
+        project_root, reach="any", include_user_config=include_user_config, surface_scope=surface_scope,
+    )
 
 
 def _check_server(
@@ -183,11 +165,15 @@ def _check_server(
     return findings
 
 
-def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
+def scan(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> tuple[list[Finding], set[str]]:
     """Scan MCP config files for transport security issues.
 
     Args:
         project_root: The root directory of the project to scan.
+        include_user_config: Also read every client's user MCP config the surface table lists.
+        surface_scope: `machine` reads the user's and the machine-wide MCP configs alone.
 
     Returns:
         A tuple of (list of findings, set of scanned file relative paths).
@@ -195,28 +181,28 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     findings: list[Finding] = []
     scanned_files: set[str] = set()
 
-    for config_path in _find_mcp_configs(project_root):
-        try:
-            raw_text = read_text_capped(config_path, CONFIG_MAX_BYTES, errors="replace")
-            if len(raw_text) > 1_000_000:
-                continue
-            data = loads_jsonc(raw_text, config_path)
-        except (json.JSONDecodeError, OSError):
+    for config_path in _find_mcp_configs(project_root, include_user_config, surface_scope):
+        # Goose's config is YAML; a JSON parse failed on it, so it was skipped.
+        config = load(config_path)
+        if config is None:
             continue
 
         rel_path = (
-            str(config_path.relative_to(project_root))
+            config_path.relative_to(project_root).as_posix()
             if config_path.is_relative_to(project_root)
             else str(config_path)
         )
         scanned_files.add(rel_path)
 
         # `mcpServers`, and VS Code's `servers`, which this read past until
-        # mcp_server_maps: a cleartext VS Code server came back clean.
-        unplaced: list[tuple[Finding, str]] = []
-        for server_name, server_cfg in iter_mcp_servers(data):
-            unplaced.extend(_check_server(server_name, server_cfg, rel_path))
+        # mcp_server_maps: a cleartext VS Code server came back clean. Each server
+        # is read as its client reads it (`_mcp_dialects`): a Goose extension's
+        # `uri`, a Gemini CLI server's `httpUrl` and a Zed or OpenCode remote's
+        # `url` are its URL.
+        unplaced: list[tuple[Finding, object, str | None]] = []
+        for server_name, server_cfg, _map in config.servers():
+            unplaced.extend((f, key, server_name) for f, key in _check_server(server_name, server_cfg, rel_path))
         # Every finding's line in one pass over the file, not one search of it per finding.
-        findings.extend(placed(raw_text, unplaced))
+        findings.extend(config.place(unplaced))
 
     return findings, scanned_files

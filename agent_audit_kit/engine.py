@@ -1,16 +1,29 @@
 from __future__ import annotations
 
+import importlib
+import os
 import time
 import traceback
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from agent_audit_kit.models import Category, Finding, ScanResult, Severity, SCANNER_FAIL_RULE_ID
 from agent_audit_kit.rules.builtin import all_rule_ids, get_rule
+from agent_audit_kit.surfaces import SURFACE_SCOPES, count_agent_surfaces
+
+if TYPE_CHECKING:
+    from agent_audit_kit.custom_rules.model import CustomRule
+    from agent_audit_kit.policy.model import OrgPolicy
+
+# What other code may import from here; `run_scan` is also part of the package's
+# public API (`agent_audit_kit.__all__`, docs/reference/python-api.md). Every
+# other name, `_`-prefixed or not, is internal.
+__all__ = ["run_scan", "ScannerLoadError", "scanner_manifest", "reset_registry"]
 
 
-ScanFn = Callable[..., tuple[list[Finding], set[str]]]
+ScanFn =Callable[..., tuple[list[Finding], set[str]]]
 
 
 class ScannerLoadError(RuntimeError):
@@ -24,15 +37,34 @@ class ScannerRegistration:
     kwargs_keys: list[str] = field(default_factory=list)
 
 
+#: The keyword arguments of a scanner that reads this user's agent configs under
+#: `include_user_config` and, under `surface_scope="machine"` (`aak scan --machine`),
+#: this user's and the machine-wide ones alone, from the surface table's user and
+#: system rows (`surfaces.host_files`), never walking a tree. A machine scan runs only
+#: the scanners that declare `surface_scope`.
+_HOST_KWARGS = ["include_user_config", "surface_scope"]
+
+#: The org-policy scanner's display name: `aak scan` files a policy file the capped
+#: reader refuses against it, so the INCOMPLETE line names it.
+ORG_POLICY_SCANNER = "Org policy allow and deny lists (AAK-ORGPOLICY-*)"
+
 _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
-    ("agent_config", "Agent config", []),
-    ("tool_poisoning", "Tool poisoning", []),
+    ("agent_config", "Agent config", _HOST_KWARGS),
+    ("tool_poisoning", "Tool poisoning", _HOST_KWARGS),
     ("taint_analysis", "Taint analysis", []),
-    ("transport_security", "Transport security", []),
+    ("transport_security", "Transport security", _HOST_KWARGS),
+    ("mcp_audit_config", "MCP server and Claude Code telemetry switched off (AAK-MCP-AUDIT-002, AAK-TELEMETRY-OFF-001)", []),
+    ("pq_kex", "Post-quantum key exchange switched off in code, runtime settings or go.mod", []),
     ("a2a_protocol", "A2A protocol", []),
+    ("pq_certs", "Committed CA certificates on P-256 or smaller curves, and the certificate inventory", []),
+    ("a2a_code", "A2A client and push-notification code on the Python a2a-sdk (AAK-A2A-015/016/017)", []),
     ("legal_compliance", "Legal compliance", []),
-    ("typescript_pattern_scan", "TypeScript pattern scan", []),
-    ("rust_pattern_scan", "Rust pattern scan", []),
+    ("typescript_pattern_scan", "TypeScript and JavaScript tool-handler data flow (tree-sitter) and sink patterns", []),
+    ("rust_pattern_scan", "Rust MCP tool-handler data flow (rmcp) and sink patterns", []),
+    ("jvm_taint", "Java and Kotlin tool-handler data flow (Spring AI, LangChain4j, MCP Java and Kotlin SDKs)", []),
+    ("csharp_taint", "C# tool-handler data flow (MCP C# SDK, Semantic Kernel)", []),
+    ("go_taint", "Go MCP tool-handler data flow (mcp-go, go-sdk)", []),
+    ("ruby_php_swift_sinks", "Ruby and PHP tool-handler data flow, Swift tool-handler sink patterns (MCP Ruby, PHP and Swift SDKs)", []),
     ("pin_drift", "Pin drift", []),
     ("marketplace_manifest", "Marketplace manifest", []),
     ("skill_poisoning", "Skill poisoning", []),
@@ -41,10 +73,17 @@ _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
     ("oauth_misconfig", "OAuth 2.1 misconfig", []),
     ("hook_rce", "Hook RCE", []),
     ("ide_task_rce", "VS Code IDE task/launch folder-open RCE", []),
-    ("agent_trust_surface", "Agent config/skill auto-trust (headless -p in CI)", []),
+    ("agent_trust_surface", "Agent config/skill auto-trust (headless -p in CI)", _HOST_KWARGS),
+    ("codex_config", "Codex config: approval policy, sandbox and sandbox network access (AAK-CODEX-001/002/003)",
+     _HOST_KWARGS),
+    ("settings_helpers", "Agent settings that run commands outside hooks, and project plugin marketplaces",
+     _HOST_KWARGS),
+    ("agent_permissions", "Client configs that approve commands, edits or tools without asking",
+     _HOST_KWARGS),
     ("skill_composition", "Skill-set capability-union composition (AAK-AGENT-COMPOSE-001)", []),
     ("composition", "Capability-graph composition (AAK-COMPOSE-001/002/003)", []),
-    ("agentic_skills", "OWASP Agentic Skills Top 10 (AAK-AST02/04/10)", []),
+    ("agentic_skills", "OWASP Agentic Skills Top 10 (AAK-AST02/03/04/05/10)", []),
+    ("skill_install_names", "Skill install and run lines vs the malicious-release feed (AAK-SKILL-INSTALL-*)", []),
     ("session_splice", "Session-scoped tool-call argument splicing (AAK-AGENT-COMPOSE-002)", []),
     ("langchain_vuln", "LangChain vulnerabilities", []),
     ("routines", "Claude Code routines", []),
@@ -62,7 +101,7 @@ _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
     ("transport_limits", "Transport body-size limits (CVE-2026-39313)", []),
     ("mcp_sdk_hardening", "Upstream MCP SDK STDIO hardening (OX-MCP-2026-04-15)", []),
     ("dns_rebind", "MCP SDK DNS-rebinding (CVE-2025-66414/66416, CVE-2026-35568/35577)", []),
-    ("gha_hardening", "GitHub Actions SHA-pin / Immutable Action policy", []),
+    ("gha_hardening", "GitHub Actions SHA-pin, secret-dump and publish-gate (AAK-GHA-PUBLISH-GATE-001) policy", []),
     ("log_token_leak", "Token-shaped values in log sinks (CVE-2026-20205)", []),
     ("ssrf_redirect", "SSRF: validate-then-fetch with redirects (CVE-2026-41481)", []),
     ("ssrf_toctou", "SSRF: validate-then-fetch DNS-rebind / TOCTOU (CVE-2026-41488)", []),
@@ -95,13 +134,17 @@ _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
     ("stainless_lineage", "Stainless-generator provenance (Anthropic acquisition 2026-05-18)", []),
     ("skill_lifecycle_attribution", "Skill lifecycle outcome-attribution (SkillsVote, arXiv:2605.18401)", []),
     ("agent_harness_shared_state", "Multi-agent shared-state lock (Code-as-Harness, arXiv:2605.18747)", []),
-    ("mcp_sampling_capability", "MCP `sampling` capability consent guard", []),
+    ("mcp_sampling_capability", "MCP `sampling` capability consent guard, and sampling requests for every server's context", []),
+    ("mcp_server_results", "MCP server results and elicitation requests: public cache scope on per-caller results, credentials in form or URL elicitation", []),
+    ("mcp_client_handlers", "MCP client handling of server URLs and icons: elicitation URLs opened without consent, resource links fetched unchecked, icons written into HTML", []),
+    ("mcp_auth_2026", "MCP authorization: client ID metadata documents fetched or used unchecked, insecure metadata documents, ID-JAGs accepted unverified or requested with no audience", []),
+    ("mcp_meta_trust", "Decisions on values a peer or the model chose: self-reported clientInfo and serverInfo, Mcp-Param headers in code and gateway configs", []),
     ("mcp_stateless_migration", "MCP 2026-07-28 stateless-migration smells (SEP-2567/1442/2575)", []),
     ("eu_ai_act_art15_locale", "EU AI Act Art. 15 multilingual-eval coverage (advisory)", []),
     ("mcp_tunnel", "MCP Tunnels gateway config + credential exposure (Anthropic 2026-05-19 research preview)", []),
     ("sandbox_self_disable", "Tool-schema sandbox self-disable parameter (CVE-2026-42074)", []),
     ("shared_resource_authz", "Shared/multi-agent resource missing per-actor authz (CVE-2026-44654)", []),
-    ("mcp_stdio_launcher", "MCP stdio launcher-injection config (CVE-2026-40933)", []),
+    ("mcp_stdio_launcher", "MCP stdio launcher-injection config (CVE-2026-40933)", _HOST_KWARGS),
     ("mcp_toolgate_asymmetry", "MCP tool-gate list-vs-call enforcement asymmetry (CVE-2026-46519)", []),
     ("mcp_env_placeholder_exfil", "MCP ${VAR} env-placeholder secret exfiltration (CVE-2026-32625)", []),
     ("mcp_http_noauth_server", "Unauthenticated MCP HTTP/SSE server on 0.0.0.0 / wildcard CORS", []),
@@ -111,6 +154,7 @@ _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
     ("approval_parser_desync", "Command-safety parser vs PowerShell stop-parsing token (CVE-2026-19591)", []),
     ("ufo_mobile_mcp", "Microsoft UFO mobile MCP servers unauthenticated on 8020/8021 (CVE-2026-73296)", []),
     ("policy_truncation", "Deny policy evaluated on a truncated copy of the executed value (CVE-2026-73614 class)", []),
+    ("policy_failopen", "Policy gates that open on an unknown verdict or a missing policy module", []),
     ("mcp_sidecar_http", "MCP server binds an unauthenticated sidecar dashboard on loopback (2026-08 wave)", []),
     ("quoted_shell_interp", "Tool argument interpolated into a shell command despite quoting (CVE-2026-55157 class)", []),
     ("llm_sql_rce", "LLM-generated SQL on an RCE-capable DB role (CVE-2026-25879)", []),
@@ -124,41 +168,88 @@ _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
     ("mcp_routing_desync", "MCP 2026-07-28 routable-header ↔ body desync (SEP-2243)", []),
     ("mcp_apps_ui", "MCP Apps UI iframe sandbox / sanitization (SEP-1865)", []),
     ("mcp_codeexec_sandbox", "Code-execution tool sandboxes with open runtime permissions (prefab-ui GenerativeUI, Deno)", []),
+    ("mcp_browser_attach", "Browser-automation MCP servers that can reach the user's own browser", _HOST_KWARGS),
+    ("llm_call_shapes", "Unescaped prompt delimiters and request handlers with no output cap", []),
+    ("mcp_tool_names", "Near-duplicate tool names across configured MCP servers", _HOST_KWARGS),
+    ("websocket_server", "WebSocket servers for MCP, model and policy traffic with open defaults", []),
+    ("agent_gates", "Gates that pass on nothing (optional trust inputs, fail-open PreToolUse hooks, wildcard subagents)", []),
+    ("mcp_authz_code", "MCP authorization on caller input, across handlers, and the token audience", []),
+    ("mcp_server_code", "MCP server code: env dumps, leaked exception text, false annotations, trusted requestState", []),
+    ("mcp_toolbox_hosts", "MCP Toolbox launches with an open Host or Origin check (CVE-2026-11624)", []),
     ("mcp_cve_pins_2026_07", "MCP/agent CVE version-pins — 2026-07 disclosure wave", []),
     ("container_image_pins", "Container image tag pins for image-only MCP platforms (Obot, MetaMCP, heym, mcp-filesystem-server, Dify, mcp-k6)", []),
-    ("startup_hooks", "Python startup hooks (.pth, .start, sitecustomize) and npm install scripts (litellm 1.107.0)", []),
+    ("mcp_gateway_deploy", "MCP gateway deployments: Docker MCP Gateway release, open port, Docker socket (CVE-2026-76092/76099)", []),
+    ("mcp_header_class", "Request header chooses the class a server imports and runs (CVE-2026-142487)", []),
+    ("mcp_schema_ref_fetch", "MCP client resolves the $refs in a server's tool schema with a fetching resolver (CVE-2026-144453)", []),
+    ("mcp_tool_schema", "MCP tool schemas and icons: network $refs, secrets in x-mcp-header, schema bounds, unsafe icons",
+     _HOST_KWARGS),
+    ("mcp_extensions", "Experimental MCP extensions not pinned to a tag or commit", []),
+    ("mcp_db_login_auth", "Database-login authentication, password-free pg_hba lines, AIDB MCP endpoint (CVE-2026-141488)", []),
+    ("pq_server_config", "Server, proxy and SSH configs that leave no post-quantum key exchange", []),
+    ("startup_hooks", "Python startup hooks (.pth, .start, sitecustomize), npm install scripts (litellm 1.107.0) and conftest.py environment flows", []),
+    ("mcp_hidden_loader", "Hidden loaders in Python source: a hidden interpreter fed code over stdin, VirtualAlloc with CreateThread (MIOU fake MCP servers)", []),
     ("malicious_releases", "Known malicious releases from the offline feed (OSV MAL- records, image digests)",
-     ["include_user_config"]),
+     _HOST_KWARGS),
     ("malicious_extensions", "Installed editor extensions the malicious-release feed lists (Cursor, VS Code)",
-     ["include_user_config"]),
-    ("known_vulns", "Locked, pinned and installed packages against OSV advisories (offline feed)", []),
-    ("known_vulns_launch", "Launched MCP servers, binaries and images against NVD advisories (offline feed)", []),
+     _HOST_KWARGS),
+    ("known_vulns", "Locked, pinned, installed and launched packages against OSV advisories (offline feed)",
+     _HOST_KWARGS),
+    ("known_vulns_launch", "Launched MCP servers, binaries and images against NVD advisories (offline feed)", _HOST_KWARGS),
     ("agent_server_noauth", "OpenHands sandbox agent server without a session key (CVE-2026-112346)", []),
     ("runtime_advisories", "Runtime and bundled-codec advisories: Node.js, PHP, Python, Brotli (PHP2Shell, CVE-2026-111497)", []),
+    ("pq_runtime", "Runtimes older than the first release with post-quantum key exchange on by default", []),
+    ("model_artifacts", "Model artifacts: pickle-based model files, pickle model loads and trust_remote_code", []),
+    ("llm_gateway_config", "LLM gateway configs: LiteLLM proxy keys, weak master key, forwarded-for allow-list", []),
+    ("vector_store_deploy", "Vector stores a compose file runs with no authentication on a published port", []),
+    ("guardrail_config", "NeMo Guardrails configurations with no input or output rail", []),
+    # Reads nothing unless `run_scan` is given an org policy with allow or deny lists.
+    ("org_policy", ORG_POLICY_SCANNER, ["org_policy", *_HOST_KWARGS]),
 ]
 
 
-def _build_registry(strict_loading: bool = False) -> list[ScannerRegistration]:
-    from agent_audit_kit.scanners import (
-        mcp_config,
-        hook_injection,
-        trust_boundary,
-        secret_exposure,
-        supply_chain,
-    )
-    regs = [
-        ScannerRegistration("MCP configuration", mcp_config.scan, ["include_user_config"]),
-        ScannerRegistration("Hook injection", hook_injection.scan, ["include_user_config"]),
-        ScannerRegistration("Trust boundary", trust_boundary.scan, ["include_user_config"]),
-        ScannerRegistration("Secret exposure", secret_exposure.scan, ["ignore_paths"]),
-        ScannerRegistration("Supply chain", supply_chain.scan, []),
-    ]
+#: The always-on core, by module, in the order the registry runs them: each takes
+#: the kwargs named, and none may fail to import (no ImportError guard).
+_CORE_SCANNERS: list[tuple[str, str, list[str]]] = [
+    ("mcp_config", "MCP configuration", _HOST_KWARGS),
+    ("hook_injection", "Hook injection", _HOST_KWARGS),
+    ("trust_boundary", "Trust boundary", _HOST_KWARGS),
+    ("secret_exposure", "Secret exposure", ["ignore_paths"]),
+    ("supply_chain", "Supply chain", _HOST_KWARGS),
+]
+
+
+def registered_modules() -> frozenset[str]:
+    """The module names of every scanner the registry would load, from the two
+    tables, with nothing imported (`scanner_surfaces` checks its keys against it)."""
+    return frozenset(m for m, _n, _k in (*_CORE_SCANNERS, *_OPTIONAL_SCANNERS))
+
+
+def _build_registry(
+    strict_loading: bool = False,
+    only_modules: frozenset[str] | None = None,
+) -> list[ScannerRegistration]:
+    """Import the scanners and register them in run order.
+
+    With `only_modules`, only the modules named are imported, core ones included:
+    `aak check-file` runs the few scanners that read one kind of file, and
+    importing all of them costs more than running the few (`fastpath`). A name no
+    table lists raises ValueError, so a typo cannot quietly select nothing.
+    """
+    if only_modules is not None:
+        unknown = sorted(only_modules - registered_modules())
+        if unknown:
+            raise ValueError(f"not registered scanner modules: {', '.join(unknown)}")
+    regs: list[ScannerRegistration] = []
+    for module_name, display_name, kwargs in _CORE_SCANNERS:
+        if only_modules is not None and module_name not in only_modules:
+            continue
+        module = importlib.import_module(f"agent_audit_kit.scanners.{module_name}")
+        regs.append(ScannerRegistration(display_name, module.scan, kwargs))
     for module_name, display_name, kwargs in _OPTIONAL_SCANNERS:
+        if only_modules is not None and module_name not in only_modules:
+            continue
         try:
-            module = __import__(
-                f"agent_audit_kit.scanners.{module_name}",
-                fromlist=["scan"],
-            )
+            module = importlib.import_module(f"agent_audit_kit.scanners.{module_name}")
         except ImportError as exc:
             if strict_loading:
                 raise ScannerLoadError(
@@ -170,8 +261,9 @@ def _build_registry(strict_loading: bool = False) -> list[ScannerRegistration]:
 
 
 def reset_registry() -> None:
-    """Clear the cached scanner registry (for tests that toggle strict_loading)."""
+    """Clear the cached scanner registries (for tests that toggle strict_loading)."""
     _REGISTRY.clear()
+    _SELECTED.clear()
 
 
 # Keyed by ``strict_loading``. A single shared slot would bake the first
@@ -181,8 +273,28 @@ def reset_registry() -> None:
 # skipped instead of raising ScannerLoadError.
 _REGISTRY: dict[bool, list[ScannerRegistration]] = {}
 
+# The registries of a selection (`run_scan(only_modules=...)`), keyed by mode and
+# selection. A selection is taken from the full registry when that is already
+# built, so it costs no import and runs the same registrations.
+_SELECTED: dict[tuple[bool, frozenset[str]], list[ScannerRegistration]] = {}
 
-def _get_registry(strict_loading: bool = False) -> list[ScannerRegistration]:
+
+def _module_of(reg: ScannerRegistration) -> str:
+    return reg.scan_fn.__module__.rsplit(".", 1)[-1]
+
+
+def _get_registry(
+    strict_loading: bool = False,
+    only_modules: frozenset[str] | None = None,
+) -> list[ScannerRegistration]:
+    if only_modules is not None:
+        key = (strict_loading, frozenset(only_modules))
+        if key not in _SELECTED:
+            if strict_loading in _REGISTRY:
+                _SELECTED[key] = [r for r in _REGISTRY[strict_loading] if _module_of(r) in key[1]]
+            else:
+                _SELECTED[key] = _build_registry(strict_loading=strict_loading, only_modules=key[1])
+        return _SELECTED[key]
     if strict_loading not in _REGISTRY:
         _REGISTRY[strict_loading] = _build_registry(strict_loading=strict_loading)
     return _REGISTRY[strict_loading]
@@ -200,8 +312,7 @@ def scanner_manifest() -> list[dict[str, str]]:
     """
     seen: dict[str, str] = {}
     for reg in _get_registry():
-        module = reg.scan_fn.__module__.rsplit(".", 1)[-1]
-        seen.setdefault(module, reg.name)
+        seen.setdefault(_module_of(reg), reg.name)
     return [{"module": m, "name": n} for m, n in sorted(seen.items())]
 
 
@@ -257,6 +368,58 @@ def _refused_file_findings(scanner_name: str, refused: dict[str, str], project_r
     return findings
 
 
+#: Whether this platform writes paths with backslashes. On Windows a scanner that
+#: turned a `Path` into text the native way gave `.claude\settings.json`, which no
+#: rule's `/` spelling equals, `--ignore-paths` never matched, and SARIF wrote as
+#: its artifact URI. A test sets this to read Windows paths on any OS.
+_BACKSLASH_PATHS = os.sep == "\\"
+
+
+def _posix(text: str) -> str:
+    """``text``, a path a scanner reported, with each backslash written as `/`.
+
+    Called only where the platform separator is a backslash, which no Windows file
+    name can contain, so nothing is lost; on POSIX a backslash is a legal name
+    character and is left alone.
+    """
+    return text.replace("\\", "/")
+
+
+def _posix_paths(findings: list[Finding], files: set[str]) -> set[str]:
+    """Rewrite each finding's path, its related locations' paths, and ``files`` in
+    POSIX form; returns the rewritten ``files``, where two spellings of one file
+    become one entry."""
+    for finding in findings:
+        if finding.file_path and "\\" in finding.file_path:
+            finding.file_path = _posix(finding.file_path)
+        for location in finding.related_locations:
+            shown = location.get("file_path")
+            if isinstance(shown, str) and "\\" in shown:
+                location["file_path"] = _posix(shown)
+    return {_posix(name) if isinstance(name, str) else name for name in files}
+
+
+def _absolute(text: str, home: Path) -> str:
+    """A path a machine-scope scanner reported, absolute in POSIX form: a file below
+    the home directory is reported relative to it, a machine-wide file absolute
+    already, and `<scanner>`-style placeholders are left alone."""
+    if not text or text.startswith("<") or Path(text).is_absolute() or text.startswith("/"):
+        return text
+    return (home / text).as_posix()
+
+
+def _absolute_paths(findings: list[Finding], files: set[str], home: Path) -> set[str]:
+    """In a machine scan, every finding's path, its related locations' paths and
+    `files` absolute in POSIX form (`_absolute`); returns the rewritten `files`."""
+    for finding in findings:
+        finding.file_path = _absolute(finding.file_path, home)
+        for location in finding.related_locations:
+            shown = location.get("file_path")
+            if isinstance(shown, str):
+                location["file_path"] = _absolute(shown, home)
+    return {_absolute(name, home) if isinstance(name, str) else name for name in files}
+
+
 def run_scan(
     project_root: Path,
     include_user_config: bool = False,
@@ -265,52 +428,199 @@ def run_scan(
     exclude_rules: list[str] | None = None,
     verbose_callback: Callable[[str], None] | None = None,
     strict_loading: bool = False,
+    max_feed_age_days: int | None = None,
+    only_modules: frozenset[str] | None = None,
+    scope: str = "project",
+    custom_rules: Sequence[CustomRule] = (),
+    org_policy: OrgPolicy | None = None,
+    drop: Callable[[Finding], bool] | None = None,
 ) -> ScanResult:
+    """Run every registered scanner over `project_root` and assemble the result.
+
+    `max_feed_age_days` is the age past which the malicious-release and advisory
+    feeds are reported stale in `ScanResult.data_feeds` (`aak scan --max-feed-age`;
+    None is `malicious_feed.DEFAULT_MAX_FEED_AGE_DAYS`, 0 turns the age test off).
+
+    `only_modules` runs only the scanner modules named (`scanner_manifest()`'s
+    `module` values) and imports no other: `aak check-file` runs the ones that
+    read one kind of file (`scanner_surfaces.modules_for`). None runs them all.
+    `rules_evaluated` still counts the active rule set, not the rules the
+    selected modules own.
+
+    `scope="machine"` (`aak scan --machine`) reads this user's and the machine-wide
+    agent configs instead of a project: only the scanners that declare
+    `surface_scope` run (of `only_modules`, when given), each reading the surface
+    table's user and system rows, `project_root` is the home directory whatever
+    is passed, every path in the result is absolute, and `rules_evaluated` counts
+    the rules those scanners name.
+
+    `custom_rules` (`custom_rules.load_for_scan`, `aak scan --custom-rules`) run after
+    the scanners, as the step "Custom rules" (`custom_rules.evaluate`): they join the
+    active rule set unless `rules` names a set without them, `exclude_rules` and
+    `ignore_paths` apply to them, and `rules_evaluated` counts them. They do not run
+    under `only_modules`. A caller that formats the result wraps the scan and the
+    formatting in `rules.lookup.active(custom_rules)`, so the reports can describe them.
+
+    `org_policy` (`policy.load_policy`, `aak scan --org-policy`) is what the
+    `org_policy` scanner judges the project against (AAK-ORGPOLICY-*); None, or a
+    policy with no allow or deny list, makes it read nothing. Its floor and
+    severity overrides are applied by `aak scan`, not here.
+
+    `drop` leaves out each finding it returns True for, where `exclude_rules` and
+    `ignore_paths` leave theirs out (before the stand-down passes, which then see
+    neither): a nested `.agent-audit-kit.yml`'s `exclude-rules` and `ignore-paths`
+    below its directory (`commands._policy_scan.drop_filter`).
+    """
+    return _scan(
+        project_root,
+        include_user_config=include_user_config,
+        ignore_paths=ignore_paths,
+        rules=rules,
+        exclude_rules=exclude_rules,
+        verbose_callback=verbose_callback,
+        strict_loading=strict_loading,
+        max_feed_age_days=max_feed_age_days,
+        only_modules=only_modules,
+        scope=scope,
+        custom_rules=custom_rules,
+        org_policy=org_policy,
+        drop=drop,
+    )
+
+
+def _scan(
+    project_root: Path,
+    *,
+    include_user_config: bool = False,
+    ignore_paths: list[str] | None = None,
+    rules: list[str] | None = None,
+    exclude_rules: list[str] | None = None,
+    verbose_callback: Callable[[str], None] | None = None,
+    strict_loading: bool = False,
+    max_feed_age_days: int | None = None,
+    only_modules: frozenset[str] | None = None,
+    files_read: dict[str, set[str]] | None = None,
+    scope: str = "project",
+    custom_rules: Sequence[CustomRule] = (),
+    org_policy: OrgPolicy | None = None,
+    drop: Callable[[Finding], bool] | None = None,
+) -> ScanResult:
+    """`run_scan`'s body. `files_read`, when given, is filled with the files each
+    module reported reading (POSIX, relative to the root), keyed by module name:
+    `fastpath` asks whether any scanner read the one file it checks."""
+    if scope not in SURFACE_SCOPES:
+        raise ValueError(f"scope must be one of {SURFACE_SCOPES}, not {scope!r}")
     start = time.monotonic()
-    result = ScanResult()
+    result = ScanResult(scope=scope)
+    machine = scope == "machine"
+    if machine:
+        project_root = Path.home()
 
     def _log(msg: str) -> None:
         if verbose_callback:
             verbose_callback(msg)
 
-    active_rules = set(rules) if rules else set(all_rule_ids())
+    active_rules = set(rules) if rules else set(all_rule_ids()) | {r.rule_id for r in custom_rules}
     if exclude_rules:
         active_rules -= set(exclude_rules)
     result.rules_evaluated = len(active_rules)
 
     all_scanned_files: set[str] = set()
     all_findings: list[Finding] = []
+    if _BACKSLASH_PATHS and ignore_paths:
+        # `--ignore-paths tests\fixtures` on Windows: compared with POSIX paths
+        # below and in secret_exposure, so written the same way.
+        ignore_paths = [_posix(p) for p in ignore_paths]
 
     kwargs_map: dict[str, Any] = {
         "include_user_config": include_user_config,
         "ignore_paths": ignore_paths,
+        "surface_scope": scope,
+        "org_policy": org_policy,
     }
 
     # A file a scanner's parser refuses (nested too deep, YAML aliases grown too
     # large) costs that file alone: the scanner goes on, and each refusal is
     # reported against its file (see `scanners._helpers.refuse`).
+    from agent_audit_kit.scanners import _taint
     from agent_audit_kit.scanners._helpers import collecting_refusals
 
-    for reg in _get_registry(strict_loading=strict_loading):
-        _log(f"Scanning {reg.name}...")
-        scanner_kwargs: dict[str, Any] = {"project_root": project_root}
-        for key in reg.kwargs_keys:
-            if key in kwargs_map:
-                scanner_kwargs[key] = kwargs_map[key]
-        try:
-            with collecting_refusals() as refused:
-                findings, files = reg.scan_fn(**scanner_kwargs)
-        except Exception as exc:  # noqa: BLE001 — intentional broad catch; see docstring
-            _log(f"  {reg.name}: CRASHED ({type(exc).__name__}: {exc})")
-            _log(traceback.format_exc())
-            all_findings.append(_scanner_fail_finding(reg.name, exc))
-            continue
-        all_findings.extend(findings)
-        all_findings.extend(_refused_file_findings(reg.name, refused, project_root))
-        all_scanned_files.update(files)
-        _log(f"  {reg.name}: {len(files)} files, {len(findings)} findings")
-        for path, reason in refused.items():
-            _log(f"  {reg.name}: refused {path}: {reason}")
+    # `_taint.recording` counts the files that register tools, per language, and
+    # how many the data-flow engine decided, for `result.analysis` below.
+    # A full scan calls `_get_registry` with the mode alone, as it always has, so a
+    # test that stands its own registry in for it keeps working.
+    registry = (
+        _get_registry(strict_loading=strict_loading) if only_modules is None
+        else _get_registry(strict_loading=strict_loading, only_modules=only_modules)
+    )
+    if machine:
+        # A new list over the cached one: the mode-keyed and selection caches keep
+        # every registration, whichever scope asked first.
+        registry = [reg for reg in registry if "surface_scope" in reg.kwargs_keys]
+    with _taint.recording() as candidates:
+        for reg in registry:
+            _log(f"Scanning {reg.name}...")
+            scanner_kwargs: dict[str, Any] = {"project_root": project_root}
+            for key in reg.kwargs_keys:
+                if key in kwargs_map:
+                    scanner_kwargs[key] = kwargs_map[key]
+            try:
+                with collecting_refusals() as refused:
+                    findings, files = reg.scan_fn(**scanner_kwargs)
+            except Exception as exc:  # noqa: BLE001 — intentional broad catch; see docstring
+                _log(f"  {reg.name}: CRASHED ({type(exc).__name__}: {exc})")
+                _log(traceback.format_exc())
+                all_findings.append(_scanner_fail_finding(reg.name, exc))
+                continue
+            all_findings.extend(findings)
+            all_findings.extend(_refused_file_findings(reg.name, refused, project_root))
+            all_scanned_files.update(files)
+            if files_read is not None:
+                files_read.setdefault(_module_of(reg), set()).update(
+                    _posix(f) if _BACKSLASH_PATHS and isinstance(f, str) else f for f in files
+                )
+            _log(f"  {reg.name}: {len(files)} files, {len(findings)} findings")
+            for path, reason in refused.items():
+                _log(f"  {reg.name}: refused {path}: {reason}")
+    # Which analysis decided the code-flow rules, per language: a report can say
+    # that pattern matching ran instead of data flow, rather than pass in silence.
+    result.analysis = _taint.analysis_summary(candidates)
+
+    # Custom rules, after the scanners and run as one: a crash or a file they did not
+    # finish is reported as a scanner's is.
+    wanted_custom = [r for r in custom_rules if r.rule_id in active_rules] if only_modules is None else []
+    if wanted_custom:
+        from agent_audit_kit.custom_rules import evaluate as custom_evaluate
+
+        _log(f"Scanning {custom_evaluate.SCANNER_NAME}...")
+        with collecting_refusals() as refused:
+            try:
+                custom_run = custom_evaluate.run(
+                    project_root, wanted_custom, include_user_config=include_user_config, surface_scope=scope,
+                )
+            except Exception as exc:  # noqa: BLE001 — as for a registered scanner
+                _log(traceback.format_exc())
+                all_findings.append(_scanner_fail_finding(custom_evaluate.SCANNER_NAME, exc))
+            else:
+                all_findings.extend(custom_run.findings)
+                all_scanned_files.update(custom_run.files)
+                result.notices.extend(custom_run.notices)
+                _log(f"  {custom_evaluate.SCANNER_NAME}: {len(custom_run.files)} files, "
+                     f"{len(custom_run.findings)} findings")
+        all_findings.extend(_refused_file_findings(custom_evaluate.SCANNER_NAME, refused, project_root))
+
+    # Every path leaves the scan in POSIX form, on Windows too, before anything
+    # compares one: the ignore filter below, the stand-down passes, which key on
+    # the path, and every report format.
+    if _BACKSLASH_PATHS:
+        all_scanned_files = _posix_paths(all_findings, all_scanned_files)
+    if machine:
+        all_scanned_files = _absolute_paths(all_findings, all_scanned_files, project_root)
+        from agent_audit_kit.rule_owners import rules_named_by
+
+        named = rules_named_by(reg.scan_fn.__module__ for reg in registry)
+        custom_ids = {r.rule_id for r in wanted_custom}
+        result.rules_evaluated = len(active_rules & (named | custom_ids | {f.rule_id for f in all_findings}))
 
     # Apply global ignore_paths filter. Historically ignore_paths was
     # threaded only into secret_exposure (the only scanner that took
@@ -335,32 +645,57 @@ def run_scan(
             continue
         if _is_ignored(finding.file_path or ""):
             continue
+        if drop is not None and drop(finding):
+            continue
         kept.append(finding)
 
     result.findings.extend(
-        _drop_known_vulns_a_rule_reports(
-            _drop_launches_supply_chain_reports(_drop_covered_composition_findings(kept))
+        _drop_env_literals_mcp_003_reports(
+            _drop_known_vulns_a_rule_reports(
+                _drop_table_findings_the_feed_reports(
+                    _drop_launches_supply_chain_reports(_drop_covered_composition_findings(kept))
+                )
+            )
         )
     )
 
     result.files_scanned = len(all_scanned_files)
-    result.data_feeds = _data_feeds()
+    # Counted from the files a scanner read, not from a walk of the tree, so the
+    # no-agent-surface notice states what this scan read and costs nothing extra.
+    result.agent_surface_files = count_agent_surfaces(
+        p for p in all_scanned_files if not _is_ignored(p)
+    )
+    if machine:
+        # Every file a user or system row names is an agent surface by the table's
+        # own definition, whatever its path looks like (`Code/User/settings.json`);
+        # the launcher caches and extension folders a machine scan also reads are not.
+        from agent_audit_kit.surfaces import host_files
+
+        host = {loc.path.as_posix() for loc in host_files(user=True, system=True)}
+        result.agent_surface_files = len({p for p in all_scanned_files if p in host and not _is_ignored(p)})
+    result.data_feeds = _data_feeds(max_feed_age_days)
     result.scan_duration_ms = (time.monotonic() - start) * 1000
     _log(f"Scan complete: {result.files_scanned} files, {len(result.findings)} findings in {result.scan_duration_ms:.0f}ms")
 
     return result
 
 
-def _data_feeds() -> dict[str, dict[str, str]]:
+def _data_feeds(max_age_days: int | None = None) -> dict[str, dict[str, str]]:
     """Which copy of each offline data feed the scan read, and when it was built.
 
     A scan's verdict on a known-malicious release depends on the feed's age as
-    much as on the project, so every report says which feed it used. A feed
-    that cannot be read is reported as such rather than failing the scan.
+    much as on the project, so every report says which feed it used, and, for
+    the malicious-release and advisory feeds, how old it is and whether that is
+    older than `max_age_days` (`ageDays`, `stale`; see
+    `malicious_feed.feed_staleness`). A feed that cannot be read is reported as
+    such rather than failing the scan, and counts as stale. Nothing here reads
+    the network.
     """
     from agent_audit_kit import advisory_feed, malicious_feed
     from agent_audit_kit.scanners import runtime_advisories
 
+    limit = malicious_feed.DEFAULT_MAX_FEED_AGE_DAYS if max_age_days is None else max_age_days
+    aged = {key for key, _noun, _missed in malicious_feed.STALE_CHECKED_FEEDS}
     feeds: dict[str, dict[str, str]] = {}
     for name, summary in (
         ("maliciousReleases", malicious_feed.feed_summary),
@@ -371,6 +706,8 @@ def _data_feeds() -> dict[str, dict[str, str]]:
             feeds[name] = summary()
         except (OSError, ValueError) as exc:
             feeds[name] = {"error": f"{type(exc).__name__}: {exc}"}
+        if name in aged:
+            feeds[name].update(malicious_feed.feed_staleness(feeds[name], limit))
     return feeds
 
 
@@ -461,15 +798,16 @@ def _drop_known_vulns_a_rule_reports(findings: list[Finding]) -> list[Finding]:
     not load, it reported nothing, and every scan goes on.
 
     AAK-KNOWN-VULN-002, the same feed's records matched to what a project
-    launches, names its advisory's CVE ids the same way and stands down the same
-    way. Neither feed rule counts as the other rule here: two findings that only
-    the feed made would stand each other down, and the flaw would go unreported.
+    launches, and AAK-KNOWN-VULN-003, a launch that pins no release of a package
+    with an advisory, name their advisory's CVE ids the same way and stand down the
+    same way. No feed rule counts as another here: two findings that only the feed
+    made would stand each other down, and the flaw would go unreported.
     """
     try:
         from agent_audit_kit.scanners.known_vulns import RULE, evidence_cves
     except ImportError:
         return findings
-    feed_rules = {RULE, "AAK-KNOWN-VULN-002"}
+    feed_rules = {RULE, "AAK-KNOWN-VULN-002", "AAK-KNOWN-VULN-003"}
 
     reported: dict[tuple[str, int, str], int] = {}
     for f in findings:
@@ -489,6 +827,91 @@ def _drop_known_vulns_a_rule_reports(findings: list[Finding]) -> list[Finding]:
                 continue
         kept.append(f)
     return kept
+
+
+def _drop_env_literals_mcp_003_reports(findings: list[Finding]) -> list[Finding]:
+    """Stand AAK-SECRET-007 down on a server's env literal AAK-MCP-003 reports in
+    the same file.
+
+    Both rules read the `env` block of each server in an MCP config and report a
+    literal under a secret-looking name, with the same evidence,
+    `Server '<name>' env.<KEY> = (hardcoded value)`. AAK-SECRET-007 skips the root
+    `.mcp.json` by name, but AAK-MCP-003 reads every config of
+    `discovery.MCP_SERVER_CONFIGS` and each other client's map, so one literal in
+    `.cursor/mcp.json` or `.vscode/mcp.json` came back as a HIGH and a MEDIUM.
+    AAK-SECRET-007 keeps what AAK-MCP-003 does not report: a literal it takes for a
+    setting or a dummy (under six characters, a placeholder word, a `_TOKENS` name),
+    and the JSON files AAK-MCP-003 does not read (a `servers.json` holding an
+    `mcpServers` map). A literal is the same when the file and the whole evidence
+    match; the line is not part of the key, though both rules place the variable's
+    first line. As in the passes above, it runs after the `--rules`,
+    `--exclude-rules` and `ignore_paths` filter and stands down only for a finding at
+    or above its own severity, so `--rules AAK-SECRET-007` still reports every
+    literal. AAK-MCP-003 carries the same `aak fix` recipe, so the rewrite stays on
+    offer where AAK-SECRET-007 stood down.
+    """
+    if not any(f.rule_id == "AAK-SECRET-007" for f in findings):
+        return findings
+
+    def _file(finding: Finding) -> str:
+        return (finding.file_path or "").replace("\\", "/")
+
+    reported: dict[tuple[str, str], int] = {}
+    for f in findings:
+        if f.rule_id == "AAK-MCP-003":
+            key = (_file(f), f.evidence)
+            reported[key] = max(reported.get(key, 0), f.severity.numeric())
+    if not reported:
+        return findings
+    return [
+        f for f in findings
+        if f.rule_id != "AAK-SECRET-007" or reported.get((_file(f), f.evidence), 0) < f.severity.numeric()
+    ]
+
+
+def _drop_table_findings_the_feed_reports(findings: list[Finding]) -> list[Finding]:
+    """Stand AAK-SUPPLY-002 and -006 down on a release AAK-MALICIOUS-RELEASE-001
+    reports in the same file.
+
+    The fixed table those two rules read and the malicious-release feed both list
+    the axios releases of 2026-03-31 and plain-crypto-js, so one lockfile entry came
+    back as a HIGH and a CRITICAL. The table stays, since older clients download it
+    and a run with `--rules AAK-SUPPLY-002` or a feed copy that lacks the release
+    still needs an answer, so this compares findings, as the passes above do: a table
+    finding is dropped when its package and version (`supply_chain.table_release`)
+    are what a feed finding in the same file names
+    (`malicious_releases.listed_release`), at or above its own severity. The line is
+    no key: AAK-SUPPLY-002 points at the first line naming the package and the feed
+    finding at the resolved entry. It runs after the `--rules`, `--exclude-rules` and
+    `ignore_paths` filter, so it stands down only for a finding that is going to be
+    reported. A typosquat finding names no release and stays.
+    """
+    tabled = {"AAK-SUPPLY-002", "AAK-SUPPLY-006"}
+    if not any(f.rule_id in tabled for f in findings):
+        return findings
+    try:
+        from agent_audit_kit.scanners.malicious_releases import listed_release
+    except ImportError:
+        return findings
+    from agent_audit_kit.scanners.supply_chain import table_release
+
+    reported: dict[tuple[str, str, str | None], int] = {}
+    for f in findings:
+        listed = listed_release(f.evidence) if f.rule_id == "AAK-MALICIOUS-RELEASE-001" else None
+        if listed is not None:
+            key = (f.file_path, listed[0].lower(), listed[1])
+            reported[key] = max(reported.get(key, 0), f.severity.numeric())
+    if not reported:
+        return findings
+
+    def _reported(finding: Finding) -> bool:
+        release = table_release(finding.evidence)
+        if release is None:
+            return False
+        name, own = release[0].lower(), finding.severity.numeric()
+        return any(reported.get((finding.file_path, name, version), 0) >= own for version in (release[1], None))
+
+    return [f for f in findings if f.rule_id not in tabled or not _reported(f)]
 
 
 def _drop_launches_supply_chain_reports(findings: list[Finding]) -> list[Finding]:
@@ -518,8 +941,12 @@ def _drop_launches_supply_chain_reports(findings: list[Finding]) -> list[Finding
     key: both rules point at the first line holding the spec, so two servers
     launching one package share it. AAK-MCP-007 keeps every finding
     AAK-SUPPLY-001 does not match, which covers the configs it alone reads
-    (`.windsurf/mcp.json`, any `*mcp*.json` below the root) and arguments
-    AAK-SUPPLY-001 does not judge as a package.
+    (any `*mcp*.json` outside `discovery.MCP_SERVER_CONFIGS`, such as
+    `.claude/mcp.json` or one below the root) and arguments AAK-SUPPLY-001
+    does not judge as a package. Both read every path of that list, so a launch
+    there gets the same verdict in each: `.windsurf/mcp.json`, `.roo/mcp.json`
+    and `.kiro/mcp.json` were read by AAK-MCP-007 alone, and the AAK-MCP-007
+    finding stood where `.mcp.json` got AAK-SUPPLY-001.
 
     As in the composition pass, it stands down only for a finding at or above
     its own severity, so the `--severity` floor can never hide a launch that
@@ -533,6 +960,8 @@ def _drop_launches_supply_chain_reports(findings: list[Finding]) -> list[Finding
     so a launch is the same when that evidence starts with the subject the
     other rule's evidence gives (`_launchers.names_launch`). A launch that is
     not an entry of a top-level server map gets no head, and both findings stay.
+    AAK-KNOWN-VULN-003, the same unpinned launch of a package an advisory lists,
+    opens its evidence the same way and stands both down the same way.
     """
     from agent_audit_kit.scanners._launchers import launch_subject, names_launch
 
@@ -542,7 +971,7 @@ def _drop_launches_supply_chain_reports(findings: list[Finding]) -> list[Finding
     reported: dict[tuple[str, str], int] = {}
     unpinned: dict[str, list[tuple[str, int]]] = {}
     for f in findings:
-        if f.rule_id == "AAK-MALICIOUS-RELEASE-002":
+        if f.rule_id in _UNPINNED_LAUNCH_RULES:
             unpinned.setdefault(_file(f), []).append((f.evidence, f.severity.numeric()))
         elif f.rule_id == "AAK-SUPPLY-001":
             subject = launch_subject(f.evidence)
@@ -567,3 +996,6 @@ def _drop_launches_supply_chain_reports(findings: list[Finding]) -> list[Finding
 
 # The rules `_drop_launches_supply_chain_reports` may stand down.
 _LAUNCH_DUPLICATES = frozenset({"AAK-MCP-007", "AAK-SUPPLY-001"})
+# The rules that report an unpinned launch with a reason, and open their evidence
+# with its `launch_head`: a listed malicious release, an open advisory.
+_UNPINNED_LAUNCH_RULES = frozenset({"AAK-MALICIOUS-RELEASE-002", "AAK-KNOWN-VULN-003"})

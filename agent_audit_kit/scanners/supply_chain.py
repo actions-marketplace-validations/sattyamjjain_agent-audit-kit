@@ -8,30 +8,34 @@ from typing import Any
 
 import yaml
 
+from agent_audit_kit import surfaces
+from agent_audit_kit.discovery import MCP_SERVER_CONFIGS
 from agent_audit_kit.models import Finding
 from agent_audit_kit.scanners._helpers import (
     find_line_number,
     find_line_numbers,
     in_skip_dir,
-    CONFIG_MAX_BYTES,
-    iter_mcp_servers,
     load_yaml,
     loads_json,
     loads_jsonc,
     make_finding,
     read_text_capped,
+    shown_path,
 )
+from agent_audit_kit.scanners._mcp_dialects import load as load_mcp_config
 from agent_audit_kit.scanners._launchers import (
     Launched,
     _shell_split,
     _shell_syntax,
     basename,
+    image_pin_problem,
     invocation,
     invocation_packages,
     launch_evidence,
     launched_packages,
     npm_spec,
     pin_problem,
+    run_image,
     shell_tokens,
     starts_with_launcher,
 )
@@ -45,13 +49,41 @@ from agent_audit_kit.scanners._manifest_deps import (
 )
 from agent_audit_kit.scanners._versions import parse_range, parse_version
 
-# Known vulnerable packages: ecosystem -> name -> affected version range
-# Covers npm, Python (PyPI), and Rust (crates.io)
-KNOWN_VULNERABLE_PACKAGES: dict[str, dict[str, dict[str, str]]] = {
+# Known vulnerable packages: ecosystem -> name -> entry. Covers npm, Python
+# (PyPI), and Rust (crates.io); `agent_audit_kit/data/vuln_db.json` holds the same
+# npm entries for AAK-SUPPLY-006, and a test keeps the two identical.
+#
+# `aak update` on every installed release downloads that file from main, and
+# those releases read each entry through `vuln_info["affected"]` alone, so an
+# entry keeps a range they can read, whatever else it carries. `versions`, read
+# first by `_entry_lists`, is the exact list a range cannot express: on 0.6.30's
+# parser a bare version matched everything, and one range cannot name two release
+# lines, so older clients see axios 1.14.1 through `affected` and not 0.30.4.
+#
+# axios: the two releases published from the lead maintainer's hijacked npm account
+# on 2026-03-31, live about three hours (https://github.com/axios/axios/issues/10636,
+# OSV MAL-2026-2307). This row used to read `>=1.7.0 <1.7.4` under the same label,
+# which is a slice of CVE-2024-39338, an unrelated SSRF, so it never reported either
+# malicious release. plain-crypto-js: the trojan they pull in (OSV MAL-2026-2306,
+# every version). `>=0.0.0` matches its numeric releases and not npm's
+# `0.0.1-security` holding package, whose version does not parse.
+KNOWN_VULNERABLE_PACKAGES: dict[str, dict[str, dict[str, Any]]] = {
     "npm": {
         "axios": {
-            "affected": ">=1.7.0 <1.7.4",
-            "description": "Claude Code supply chain compromise (March 31 2026)",
+            "versions": ["0.30.4", "1.14.1"],
+            "affected": ">=1.14.1 <=1.14.1",
+            "description": (
+                "malicious release, published from the lead maintainer's hijacked npm account "
+                "on 2026-03-31; it installs plain-crypto-js 4.2.1, a remote access trojan "
+                "(OSV MAL-2026-2307, https://github.com/axios/axios/issues/10636)"
+            ),
+        },
+        "plain-crypto-js": {
+            "affected": ">=0.0.0",
+            "description": (
+                "malicious package, the remote access trojan the compromised axios 1.14.1 and "
+                "0.30.4 install (OSV MAL-2026-2306, https://github.com/axios/axios/issues/10636)"
+            ),
         },
         # No `openclaw` entry. It listed `<2.1.0` as "104 CVEs catalogued by
         # Adversa AI", but OpenClaw publishes calendar versions on npm (2026.1.29
@@ -129,14 +161,18 @@ _NO_OP_COMMANDS = frozenset({"true", "false", ":", "exit", "echo"})
 _MAX_JUDGED_SCRIPT = 4096
 _SHELL_PUNCTUATION = frozenset("();<>|&")
 
-# Package fetchers for MCP config
-PACKAGE_FETCHERS = frozenset({"npx", "uvx", "bunx", "pnpx"})
+# Package fetchers for MCP config: AAK-SUPPLY-001 judges a server whose command is
+# one of these. `dnx` is .NET 10's NuGet tool launcher (`dnx Pkg@1.2.3 --yes`).
+PACKAGE_FETCHERS = frozenset({"npx", "uvx", "bunx", "pnpx", "dnx"})
 
 # The client configs AAK-SUPPLY-001 and AAK-SUPPLY-006 read, at the project root.
 # AAK-SUPPLY-006 kept a list of its own, .mcp.json and .vscode/mcp.json, so a
 # vulnerable launch in Cursor's, Amazon Q's or the root mcp.json was never looked
-# up, though AAK-SUPPLY-001 judged its pin in all five.
-_MCP_CONFIGS = (".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".amazonq/mcp.json", "mcp.json")
+# up, though AAK-SUPPLY-001 judged its pin in all five. Those five were a list of
+# their own too, so a launch in `.windsurf/mcp.json`, `.roo/mcp.json` or
+# `.kiro/mcp.json` got AAK-MCP-007 from mcp_config, which reads all of them, and
+# no AAK-SUPPLY-001 for it to stand down for: one launch, two verdicts by folder.
+_MCP_CONFIGS = MCP_SERVER_CONFIGS
 
 
 _find_line_number = find_line_number
@@ -144,9 +180,17 @@ _make_finding = make_finding
 
 
 def _version_in_range(version: str, affected: str) -> bool:
-    """Simple version range check. Handles >=X.Y.Z <A.B.C and <X.Y.Z patterns."""
+    """Does `version` satisfy every comparison in `affected` (`>=X.Y.Z <A.B.C`)?
+
+    A token with no operator makes the answer False, and so does an empty range.
+    Through 0.6.32 such a token was skipped, so nothing was compared and `"1.14.1"`,
+    `"==1.14.1"` or `"1.14.1 || 0.30.4"` matched every version of the package. An
+    exact list of releases goes in an entry's `versions` (`_entry_lists`).
+    """
     try:
         parts = affected.split()
+        if not parts:
+            return False
         ver_tuple = tuple(int(x) for x in version.split("."))
 
         i = 0
@@ -168,29 +212,93 @@ def _version_in_range(version: str, affected: str) -> bool:
                 max_ver = tuple(int(x) for x in token[1:].split("."))
                 if ver_tuple >= max_ver:
                     return False
+            else:
+                return False
             i += 1
         return True
     except (ValueError, IndexError):
         return False
 
 
-def _scan_mcp_configs_for_supply_chain(project_root: Path) -> list[Finding]:
-    """Check MCP configs for unpinned packages (AAK-SUPPLY-001)."""
+def _entry_lists(entry: Any, version: str) -> bool:
+    """Does a table or `vuln_db.json` entry list `version`?
+
+    An exact `versions` list wins over `affected`, the range older clients read. A
+    cached database is whatever `aak update` last wrote, so an entry of another
+    shape lists nothing.
+    """
+    if not isinstance(entry, dict):
+        return False
+    versions = entry.get("versions")
+    if isinstance(versions, list):
+        return version in versions
+    affected = entry.get("affected")
+    return isinstance(affected, str) and _version_in_range(version, affected)
+
+
+# The evidence of a table finding: `axios@1.14.1 — ...` (AAK-SUPPLY-002) or
+# `Server 'x' uses axios@1.14.1 — ...` (AAK-SUPPLY-006); `name==version` from a
+# Python manifest. The server name is free text, hence the greedy prefix.
+_TABLE_EVIDENCE_RE = re.compile(r"^(?:Server '.*' uses )?(@?[^@\s=]+)(?:@|==)(\S+) — ", re.S)
+
+
+def table_release(evidence: str) -> tuple[str, str] | None:
+    """The (name, version) a table finding reports, or None for one that names
+    no release, such as `Potential typosquat: ...`. `engine.run_scan` reads it to
+    stand a finding down on a release AAK-MALICIOUS-RELEASE-001 reports."""
+    match = _TABLE_EVIDENCE_RE.match(evidence)
+    return (match.group(1), match.group(2)) if match else None
+
+
+def _unpinned_image(rel_path: str, server_name: str, argv: list[str]) -> tuple[Finding, str] | None:
+    """AAK-SUPPLY-001 on the image a `docker run` or `podman run` server starts,
+    with the image as written to place it, or None when it is pinned by a sha256
+    digest or the command starts no image.
+
+    The image is read by position, with the runner's options and their values
+    skipped (`_launchers.run_image`), and judged as `pin_problem` judges a
+    package: a tag, `latest` included, can be pointed at another build, so only
+    `@sha256:<64 hex>` pins one. Through 0.6.36 a server that ran
+    `mcp/github:latest` reported nothing here while `npx -y pkg@latest` did.
+    The evidence is `launch_evidence`'s, the same head the engine's launch
+    stand-downs read; no other rule reports a container launch with that head,
+    so the finding stands alone.
+    """
+    image = run_image(argv)
+    problem = image_pin_problem(image) if image is not None else None
+    if image is None or problem is None:
+        return None
+    return _make_finding("AAK-SUPPLY-001", rel_path, launch_evidence(server_name, image, problem)), image
+
+
+def _root_mcp_configs(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> list[Path]:
+    """The MCP configs AAK-SUPPLY-001 and AAK-SUPPLY-006 read: every client's at the
+    project root, each in its own dialect (`surfaces.mcp_config_files`), the root
+    server maps (`_MCP_CONFIGS`) first; then the user's, and under the machine scope
+    the machine-wide ones in place of the project's (`surfaces.scoped_mcp_config_files`)."""
+    return surfaces.scoped_mcp_config_files(
+        project_root, reach="root", include_user_config=include_user_config, surface_scope=surface_scope,
+    )
+
+
+def _scan_mcp_configs_for_supply_chain(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> list[Finding]:
+    """Check MCP configs for unpinned packages and images (AAK-SUPPLY-001)."""
     findings: list[Finding] = []
-    for mcp_path in (project_root / name for name in _MCP_CONFIGS):
-        if not mcp_path.is_file():
-            continue
-        try:
-            raw = read_text_capped(mcp_path, CONFIG_MAX_BYTES, errors="replace")
-            data = loads_jsonc(raw, mcp_path)
-        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+    for mcp_path in _root_mcp_configs(project_root, include_user_config, surface_scope):
+        config = load_mcp_config(mcp_path)
+        if config is None:
             continue
 
-        rel_path = str(mcp_path.relative_to(project_root))
-        unplaced: list[tuple[Finding, str]] = []
+        rel_path = shown_path(mcp_path, project_root)
+        unplaced: list[tuple[Finding, object, str | None]] = []
         # Both server maps: VS Code keeps its servers under `servers` in
         # .vscode/mcp.json, and reading `mcpServers` alone never judged one.
-        for server_name, server_cfg in iter_mcp_servers(data):
+        # Every other client's map comes in the same shape (`_mcp_dialects`).
+        for server_name, server_cfg, _map in config.servers():
             command = server_cfg.get("command", "")
             args = server_cfg.get("args", [])
 
@@ -202,7 +310,7 @@ def _scan_mcp_configs_for_supply_chain(project_root: Path) -> list[Finding]:
                 continue
             # A blank command has no first word; indexing one raised.
             argv = command.split()
-            if not argv or argv[0] not in PACKAGE_FETCHERS:
+            if not argv:
                 continue
 
             # Only the package specs are judged: the first positional argument
@@ -213,18 +321,20 @@ def _scan_mcp_configs_for_supply_chain(project_root: Path) -> list[Finding]:
             if isinstance(args, list):
                 argv += [str(a) for a in args
                          if isinstance(a, (str, int, float)) and not isinstance(a, bool)]
+            if argv[0] not in PACKAGE_FETCHERS:
+                image = _unpinned_image(rel_path, server_name, argv)
+                if image is not None:
+                    unplaced.append((*image, server_name))
+                continue
             for launched in invocation_packages(argv):
                 problem = pin_problem(launched)
                 if problem is not None:
                     unplaced.append((_make_finding(
                         "AAK-SUPPLY-001", rel_path,
                         launch_evidence(server_name, launched.spec, problem),
-                    ), launched.spec))
+                    ), launched.spec, server_name))
         # Every launch's line in one pass over the file, not one search of it per launch.
-        lines = find_line_numbers(raw, (spec for _, spec in unplaced))
-        for finding, spec in unplaced:
-            finding.line_number = lines[spec]
-            findings.append(finding)
+        findings.extend(config.place(unplaced))
     return findings
 
 
@@ -249,7 +359,7 @@ def _scan_npm_lockfile(project_root: Path) -> list[Finding]:
     if not isinstance(data, dict):
         return findings
 
-    rel_path = str(lockfile.relative_to(project_root))
+    rel_path = lockfile.relative_to(project_root).as_posix()
 
     # Check packages in lockfile v2/v3 format
     packages = data.get("packages")
@@ -278,7 +388,7 @@ def _scan_npm_lockfile(project_root: Path) -> list[Finding]:
         npm_vulns = KNOWN_VULNERABLE_PACKAGES.get("npm", {})
         if pkg_name in npm_vulns and isinstance(version, str) and version:
             vuln_info = npm_vulns[pkg_name]
-            if _version_in_range(version, vuln_info["affected"]):
+            if _entry_lists(vuln_info, version):
                 findings.append(_make_finding(
                     "AAK-SUPPLY-002", rel_path,
                     f"{pkg_name}@{version} — {vuln_info['description']}",
@@ -332,7 +442,7 @@ def _scan_package_json(project_root: Path) -> list[Finding]:
     if not isinstance(data, dict):
         return findings
 
-    rel_path = str(pkg_json.relative_to(project_root))
+    rel_path = pkg_json.relative_to(project_root).as_posix()
     scripts = data.get("scripts", {})
     if isinstance(scripts, dict):
         declared = _declared_packages(data)
@@ -600,7 +710,7 @@ def _check_lockfile_exists(project_root: Path) -> list[Finding]:
         if not has_lock:
             findings.append(_make_finding(
                 "AAK-SUPPLY-004",
-                str(npm_manifest.relative_to(project_root)),
+                npm_manifest.relative_to(project_root).as_posix(),
                 "package.json exists but no lockfile found",
             ))
 
@@ -613,7 +723,7 @@ def _check_lockfile_exists(project_root: Path) -> list[Finding]:
         if not has_lock:
             findings.append(_make_finding(
                 "AAK-SUPPLY-004",
-                str(pyproject.relative_to(project_root)),
+                pyproject.relative_to(project_root).as_posix(),
                 "pyproject.toml exists but no lockfile found",
             ))
 
@@ -621,7 +731,7 @@ def _check_lockfile_exists(project_root: Path) -> list[Finding]:
     if pipfile.is_file() and not (project_root / "Pipfile.lock").is_file():
         findings.append(_make_finding(
             "AAK-SUPPLY-004",
-            str(pipfile.relative_to(project_root)),
+            pipfile.relative_to(project_root).as_posix(),
             "Pipfile exists but no Pipfile.lock found",
         ))
 
@@ -629,7 +739,7 @@ def _check_lockfile_exists(project_root: Path) -> list[Finding]:
     if cargo_toml.is_file() and not (project_root / "Cargo.lock").is_file():
         findings.append(_make_finding(
             "AAK-SUPPLY-004",
-            str(cargo_toml.relative_to(project_root)),
+            cargo_toml.relative_to(project_root).as_posix(),
             "Cargo.toml exists but no Cargo.lock found",
         ))
 
@@ -672,12 +782,12 @@ def _scan_python_deps(project_root: Path) -> list[Finding]:
             raw = read_text_capped(req_file, MAX_MANIFEST_BYTES, errors="replace")
         except OSError:
             continue
-        rel_path = str(req_file.relative_to(project_root))
+        rel_path = req_file.relative_to(project_root).as_posix()
         for line in raw.splitlines():
             pkg_name, version = _extract_python_package_version(line)
             if pkg_name in python_vulns and version:
                 vuln_info = python_vulns[pkg_name]
-                if _version_in_range(version, vuln_info["affected"]):
+                if _entry_lists(vuln_info, version):
                     findings.append(_make_finding(
                         "AAK-SUPPLY-002", rel_path,
                         f"{pkg_name}=={version} — {vuln_info['description']}",
@@ -691,7 +801,7 @@ def _scan_python_deps(project_root: Path) -> list[Finding]:
             if pipfile_lock.stat().st_size <= MAX_LOCKFILE_BYTES:
                 raw = read_text_capped(pipfile_lock, MAX_LOCKFILE_BYTES, errors="replace")
                 data = loads_json(raw, pipfile_lock)
-                rel_path = str(pipfile_lock.relative_to(project_root))
+                rel_path = pipfile_lock.relative_to(project_root).as_posix()
                 for section in ["default", "develop"]:
                     # A top level that is not an object, or a version that is
                     # not a string, raised here (see `_scan_npm_lockfile`).
@@ -706,7 +816,7 @@ def _scan_python_deps(project_root: Path) -> list[Finding]:
                         name_lower = pkg_name.lower()
                         if name_lower in python_vulns and version:
                             vuln_info = python_vulns[name_lower]
-                            if _version_in_range(version, vuln_info["affected"]):
+                            if _entry_lists(vuln_info, version):
                                 findings.append(_make_finding(
                                     "AAK-SUPPLY-002", rel_path,
                                     f"{pkg_name}=={version} — {vuln_info['description']}",
@@ -730,6 +840,7 @@ def _scan_rust_deps(project_root: Path) -> list[Finding]:
     dependency. Cargo.lock lists the root crate as a `[[package]]` too, without
     one, and counting it reported 200 dependencies as 201. Workspace members and
     path dependencies have no `source` either: they are the project's own crates.
+    AAK-KNOWN-VULN-001 matches the same blocks against the advisory feed.
     """
     findings: list[Finding] = []
     rust_vulns = KNOWN_VULNERABLE_PACKAGES.get("rust", {})
@@ -745,7 +856,7 @@ def _scan_rust_deps(project_root: Path) -> list[Finding]:
     except OSError:
         return findings
 
-    rel_path = str(cargo_lock.relative_to(project_root))
+    rel_path = cargo_lock.relative_to(project_root).as_posix()
 
     # Parse TOML-style Cargo.lock: [[package]] blocks
     current_name = ""
@@ -758,7 +869,7 @@ def _scan_rust_deps(project_root: Path) -> list[Finding]:
             # Check previous package
             if current_name and current_version and current_name in rust_vulns:
                 vuln_info = rust_vulns[current_name]
-                if _version_in_range(current_version, vuln_info["affected"]):
+                if _entry_lists(vuln_info, current_version):
                     findings.append(_make_finding(
                         "AAK-SUPPLY-002", rel_path,
                         f"{current_name}@{current_version} — {vuln_info['description']}",
@@ -779,7 +890,7 @@ def _scan_rust_deps(project_root: Path) -> list[Finding]:
     # Check last package
     if current_name and current_version and current_name in rust_vulns:
         vuln_info = rust_vulns[current_name]
-        if _version_in_range(current_version, vuln_info["affected"]):
+        if _entry_lists(vuln_info, current_version):
             findings.append(_make_finding(
                 "AAK-SUPPLY-002", rel_path,
                 f"{current_name}@{current_version} — {vuln_info['description']}",
@@ -798,9 +909,22 @@ def _scan_rust_deps(project_root: Path) -> list[Finding]:
     return findings
 
 
-def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
+def scan(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> tuple[list[Finding], set[str]]:
+    """AAK-SUPPLY-* and the per-CVE pins over a project's manifests and MCP configs.
+
+    Under `include_user_config` AAK-SUPPLY-001 also reads every client's user MCP
+    config; under `surface_scope="machine"` it reads those and the machine-wide
+    ones alone, and no manifest or lockfile is read (a home directory is no project).
+    """
     findings: list[Finding] = []
     scanned_files: set[str] = set()
+    if surface_scope == "machine":
+        for mcp_path in _root_mcp_configs(project_root, include_user_config, surface_scope):
+            if load_mcp_config(mcp_path) is not None:
+                scanned_files.add(shown_path(mcp_path, project_root))
+        return _scan_mcp_configs_for_supply_chain(project_root, include_user_config, surface_scope), scanned_files
 
     # Track which files exist and were scanned
     for candidate in [
@@ -815,9 +939,15 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
 
     for req_file in project_root.glob("requirements*.txt"):
         if req_file.is_file():
-            scanned_files.add(str(req_file.relative_to(project_root)))
+            scanned_files.add(req_file.relative_to(project_root).as_posix())
+    # Each other client's config at the root that holds MCP servers in its own dialect,
+    # and the user's under `include_user_config`.
+    for mcp_path in _root_mcp_configs(project_root, include_user_config):
+        rel = shown_path(mcp_path, project_root)
+        if rel not in scanned_files and load_mcp_config(mcp_path) is not None:
+            scanned_files.add(rel)
 
-    findings.extend(_scan_mcp_configs_for_supply_chain(project_root))
+    findings.extend(_scan_mcp_configs_for_supply_chain(project_root, include_user_config))
     findings.extend(_scan_npm_lockfile(project_root))
     findings.extend(_scan_package_json(project_root))
     findings.extend(_scan_python_deps(project_root))
@@ -918,12 +1048,16 @@ def _lockfile_canon(name: str, filename: str) -> str:
 
     PyPI lockfiles compare names as PEP 503 normalises them: uv.lock records
     `awslabs-healthlake-mcp-server` for the package published as
-    `awslabs.healthlake-mcp-server`, and the dotted name never matched it.
+    `awslabs.healthlake-mcp-server`, and the dotted name never matched it. Cargo
+    treats `-` and `_` in a crate name as the same character. A Go module path is
+    case-sensitive, so it stays as written.
     """
+    if filename == "go.mod":
+        return name
     lowered = name.lower()
     if filename in ("uv.lock", "poetry.lock", "pipfile.lock"):
         return re.sub(r"[-_.]+", "-", lowered)
-    return lowered
+    return lowered.replace("_", "-") if filename == "cargo.lock" else lowered
 
 
 def _lockfile_lookup(
@@ -1186,7 +1320,7 @@ def _check_doris_mcp_pin(project_root: Path, scanned_files: set[str]) -> list[Fi
         raw = _affected_pin(path, text, ("apache-doris-mcp-server",), _DORIS_PATCHED,
                             requires_version=True)
         if raw is not None:
-            rel = str(path.relative_to(project_root))
+            rel = path.relative_to(project_root).as_posix()
             scanned_files.add(rel)
             _fire(rel, raw)
     return findings
@@ -1276,7 +1410,7 @@ def _check_mcp_gateway_registry_pin(project_root: Path, scanned_files: set[str])
     for name in (
         "pyproject.toml", "Pipfile", "Pipfile.lock", "poetry.lock", "uv.lock",
         "package.json", "package-lock.json",
-        ".mcp.json", "mcp.json", "claude_desktop_config.json",
+        *MCP_SERVER_CONFIGS,
     ):
         p = project_root / name
         if p.is_file():
@@ -1296,7 +1430,7 @@ def _check_mcp_gateway_registry_pin(project_root: Path, scanned_files: set[str])
             if raw is None and _runs_unversioned(path, text, _MCP_GATEWAY_REGISTRY_NAMES):
                 raw = ""
         if raw is not None:
-            rel = str(path.relative_to(project_root))
+            rel = path.relative_to(project_root).as_posix()
             scanned_files.add(rel)
             _fire(rel, raw)
     return findings
@@ -1355,7 +1489,7 @@ def _check_serena_pin(project_root: Path, scanned_files: set[str]) -> list[Findi
     for name in (
         "pyproject.toml", "Pipfile", "Pipfile.lock", "poetry.lock", "uv.lock",
         "package.json", "package-lock.json",
-        ".mcp.json", "mcp.json", "claude_desktop_config.json",
+        *MCP_SERVER_CONFIGS,
     ):
         p = project_root / name
         if p.is_file():
@@ -1376,7 +1510,7 @@ def _check_serena_pin(project_root: Path, scanned_files: set[str]) -> list[Findi
             if raw is None and _runs_unversioned(path, text, _SERENA_NAMES):
                 raw = ""
         if raw is not None:
-            rel = str(path.relative_to(project_root))
+            rel = path.relative_to(project_root).as_posix()
             scanned_files.add(rel)
             _fire(rel, raw)
     return findings
@@ -1415,7 +1549,7 @@ def _check_excel_mcp_pin(project_root: Path, scanned_files: set[str]) -> list[Fi
         raw = _affected_pin(path, text, ("excel-mcp-server",), _EXCEL_FIRST_PATCHED,
                             requires_version=True)
         if raw is not None:
-            rel = str(path.relative_to(project_root))
+            rel = path.relative_to(project_root).as_posix()
             scanned_files.add(rel)
             _fire(rel, raw)
     return findings
@@ -1465,13 +1599,7 @@ def _check_azure_mcp_auth(
 ) -> list[Finding]:
     findings: list[Finding] = []
     candidates: list[Path] = []
-    for name in (
-        ".mcp.json",
-        ".cursor/mcp.json",
-        ".vscode/mcp.json",
-        ".amazonq/mcp.json",
-        "mcp.json",
-    ):
+    for name in MCP_SERVER_CONFIGS:
         p = project_root / name
         if p.is_file():
             candidates.append(p)
@@ -1490,7 +1618,7 @@ def _check_azure_mcp_auth(
             continue
         if _AUTH_HINT_RE.search(text):
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         scanned_files.add(rel)
         findings.append(make_finding(
             "AAK-AZURE-MCP-001",
@@ -1508,8 +1636,8 @@ def _check_azure_mcp_auth(
 def _check_mcp_specific_vulns(project_root: Path) -> list[Finding]:
     """AAK-SUPPLY-006: Check MCP server packages against vuln DB.
 
-    Reads the configs AAK-SUPPLY-001 reads (`_MCP_CONFIGS`), both server maps of
-    each through `iter_mcp_servers`: VS Code keeps its servers under `servers`.
+    Reads the configs AAK-SUPPLY-001 reads (`_root_mcp_configs`), every server map
+    of each: VS Code keeps its servers under `servers`, Zed under `context_servers`.
     """
     findings: list[Finding] = []
     try:
@@ -1519,16 +1647,12 @@ def _check_mcp_specific_vulns(project_root: Path) -> list[Finding]:
         return findings
 
     npm_vulns = db.get("npm", {})
-    for name in _MCP_CONFIGS:
-        mcp_path = project_root / name
-        if not mcp_path.is_file():
+    for mcp_path in _root_mcp_configs(project_root):
+        config = load_mcp_config(mcp_path)
+        if config is None:
             continue
-        try:
-            data = loads_jsonc(read_text_capped(mcp_path, CONFIG_MAX_BYTES, errors="replace"), mcp_path)
-        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
-            continue
-        rel_path = str(mcp_path.relative_to(project_root))
-        for server_name, cfg in iter_mcp_servers(data):
+        rel_path = mcp_path.relative_to(project_root).as_posix()
+        for server_name, cfg, _map in config.servers():
             findings.extend(_vulnerable_launches(rel_path, server_name, cfg, npm_vulns))
     return findings
 
@@ -1542,14 +1666,14 @@ def _vulnerable_launches(
     args = cfg.get("args", [])
     if not isinstance(args, list):
         return findings
-    # The table is npm's, so a PyPI launch is not looked up in it: uvx reads
-    # `openclaw@2.0.2` as the PyPI `openclaw`, an unrelated installer for the
-    # cmdop CLI, not as OpenClaw.
+    # The table is npm's, so a PyPI or NuGet launch is not looked up in it: uvx
+    # reads `openclaw@2.0.2` as the PyPI `openclaw`, an unrelated installer for
+    # the cmdop CLI, not as OpenClaw, and dnx reads a NuGet id.
     command = cfg.get("command")
     argv = command.split() if isinstance(command, str) else []
     argv += [a for a in args if isinstance(a, str)]
     launches = invocation_packages(argv)
-    if launches and all(launched.ecosystem == "py" for launched in launches):
+    if launches and all(launched.ecosystem != "js" for launched in launches):
         return findings
     for arg in args:
         if not isinstance(arg, str) or arg.startswith("-"):
@@ -1565,7 +1689,7 @@ def _vulnerable_launches(
             pkg_name, version = arg.split("@", 1)
         if pkg_name in npm_vulns and version:
             vuln_info = npm_vulns[pkg_name]
-            if _version_in_range(version, vuln_info["affected"]):
+            if _entry_lists(vuln_info, version):
                 findings.append(_make_finding(
                     "AAK-SUPPLY-006", rel_path,
                     f"Server '{server_name}' uses {pkg_name}@{version} — {vuln_info['description']}",
@@ -1632,7 +1756,7 @@ def _check_astro_mcp_pin(project_root: Path, scanned_files: set[str]) -> list[Fi
             continue
         if "astro-mcp-server" not in text:
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         m = _ASTRO_MCP_PACKAGE_JSON_RE.search(text)
         if m:
             version = _semver3(m.group(1))
@@ -1696,7 +1820,7 @@ def _scan_astro_mcp_query_concat(
             continue
         if not _ASTRO_MCP_IMPORT_RE.search(text):
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         for m in _ASTRO_MCP_CONCAT_RE.finditer(text):
             scanned_files.add(rel)
             line_no = text.count("\n", 0, m.start()) + 1
@@ -1826,7 +1950,7 @@ def _check_agent_zero_pin(project_root: Path, scanned_files: set[str]) -> list[F
     for name in (
         "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
         "pyproject.toml", "Pipfile", "Pipfile.lock", "poetry.lock", "uv.lock",
-        ".mcp.json", "mcp.json", "claude_desktop_config.json",
+        *MCP_SERVER_CONFIGS,
     ):
         p = project_root / name
         if p.is_file():
@@ -1842,7 +1966,7 @@ def _check_agent_zero_pin(project_root: Path, scanned_files: set[str]) -> list[F
             continue
         if not _AGENT_ZERO_GIT_RE.search(text):
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
 
         ref = _AGENT_ZERO_REF_RE.search(text)
         if ref is None:
@@ -1896,7 +2020,7 @@ def _check_chatgpt_mcp_pin(project_root: Path, scanned_files: set[str]) -> list[
             continue
         if "chatgpt-mcp-server" not in text and "Toowiredd/chatgpt-mcp-server" not in text:
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         # Try JSON-shape pin first (any value — including git URL — is vulnerable
         # because the package has no published patched version).
         m = _CHATGPT_MCP_PACKAGE_RE.search(text)
@@ -1984,7 +2108,7 @@ def _check_docsgpt_mcp_pin(project_root: Path, scanned_files: set[str]) -> list[
             continue
         if "docsgpt" not in text.lower() and "arc53/DocsGPT" not in text:
             continue
-        rel = str(p.relative_to(project_root))
+        rel = p.relative_to(project_root).as_posix()
         # Git-URL / GitHub-shorthand wins first — every git ref to
         # arc53/DocsGPT is unpatched until the user explicitly tracks
         # a tagged release post-0.6.4.
@@ -2029,7 +2153,7 @@ def _check_docsgpt_mcp_pin(project_root: Path, scanned_files: set[str]) -> list[
             continue
         if "docsgpt" not in text.lower():
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         m = _DOCSGPT_PYTHON_RE.search(text)
         if m:
             raw = m.group(1).strip()
@@ -2093,7 +2217,7 @@ def _check_mcp_calculate_server_pin(project_root: Path, scanned_files: set[str])
         low = text.lower()
         if "mcp-calculate-server" not in low and "mcp_calculate_server" not in low:
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         m = _MCP_CALC_PYTHON_RE.search(text)
         if m:
             raw = m.group(1).strip()
@@ -2159,7 +2283,7 @@ def _check_semantic_kernel_pin(project_root: Path, scanned_files: set[str]) -> l
             continue
         if "semantic-kernel" not in text.lower() and "semantic_kernel" not in text.lower():
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         m = _SEMANTIC_KERNEL_PYTHON_RE.search(text)
         if m:
             raw = m.group(1).strip()
@@ -2195,9 +2319,21 @@ def _check_semantic_kernel_pin(project_root: Path, scanned_files: set[str]) -> l
 # arrived in 2.1.14 (the CHANGELOG's "Added support for pinning plugins to
 # specific git commit SHAs"), so every release from the old floor up is
 # affected. The evidence names each bug only in the range it applies to.
+#
+# Floor raised 2.1.179 -> 2.1.251 on 2026-11-11 for CVE-2026-88968 (HIGH, CVSS
+# 4.0 7.7, GHSA-5xjx-9qx6-jcrv): the Edit tool validated its target by pathname
+# and symlink resolution not bound to the directory's inode or file descriptor,
+# so code running in the macOS Bash sandbox could swap an in-workspace parent
+# directory for a symlink after the check and have the unsandboxed Edit write a
+# file outside the workspace. The same class as CVE-2026-103435, at the same
+# severity, and a higher fix, so the floor moves. The advisory gives every
+# release below 2.1.251, with no lower bound, and the 2.1.251 CHANGELOG lists
+# the fix ("following a symlink swapped inside the working directory after the
+# permission check").
 # ---------------------------------------------------------------------------
 
-_CLAUDECODE_PATCHED = (2, 1, 179)
+_CLAUDECODE_PATCHED = (2, 1, 251)
+_CLAUDECODE_PLUGIN_PIN_PATCHED = (2, 1, 179)
 _CLAUDECODE_SYMLINK_PATCHED = (2, 1, 129)
 _CLAUDECODE_TRUST_INTRODUCED = (2, 1, 63)
 _CLAUDECODE_TRUST_PATCHED = (2, 1, 84)
@@ -2235,12 +2371,16 @@ def _check_claudecode_pin(project_root: Path, scanned_files: set[str]) -> list[F
             defects.append(
                 "CVE-2026-103435 write-time symlink following (fixed in 2.1.129)"
             )
-        if version >= _CLAUDECODE_PLUGIN_PIN_INTRODUCED:
+        if _CLAUDECODE_PLUGIN_PIN_INTRODUCED <= version < _CLAUDECODE_PLUGIN_PIN_PATCHED:
             defects.append(
                 "CVE-2026-86063 plugin commit-pin bypass (fixed in 2.1.179)"
             )
-        # Below the floor a release is either below 2.1.129 or has commit pins,
-        # so the list is never empty.
+        # The advisory gives no lower bound, so every release below the floor
+        # carries this one and the list is never empty.
+        defects.append(
+            "CVE-2026-88968 Edit tool symlink race out of the workspace "
+            "(fixed in 2.1.251)"
+        )
         listed = defects[-1] if len(defects) == 1 else (
             ", ".join(defects[:-1]) + " and " + defects[-1]
         )
@@ -2262,7 +2402,7 @@ def _check_claudecode_pin(project_root: Path, scanned_files: set[str]) -> list[F
             continue
         if "@anthropic-ai/claude-code" not in text:
             continue
-        rel = str(p.relative_to(project_root))
+        rel = p.relative_to(project_root).as_posix()
         m = _CLAUDECODE_PACKAGE_JSON_RE.search(text)
         if m:
             raw = m.group(1).strip()
@@ -2350,7 +2490,7 @@ def _check_gpt_researcher_mcp_pin(project_root: Path, scanned_files: set[str]) -
             continue
         if "gpt-researcher" not in text.lower() and "gpt_researcher" not in text.lower():
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         m = _GPT_RESEARCHER_PYTHON_RE.search(text)
         if m:
             raw = m.group(1).strip()
@@ -2374,7 +2514,7 @@ def _check_gpt_researcher_mcp_pin(project_root: Path, scanned_files: set[str]) -
         low = text.lower()
         if "gpt-researcher" not in low and "assafelovic/gpt-researcher" not in text:
             continue
-        rel = str(p.relative_to(project_root))
+        rel = p.relative_to(project_root).as_posix()
         m3 = _GPT_RESEARCHER_GIT_RE.search(text)
         if m3:
             scanned_files.add(rel)
@@ -2423,7 +2563,7 @@ def _check_litellm_pin(project_root: Path, scanned_files: set[str]) -> list[Find
             continue
         raw = _affected_pin(path, text, ("litellm",), _LITELLM_PATCHED, requires_version=True)
         if raw is not None:
-            rel = str(path.relative_to(project_root))
+            rel = path.relative_to(project_root).as_posix()
             scanned_files.add(rel)
             _fire(rel, raw)
     return findings

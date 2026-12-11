@@ -66,6 +66,7 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
+from agent_audit_kit.discovery import MCP_SERVER_CONFIGS
 from agent_audit_kit.models import Finding
 from agent_audit_kit.scanners._helpers import (
     in_skip_dir,
@@ -80,10 +81,10 @@ _DECL_EXTS = {".py"}
 _DOC_EXTS = {".md", ".txt", ".rst", ".html"}
 _MAX_FILE_BYTES = 512_000
 
-_MCP_CONFIG_NAMES = (
-    ".mcp.json", "mcp.json", "claude_desktop_config.json",
-    ".cursor/mcp.json", ".vscode/mcp.json", ".windsurf/mcp.json",
-)
+_MCP_CONFIG_NAMES = MCP_SERVER_CONFIGS
+# The names the walk below reads at every depth. Not taken from the list above:
+# `.continue/config.json` would make it read every `config.json` in the tree.
+_NESTED_CONFIG_NAMES = frozenset({".mcp.json", "mcp.json", "claude_desktop_config.json"})
 
 # An inference that materially influences an outcome. 6-1-1701(3)(b)(IV) carves
 # out systems that summarise or present information for human review and do NOT
@@ -257,9 +258,8 @@ def _mcp_config_paths(project_root: Path) -> list[Path]:
         if path.is_file() and path not in seen:
             seen.add(path)
             out.append(path)
-    basenames = {Path(name).name for name in _MCP_CONFIG_NAMES}
     for path in sorted(project_root.rglob("*")):
-        if path in seen or not path.is_file() or path.name not in basenames:
+        if path in seen or not path.is_file() or path.name not in _NESTED_CONFIG_NAMES:
             continue
         if in_skip_dir(path, project_root):
             continue
@@ -296,7 +296,7 @@ def _mcp_descriptions(project_root: Path) -> list[tuple[str, str]]:
     """(relative path, declaration text) for MCP server names + descriptions."""
     out: list[tuple[str, str]] = []
     for path in _mcp_config_paths(project_root):
-        name = str(path.relative_to(project_root))
+        name = path.relative_to(project_root).as_posix()
         try:
             data = loads_jsonc(_read(path), path)
         except (json.JSONDecodeError, ValueError):
@@ -372,7 +372,7 @@ def _find_declaration(project_root: Path) -> tuple[str, str] | None:
             return rel, blob.splitlines()[0].strip()
 
     for path in _iter_files(project_root, _DECL_EXTS):
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         for blob in _tool_declarations(path):
             if not _declares_consequential_decision(blob):
                 continue
@@ -387,7 +387,7 @@ def _find_documentation(project_root: Path) -> tuple[str, str] | None:
     """The developer-documentation file, by name hint or by content."""
     by_content: tuple[str, str] | None = None
     for path in _iter_files(project_root, _DOC_EXTS):
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         text = _read(path)
         if not text:
             continue

@@ -28,8 +28,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: write
-  issues: write
+  contents: read
 
 # This workflow rebuilds gh-pages from nothing and force-pushes it, so two runs
 # that overlap race for the branch and the one that finishes last wins, whichever
@@ -45,24 +44,27 @@ concurrency:
 jobs:
   snapshot:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
     # Backstop under the crawl's own 1500s budget plus build/publish. Without
     # it a rate-limited crawl could grind against the 6-hour default and be
     # killed with no artifact -- the original failure, slower.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
       - name: Install agent-audit-kit + MkDocs
         run: |
-          pip install -e .
-          pip install mkdocs mkdocs-material
+          pip install --require-hashes -r requirements/docs.txt
+          pip install --no-deps -e .
 
       # ---- MCP Security Index crawl (only on schedule / manual dispatch) ----
       # --limit was 500. Every scheduled run from 2026-06-15 failed except one
@@ -136,6 +138,16 @@ jobs:
             --ledger benchmarks/disclosure_ledger.json
 
       # ---- MkDocs ----
+      # The playground (docs/playground/) installs AgentAuditKit in the browser from a wheel
+      # published beside the page. scripts/mkdocs_hooks.py copies the wheel named here into
+      # the site with wheel.json, and fails the build if it is not this checkout's version.
+      - name: Build the playground's wheel
+        run: |
+          python -m pip install --require-hashes -r requirements/build.txt
+          python -m build --wheel --outdir "$RUNNER_TEMP/playground-wheel" .
+          wheel=$(ls "$RUNNER_TEMP"/playground-wheel/agent_audit_kit-*-py3-none-any.whl)
+          echo "AAK_PLAYGROUND_WHEEL=$wheel" >> "$GITHUB_ENV"
+
       - name: Build MkDocs
         run: mkdocs build -d docs_build
 
@@ -188,7 +200,7 @@ jobs:
       # ------------------------------------------------------------------
       - name: Report scheduled failure
         if: failure() && github.event_name == 'schedule'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const label = 'scheduled-failure';

@@ -22,7 +22,15 @@ import re
 from pathlib import Path
 
 from agent_audit_kit.models import Finding
-from agent_audit_kit.scanners._helpers import find_line_number, make_finding, in_skip_dir, sub_up_to_last
+from agent_audit_kit.scanners._http_routes import is_mcp_endpoint_path
+from agent_audit_kit.scanners._route_scoped_auth import opens_mcp_route
+from agent_audit_kit.scanners._helpers import (
+    find_line_number,
+    make_finding,
+    in_skip_dir,
+    sub_up_to_last,
+    read_text_refusing,
+)
 
 # Reuse the Azure scanner's route + auth-marker + identity patterns so the two
 # rules stay consistent.
@@ -222,7 +230,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
         try:
             if path.stat().st_size > 1_000_000:
                 continue
-            raw = path.read_text(encoding="utf-8", errors="ignore")
+            raw = read_text_refusing(path, 1_000_000, errors="ignore")
         except OSError:
             continue
 
@@ -233,21 +241,31 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
 
             if not _is_http_mcp_server(text, is_python):
                 continue
-            # An auth marker anywhere in the file clears the finding (unless the
-            # file also bypasses auth when the token is unset — Nocturne bug).
+            # An auth marker anywhere in the file clears the finding, unless the
+            # file also bypasses auth when the token is unset (the Nocturne bug), or
+            # the marker sits in a middleware that checks only a path prefix the MCP
+            # route is registered outside of (aiui's shape, CVE-2026-140348; read by
+            # `_route_scoped_auth`, which AAK-AUTH-PREFIX-001 reports).
             has_auth = bool(_AUTH_MARKER_RE.search(text))
             bypasses_when_unset = bool(_AUTH_BYPASS_WHEN_UNSET_RE.search(text))
-            if has_auth and not bypasses_when_unset:
+            scoped_out = (has_auth and not bypasses_when_unset
+                          and opens_mcp_route(path, raw, is_mcp_endpoint_path))
+            if has_auth and not bypasses_when_unset and not scoped_out:
                 continue
 
             exposed = _BIND_ALL_RE.search(text) or _WILDCARD_CORS_RE.search(text)
             if not exposed:
                 continue
 
-            why = "no inbound auth" if not has_auth else "auth bypassed when token unset"
+            if not has_auth:
+                why = "no inbound auth"
+            elif scoped_out:
+                why = "auth middleware covers only a path prefix the MCP route is outside of"
+            else:
+                why = "auth bypassed when token unset"
             exposure = "binds 0.0.0.0/::" if _BIND_ALL_RE.search(text) else "wildcard CORS"
 
-            rel_path = str(path.relative_to(project_root))
+            rel_path = path.relative_to(project_root).as_posix()
             scanned_files.add(rel_path)
             findings.append(make_finding(
                 _RULE_ID,
@@ -268,7 +286,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
         if result is None:
             continue
         bind, route = result
-        rel_path = str(path.relative_to(project_root))
+        rel_path = path.relative_to(project_root).as_posix()
         scanned_files.add(rel_path)
         findings.append(make_finding(
             _RULE_ID,

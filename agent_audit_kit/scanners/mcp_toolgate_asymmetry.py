@@ -24,7 +24,13 @@ import re
 from pathlib import Path
 
 from agent_audit_kit.models import Finding
-from agent_audit_kit.scanners._helpers import in_skip_dir, make_finding, parse_python, sub_up_to_last
+from agent_audit_kit.scanners._helpers import (
+    in_skip_dir,
+    make_finding,
+    parse_python,
+    read_text_refusing,
+    sub_up_to_last,
+)
 
 _RULE_ID = "AAK-MCP-TOOLGATE-ASYMMETRY-001"
 
@@ -212,7 +218,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
         try:
             if path.stat().st_size > 1_000_000:
                 continue
-            text = path.read_text(encoding="utf-8", errors="ignore")
+            text = read_text_refusing(path, 1_000_000, errors="ignore")
         except OSError:
             continue
 
@@ -224,7 +230,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
         if not asymmetric:
             continue
 
-        rel_path = str(path.relative_to(project_root))
+        rel_path = path.relative_to(project_root).as_posix()
         scanned_files.add(rel_path)
         findings.append(make_finding(
             _RULE_ID,

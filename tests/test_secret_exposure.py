@@ -246,6 +246,30 @@ def test_a_prefixed_openai_key_body_needs_twenty_characters(
     assert len(_hits(findings, "AAK-SECRET-002")) == reported
 
 
+# The legacy branch had no left boundary through 0.6.36: a README's "Our
+# desk-abcdefghijklmnopqrstuvwxyz booking flow" was a CRITICAL OpenAI key.
+_LEGACY = "sk-" + "Q" * 24 + "1234"
+
+
+@pytest.mark.parametrize("text", [
+    "Our desk-abcdefghijklmnopqrstuvwxyz booking flow.",
+    "the task-ABCDEFGHIJKLMNOPQRSTUVWX field",
+    "build-" + _LEGACY,  # a `-` before the `sk`, as the redaction pattern reads it
+    "x" + _LEGACY,
+    "9" + _LEGACY,
+])
+def test_a_legacy_shape_glued_to_a_word_is_not_a_key(tmp_path: Path, text: str) -> None:
+    (tmp_path / "README.md").write_text(f"# Desk\n\n{text}\n", encoding="utf-8")
+    assert _hits(scan(tmp_path)[0], "AAK-SECRET-002") == []
+
+
+@pytest.mark.parametrize("lead", ["OPENAI_API_KEY=", "key: ", '"', "'", "Bearer ", "", "(", "_"])
+def test_a_legacy_key_after_a_separator_or_at_line_start_is_still_critical(tmp_path: Path, lead: str) -> None:
+    (tmp_path / "app.cfg").write_text(f"# app\n{lead}{_LEGACY}\n", encoding="utf-8")
+    (hit,) = _hits(scan(tmp_path)[0], "AAK-SECRET-002")
+    assert (hit.severity.value, hit.line_number) == ("critical", 2)
+
+
 @pytest.mark.parametrize("lead", ["sk-ant-api03-", "sk-ant-admin01-"])
 def test_an_anthropic_key_is_not_reported_as_an_openai_key(tmp_path: Path, lead: str) -> None:
     (tmp_path / ".env").write_text("SERVICE_KEY=" + lead + "A" * 40 + "\n", encoding="utf-8")
@@ -1038,6 +1062,10 @@ _SPACE_NAMES = (".env.\t", ".env.\x0b", ".env.\x0c", ".env. ", ".env.x")
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git to say what git ignores")
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason="a Windows file name cannot hold a tab, vertical tab or form feed, and loses a trailing space",
+)
 @pytest.mark.parametrize("pattern", [".env.[[:space:]]", ".env.[![:space:]]", ".env.[[:space:][:alpha:]]"])
 def test_secret_006_reads_space_as_gits_four_characters(tmp_path: Path, pattern: str) -> None:
     """git's `[:space:]` is space, tab, newline and carriage return; Python's adds the
@@ -1353,7 +1381,7 @@ def test_the_secret_reader_enforces_its_cap_in_the_read(tmp_path: Path, over: in
     text = _sized(f"ANTHROPIC_API_KEY={_PLACEHOLDER_ANTHROPIC}\n", _CAP + over)
     assert len(text.encode("utf-8")) == _CAP + over
     path = tmp_path / "config.env"
-    path.write_text(text, encoding="utf-8")
+    path.write_bytes(text.encode("utf-8"))
     rules = {f.rule_id for f in secret_exposure._scan_file_for_secrets(path, tmp_path)}
     assert rules == (set() if over else {"AAK-SECRET-001", "AAK-SECRET-004"})
     for rid in ("AAK-SECRET-001", "AAK-SECRET-002", "AAK-SECRET-003", "AAK-SECRET-004",
@@ -1365,11 +1393,89 @@ def test_the_key_file_reader_enforces_its_cap_in_the_read(tmp_path: Path) -> Non
     """A `.txt` holding a whole PEM key at the cap is reported for the key; one byte
     over is not read. A `.pem` over the cap is still reported by its name, as the
     stat-then-read reported one over the cap."""
-    (tmp_path / "at-cap.txt").write_text(_sized(_pem("PRIVATE KEY"), _CAP), encoding="utf-8")
-    (tmp_path / "over-cap.txt").write_text(_sized(_pem("PRIVATE KEY"), _CAP + 1), encoding="utf-8")
-    (tmp_path / "over-cap.pem").write_text(_sized(_pem("PRIVATE KEY"), _CAP + 1), encoding="utf-8")
+    (tmp_path / "at-cap.txt").write_bytes(_sized(_pem("PRIVATE KEY"), _CAP).encode("utf-8"))
+    (tmp_path / "over-cap.txt").write_bytes(_sized(_pem("PRIVATE KEY"), _CAP + 1).encode("utf-8"))
+    (tmp_path / "over-cap.pem").write_bytes(_sized(_pem("PRIVATE KEY"), _CAP + 1).encode("utf-8"))
     found = sorted(
         (f.file_path, f.evidence) for f in secret_exposure._check_private_key_files(tmp_path)
     )
     assert [path for path, _ in found] == ["at-cap.txt", "over-cap.pem"]
     assert found[1][1] == "Private key file: over-cap.pem"
+
+
+# ---------------------------------------------------------------------------
+# AAK-SECRET-007 stands down for AAK-MCP-003 on the same literal
+# ---------------------------------------------------------------------------
+
+MCP_SECRET_RULE = "AAK-MCP-003"
+ENV_SECRET_RULE = "AAK-SECRET-007"
+# A credential to both rules, a short value and a `_TOKENS` setting AAK-MCP-003 leaves alone.
+_ENV = {"DB_PASSWORD": "Zq7vR2mK9pLx4tWn", "SHORT_KEY": "ab12", "MAX_TOKENS": "4096"}
+
+
+def _env_config(root: Path, rel: str, key: str = "mcpServers") -> Path:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({key: {"db": {"command": "/usr/local/bin/db-mcp", "env": _ENV}}}, indent=2),
+                    encoding="utf-8")
+    return path
+
+
+def _secret_rows(root: Path, **kwargs: object) -> list[tuple[str, str, str]]:
+    return sorted((f.file_path, f.rule_id, f.evidence.split(" = ")[0])
+                  for f in run_scan(root, **kwargs).findings if f.rule_id in (MCP_SECRET_RULE, ENV_SECRET_RULE))
+
+
+@pytest.mark.parametrize(("rel", "key"), [
+    (".cursor/mcp.json", "mcpServers"),
+    (".vscode/mcp.json", "servers"),
+    (".claude/mcp.json", "mcpServers"),
+])
+def test_one_literal_is_one_finding_in_every_config_both_rules_read(tmp_path: Path, rel: str, key: str) -> None:
+    """On main to 2026-12-09 `DB_PASSWORD` came back as AAK-MCP-003 (HIGH) and AAK-SECRET-007
+    (MEDIUM) in every MCP config but the root `.mcp.json`, which AAK-SECRET-007 skips by name."""
+    _env_config(tmp_path, rel, key)
+    assert _secret_rows(tmp_path) == [
+        (rel, MCP_SECRET_RULE, "Server 'db' env.DB_PASSWORD"),
+        (rel, ENV_SECRET_RULE, "Server 'db' env.MAX_TOKENS"),
+        (rel, ENV_SECRET_RULE, "Server 'db' env.SHORT_KEY"),
+    ]
+
+
+def test_a_file_mcp_003_does_not_read_keeps_every_secret_007_finding(tmp_path: Path) -> None:
+    _env_config(tmp_path, "tools/servers.json")
+    assert [rule for _, rule, _ in _secret_rows(tmp_path)] == [ENV_SECRET_RULE] * 3
+
+
+def test_asked_for_alone_secret_007_reports_every_literal(tmp_path: Path) -> None:
+    """The pass runs after the `--rules` filter, so it stands down only for a finding that is reported."""
+    _env_config(tmp_path, ".cursor/mcp.json")
+    assert [name for _, _, name in _secret_rows(tmp_path, rules=[ENV_SECRET_RULE])] == [
+        "Server 'db' env.DB_PASSWORD", "Server 'db' env.MAX_TOKENS", "Server 'db' env.SHORT_KEY",
+    ]
+
+
+def test_aak_fix_still_rewrites_a_literal_secret_007_stood_down_for(tmp_path: Path) -> None:
+    """AAK-MCP-003 carries the same recipe, so the rewrite is still on offer in `.cursor/mcp.json`,
+    where the one literal is AAK-MCP-003's alone now, and in the root `.mcp.json` it rewrites only
+    the variables AAK-MCP-003 reports, leaving the values it takes for a setting or a dummy."""
+    from agent_audit_kit import fix
+
+    cursor = tmp_path / ".cursor" / "mcp.json"
+    cursor.parent.mkdir()
+    cursor.write_text(json.dumps({"mcpServers": {"db": {"command": "/usr/local/bin/db-mcp",
+                                                        "env": {"DB_PASSWORD": _ENV["DB_PASSWORD"]}}}}),
+                      encoding="utf-8")
+    root = _env_config(tmp_path, ".mcp.json")
+    assert [rule for _, rule, _ in _secret_rows(tmp_path)] == [MCP_SECRET_RULE, MCP_SECRET_RULE]
+    plan = fix.fix_findings(tmp_path, run_scan(tmp_path).findings, dry_run=False, unsafe_fixes=True)
+    assert sorted((a.rule_id, Path(a.file_path).name) for a in plan.actions if a.writes) == [
+        (MCP_SECRET_RULE, ".mcp.json"), (MCP_SECRET_RULE, "mcp.json"),
+    ]
+    assert json.loads(cursor.read_text(encoding="utf-8"))["mcpServers"]["db"]["env"] == {
+        "DB_PASSWORD": "${DB_PASSWORD}",
+    }
+    assert json.loads(root.read_text(encoding="utf-8"))["mcpServers"]["db"]["env"] == {
+        "DB_PASSWORD": "${DB_PASSWORD}", "SHORT_KEY": "ab12", "MAX_TOKENS": "4096",
+    }
+    assert _secret_rows(tmp_path) == []

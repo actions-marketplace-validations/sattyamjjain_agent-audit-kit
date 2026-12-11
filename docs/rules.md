@@ -6,35 +6,40 @@
 
 | Category | Rules |
 |----------|-------|
-| Supply Chain | 198 |
-| MCP Configuration | 68 |
-| Tool Poisoning | 32 |
-| Agent Config | 20 |
+| Supply Chain | 408 |
+| MCP Configuration | 78 |
+| Taint Analysis | 49 |
+| Trust Boundaries | 49 |
+| Tool Poisoning | 41 |
+| Secret Exposure | 27 |
+| Transport Security | 27 |
+| Agent Config | 26 |
+| A2A Protocol | 20 |
+| Hook Injection | 20 |
 | Legal Compliance | 19 |
-| Secret Exposure | 19 |
-| Trust Boundaries | 18 |
-| Hook Injection | 16 |
-| Transport Security | 15 |
-| Taint Analysis | 14 |
-| A2A Protocol | 13 |
+| Agentic Skills (AST10) | 8 |
 | MCP Server Card | 4 |
-| Agentic Skills (AST10) | 3 |
 | Composition | 3 |
-| **Total** | **442** |
+| **Total** | **779** |
 
 <!-- END rules-summary -->
 
-_Counts are generated from the rule registry; run `agent-audit-kit export-rules` for the authoritative machine-readable list._
+_Counts are generated from the rule registry; run `agent-audit-kit export-rules` for the authoritative machine-readable list, `agent-audit-kit rule list` to filter the rules by category, severity, OWASP id, CVE or text, and `agent-audit-kit rule show <ID>` to read one offline._
 
 > **Language coverage — flow analysis vs pattern matching.** Real data-flow (taint)
 > analysis, which models reachability from a user-controlled source to a dangerous
-> sink, is implemented for **Python only** (an AST source→sink pass in
-> `taint_analysis.py`). **TypeScript/JavaScript and Rust** are covered by regex
+> sink, is implemented for **Python** (an AST source→sink pass in
+> `taint_analysis.py`) and for **TypeScript/JavaScript tool handlers** when the
+> `taint` extra is installed (a tree-sitter engine in `scanners/_taint/`, which the
+> Docker image and the GitHub Action install; see
+> [Tool-handler data flow](taint.md)), and for **Java, Kotlin and C# tool
+> handlers** the same way, under rule ids that report without failing a build
+> until their precision is published. Without the extra,
+> TypeScript/JavaScript, and **Rust** always, are covered by regex
 > **dangerous-sink pattern scanners** (`typescript_pattern_scan.py` /
 > `rust_pattern_scan.py`): they flag risky sinks (`eval`, `child_process.exec`,
 > `std::process::Command` with `format!`, etc.) but do **not** track flow from a
-> source to those sinks. A true tree-sitter AST flow analyzer for TS/Rust is tracked
-> as [issue #22](https://github.com/sattyamjjain/agent-audit-kit/issues/22).
+> source to those sinks.
 
 > **What AAK looks at — the artifact boundary.** AAK scans the artifacts an
 > agent loads, not every file in the repository: MCP configs

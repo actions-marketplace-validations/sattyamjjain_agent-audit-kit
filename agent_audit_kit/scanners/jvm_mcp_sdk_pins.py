@@ -56,8 +56,18 @@ bundle depends on `mcp-core` at its own version, so both names are matched. The
 fix shipped on three lines (0.18.4, 1.1.4, 2.0.1), so a pin holds a range per
 line: 0.18.4 does not fix 1.0.0. The SDK's quickstart declares `mcp` with no
 version and imports `mcp-bom` instead, so a pin may name a BOM, and a versionless
-artifact then takes the BOM's version from the same file. Other BOMs (Spring AI's)
-are not read.
+artifact then takes the BOM's version from the same file. A BOM is read only for
+the pin that names it, so the MCP SDK version Spring AI's BOM sets is not read.
+
+Fourth entry, and the first outside the MCP SDKs: **CVE-2026-22738** (CRITICAL
+9.8, CWE-917, GHSA-fvh3-672c-7p6c). Spring AI's `SimpleVectorStore`, in
+`org.springframework.ai:spring-ai-vector-store`, converts a search's filter
+expression to a SpEL string and evaluates it with a `StandardEvaluationContext`,
+so a filter key taken from user input runs code. Read at the tags: v1.0.0,
+v1.0.4, v1.1.0 and v1.1.3 parse the filter with `SpelExpressionParser`; v1.0.5
+and v1.1.4 evaluate it with `SimpleVectorStoreFilterExpressionEvaluator`, no SpEL.
+The pin names the advisory's one package and `spring-ai-bom`, which is how Spring
+AI's own docs declare a version; AAK-SPRING-AI-FILTER-EXPR-001 is the code half.
 """
 
 from __future__ import annotations
@@ -68,6 +78,7 @@ from pathlib import Path
 
 from agent_audit_kit.models import Finding
 
+from ._ecosystem_deps import _versions_table
 from ._helpers import in_skip_dir, make_finding, read_text_capped
 
 _Ver = tuple[int, int, int]
@@ -75,6 +86,7 @@ _Ver = tuple[int, int, int]
 RULE_ID = "AAK-MCP-STDIO-UNBOUNDED-BUFFER-001"
 WS_RULE_ID = "AAK-MCP-KOTLINSDK-CVE-2026-108714-001"
 JAVA_BODY_RULE_ID = "AAK-MCP-JAVASDK-CVE-2026-108395-001"
+SPRING_AI_SPEL_RULE_ID = "AAK-SPRINGAI-CVE-2026-22738-001"
 
 # The Kotlin SDK's group, and the prefix every pin's group starts with.
 _GROUP = "io.modelcontextprotocol"
@@ -129,6 +141,20 @@ _PINS: tuple[_JvmPin, ...] = (
         group="io.modelcontextprotocol.sdk",
         bom="mcp-bom",
     ),
+    # SimpleVectorStore and its SpEL filter converter live in
+    # `spring-ai-vector-store` (GHSA-fvh3-672c-7p6c names it alone). The vector-store
+    # modules, `spring-ai-advisors-vector-store` and `spring-ai-rag` depend on it, and
+    # transitive versions are not read. 1.0.0-M7 to -RC1 read as 1.0.0 and their
+    # source evaluates SpEL too; 2.0.0-M1 to -M3 do as well but read as 2.0.0.
+    _JvmPin(
+        SPRING_AI_SPEL_RULE_ID, ("spring-ai-vector-store",),
+        (((1, 0, 0), (1, 0, 5)), ((1, 1, 0), (1, 1, 4))),
+        "Spring AI's `SimpleVectorStore` evaluates a filter expression as SpEL, so a "
+        "filter key taken from user input runs code (CVE-2026-22738). Affected 1.0.0 "
+        "to 1.0.4 and 1.1.0 to 1.1.3; fixed in 1.0.5 and 1.1.4.",
+        group="org.springframework.ai",
+        bom="spring-ai-bom",
+    ),
 )
 
 _GRADLE_FILES = ("build.gradle", "build.gradle.kts")
@@ -137,19 +163,8 @@ _MAVEN_FILES = ("pom.xml",)
 _MAX_FILE_BYTES = 2_000_000
 
 _VER_RE = re.compile(r"^(\d+)\.(\d+)(?:\.(\d+))?")
-# `val mcpVersion = "0.12.0"` / `mcpVersion = '0.12.0'` / `ext.mcp = "0.12.0"`
-# The old `(?:val|var|def|ext\.)?\s*([\w.]+)` let a match start at every
-# character of a long word or blank run and read to its end, so a build file of
-# either grew with the square of the run. A match now starts only where one
-# could first succeed: at the start of a blank run (the name after it is read
-# whole), at the start of a `[\w.]` run (a leading `val` / `var` / `def` /
-# `ext.` is dropped from the name, as before), or at one of those words that
-# ends a run (`myval x = "1"` names `x`). Every other start failed for the same
-# reason as one of these, so the table is unchanged.
-_ASSIGN_RE = re.compile(
-    r"""(?:(?<!\s)\s+|(?<![\w.])(?:(?:val|var|def|ext\.)\s*)?|(?:val|var|def|ext\.)(?![\w.])\s*)"""
-    r"""([\w.]+)\s*=\s*["']v?([\d][\w.\-]*)["']"""
-)
+# `val mcpVersion = "0.12.0"` assignments are read by `_ecosystem_deps._versions_table`
+# (and its `_ASSIGN_RE`), shared with the Maven readers AAK-KNOWN-VULN-001 uses.
 _VERSION_REF_RE = re.compile(r"""version\.ref\s*=\s*["']([\w.\-]+)["']""")
 _VERSION_LIT_RE = re.compile(r"""version\s*=\s*["']v?([\d][\w.\-]*)["']""")
 _MAVEN_PROP_RE = re.compile(r"<([\w.\-]+)>\s*v?([\d][\w.\-]*)\s*</\1>")
@@ -221,10 +236,6 @@ def _resolve(token: str | None, table: dict[str, str]) -> str | None:
         if key in table:
             return table[key] if _semver(table[key]) is not None else None
     return None
-
-
-def _versions_table(text: str) -> dict[str, str]:
-    return {m.group(1): m.group(2) for m in _ASSIGN_RE.finditer(text)}
 
 
 def _maven_props(text: str) -> dict[str, str]:
@@ -329,7 +340,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
             text = read_text_capped(path, _MAX_FILE_BYTES, errors="replace")
         except OSError:
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         for pin in _PINS:
             hit = _analyze(text, kind, pin)
             if hit is None:

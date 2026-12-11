@@ -1,12 +1,21 @@
 from __future__ import annotations
 
+import functools
 import json
 import math
 import re
 from bisect import bisect_right
 from pathlib import Path
+from typing import Any
 
+from agent_audit_kit import surfaces
 from agent_audit_kit.models import Finding
+from agent_audit_kit.scanners._agent_permission_secrets import (
+    RulePlaces,
+    command_credentials,
+    is_permission_file,
+    permission_rules,
+)
 from agent_audit_kit.scanners._helpers import (
     FileNotRead,
     find_line_number,
@@ -18,6 +27,7 @@ from agent_audit_kit.scanners._helpers import (
     read_bytes_capped,
     read_text_capped,
 )
+from agent_audit_kit.scanners._mcp_dialects import parse as parse_mcp_config, server_maps
 
 # API key patterns
 ANTHROPIC_KEY = re.compile(r"sk-ant-[a-zA-Z0-9_-]{20,}")
@@ -32,8 +42,12 @@ ANTHROPIC_KEY = re.compile(r"sk-ant-[a-zA-Z0-9_-]{20,}")
 #
 # The look-behind on the prefixed branch keeps a word that merely ends in "sk"
 # ("task-admin-dashboard-settings", "disk-proj-...") from reading as a key. The
-# legacy branch has never had one and is left as it was. Both branches are a
-# literal and one unbounded class with nothing after it, so a scan stays linear.
+# legacy branch had none through 0.6.36, so "Our desk-abcdefghijklmnopqrstuvwxyz
+# booking flow" in a README was a CRITICAL OpenAI key. Its look-behind also refuses
+# a `-` before the `sk`, the way the redaction pattern for the same shape does
+# (redaction.py, `_TOKEN_FORMATS`), so a hyphenated word holding `-sk-` and twenty
+# letters is no key either. Both branches are a look-behind, a literal and one
+# unbounded class with nothing after it, so a scan stays linear.
 #
 # Secret scanners usually also require the ``T3BlbkFJ`` marker (base64 for
 # "OpenAI") that real keys carry mid-body. This does not: like the legacy branch
@@ -42,7 +56,7 @@ ANTHROPIC_KEY = re.compile(r"sk-ant-[a-zA-Z0-9_-]{20,}")
 # more URL-safe characters after a family prefix is reported.
 OPENAI_KEY = re.compile(
     r"(?<![A-Za-z0-9])sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}"
-    r"|sk-[a-zA-Z0-9]{20,}"
+    r"|(?<![A-Za-z0-9-])sk-[a-zA-Z0-9]{20,}"
 )
 AWS_ACCESS_KEY = re.compile(r"AKIA[0-9A-Z]{16}")
 AWS_SECRET_KEY = re.compile(r"aws_secret_access_key\s*=\s*[A-Za-z0-9/+=]{40}")
@@ -331,7 +345,7 @@ def _should_scan_file(path: Path) -> bool:
 
 def _scan_file_for_secrets(file_path: Path, project_root: Path) -> list[Finding]:
     findings: list[Finding] = []
-    rel_path = str(file_path.relative_to(project_root))
+    rel_path = file_path.relative_to(project_root).as_posix()
 
     # The cap is enforced by the read itself, not by a stat before it: a file whose
     # reported size is under the cap but whose bytes are not is refused, where a
@@ -445,13 +459,13 @@ def _scan_file_for_secrets(file_path: Path, project_root: Path) -> list[Finding]
     # AAK-SECRET-007: Secret in MCP server environment block (for non-.mcp.json files).
     # Both server maps: VS Code keeps its servers under `servers` in
     # .vscode/mcp.json, and reading `mcpServers` alone passed every literal there.
+    data: Any = None
+    # Skips `.mcp.json` by name, as the rule text says (AAK-MCP-003 reports its env literals). The
+    # other MCP configs keep this rule, and with it the `aak fix` rewrite AAK-MCP-003 does not offer.
     if suffix == ".json" and file_path.name != ".mcp.json":
-        try:
-            data = loads_jsonc(content, file_path)
-        except json.JSONDecodeError:
-            data = None
+        data, servers = _json_servers(content, file_path, rel_path)
         unplaced: list[tuple[Finding, str]] = []
-        for server_name, server_cfg in iter_mcp_servers(data):
+        for server_name, server_cfg in servers:
             env = server_cfg.get("env", {})
             if not isinstance(env, dict):
                 continue
@@ -465,7 +479,85 @@ def _scan_file_for_secrets(file_path: Path, project_root: Path) -> list[Finding]
         # Every reported variable's line in one pass over the file, not one search of it per variable.
         findings.extend(placed(content, unplaced))
 
+    # AAK-SECRET-010: a credential Claude Code saved inside a permission rule.
+    if data is not None and is_permission_file(file_path):
+        findings.extend(_permission_rule_findings(data, content, rel_path, lines, findings))
+
     return findings
+
+
+#: The MCP dialects a `.json` file is read in as it was before the dialect reader.
+_READ_AS_BEFORE = frozenset({"mcp-json", "zcode", "gemini-settings"})
+
+
+def _json_servers(content: str, file_path: Path, rel_path: str) -> tuple[Any, list[tuple[str, dict[str, Any]]]]:
+    """The parsed JSON file and its MCP servers for AAK-SECRET-007: `mcpServers` and
+    VS Code's `servers`, or, in another client's file, its own map in the `.mcp.json`
+    shape (`_mcp_dialects`): Zed's `context_servers`, OpenCode's `environment`, an
+    MCPB manifest's `mcp_config`, a Registry package's `environmentVariables`. The
+    document is None when the file does not parse."""
+    dialect = surfaces.mcp_dialect_of(rel_path)
+    if dialect is not None and dialect not in _READ_AS_BEFORE:
+        try:
+            data = parse_mcp_config(content, file_path, dialect)
+        except ValueError:
+            return None, []
+        maps = server_maps(data, file_path, dialect, content)
+        servers = [(name, server) for smap in maps for name, server in smap.servers.items()]
+        # A `manifest.json` or `server.json` that is no MCP one is read as any JSON file.
+        if maps or dialect not in surfaces.PUBLISHER_DIALECTS:
+            return data, [(name, server) for name, server in servers if isinstance(server, dict)]
+    try:
+        data = loads_jsonc(content, file_path)
+    except json.JSONDecodeError:
+        return None, []
+    return data, list(iter_mcp_servers(data))
+
+
+# The prefix rules' patterns: a value one of them matches is already reported in this
+# file (the file is a `.json` one, which those rules always read), so AAK-SECRET-010
+# leaves it alone. AAK-SECRET-009 reads a whole service-account file, never a value.
+_PREFIX_RULE_PATTERNS = (ANTHROPIC_KEY, OPENAI_KEY, AWS_ACCESS_KEY, GITHUB_TOKEN, GITLAB_TOKEN)
+
+
+def _shown(value: str) -> str:
+    """At most a value's first two characters, and none of a value of four or fewer."""
+    return f" (value starts `{value[:2]}`)" if len(value) > 4 else ""
+
+
+def _permission_rule_findings(
+    data: Any, content: str, rel_path: str, lines: LineIndex, reported: list[Finding]
+) -> list[Finding]:
+    """AAK-SECRET-010: every literal credential in a Claude Code settings file's
+    `permissions.allow`, `.ask` and `.deny` rules (`_agent_permission_secrets`).
+
+    No length or entropy gate: a typed password is short and plain, and a permission
+    rule holding one is the leak Apiiro measured. A placeholder as `_is_placeholder`
+    reads one (a placeholder word, a run of `x`, or one repeated character, so
+    `PGPASSWORD=x` and `MYSQL_PWD=0000` are skipped), a
+    value a prefix rule already reports (a `ghp_` token, an `sk-` key) and one that
+    AAK-SECRET-004 reports on the same line are left out, so a value is reported once.
+    The finding sits on the rule's own line and shows at most two characters of it.
+    """
+    places = RulePlaces(content)
+    entropy_lines = {f.line_number for f in reported if f.rule_id == "AAK-SECRET-004"}
+    found: list[Finding] = []
+    for rule_list, rule in permission_rules(data):
+        credentials = [
+            (shape, value) for shape, value in command_credentials(rule)
+            if not _is_placeholder(value) and not any(p.search(value) for p in _PREFIX_RULE_PATTERNS)
+        ]
+        if not credentials:
+            continue
+        offset = places.offset(rule)
+        line = None if offset is None else lines.at(offset)
+        for shape, value in credentials:
+            if line in entropy_lines and len(value) >= 16 and _shannon_entropy(value) > 4.5:
+                continue
+            found.append(_make_finding(
+                "AAK-SECRET-010", rel_path, f"{shape} in permissions.{rule_list}{_shown(value)}", line,
+            ))
+    return found
 
 
 def _is_key_body(body: str) -> bool:
@@ -577,7 +669,7 @@ def _check_private_key_files(project_root: Path) -> list[Finding]:
             continue
         name = path.name
         suffix = path.suffix.lower()
-        rel_path = str(path.relative_to(project_root))
+        rel_path = path.relative_to(project_root).as_posix()
         by_name = f"Private key file: {name}"
 
         if name in PRIVATE_KEY_FILENAMES:
@@ -868,6 +960,12 @@ def _read_gitignore(project_root: Path) -> str | None:
             data = handle.read(_GITIGNORE_MAX_BYTES + 1)
     except OSError:
         return None
+    return gitignore_text(data)
+
+
+def gitignore_text(data: bytes) -> str:
+    """A `.gitignore`'s bytes as `_read_gitignore` reads them, for `aak fix --dry-run`,
+    which reads the file as a fix earlier in the run would have left it."""
     if len(data) > _GITIGNORE_MAX_BYTES:
         data = data[: data.rfind(b"\n", 0, _GITIGNORE_MAX_BYTES) + 1]
     return data.decode("utf-8-sig", errors="surrogateescape")
@@ -889,7 +987,7 @@ def _check_env_gitignore(project_root: Path) -> list[Finding]:
 
     if not (project_root / ".gitignore").is_file():
         for env_file in env_files:
-            rel_path = str(env_file.relative_to(project_root))
+            rel_path = env_file.relative_to(project_root).as_posix()
             findings.append(_make_finding(
                 "AAK-SECRET-006", rel_path,
                 f"{env_file.name} exists but no .gitignore found",
@@ -904,13 +1002,133 @@ def _check_env_gitignore(project_root: Path) -> list[Finding]:
     for env_file in env_files:
         if _gitignore_ignores(rules, env_file.name):
             continue
-        rel_path = str(env_file.relative_to(project_root))
+        rel_path = env_file.relative_to(project_root).as_posix()
         findings.append(_make_finding(
             "AAK-SECRET-006", rel_path,
             f"{env_file.name} exists but .gitignore does not ignore it",
         ))
 
     return findings
+
+
+# AAK-SECRET-011: Claude Code's per-user settings file, which its "don't ask again"
+# rules write commands into, secrets included.
+_SETTINGS_LOCAL = (".claude", "settings.local.json")
+
+
+def _glob_head_and_tail(glob: str) -> tuple[str, str | None]:
+    """The literal text a glob's matches must start with, and the text after its last `*`
+    when that is literal (else None): two string tests that reject most patterns without
+    compiling them."""
+    first = min((i for i, ch in enumerate(glob) if ch in _GLOB_CHARS), default=len(glob))
+    star = glob.rfind("*")
+    tail = glob[star + 1:] if star >= 0 and not _GLOB_CHARS & set(glob[star + 1:]) else None
+    return glob[:first], tail
+
+
+@functools.lru_cache(maxsize=256)
+def _component_segments(glob: str) -> tuple[tuple[re.Pattern[str], int], ...] | None:
+    segments = _glob_segments(glob)
+    return None if segments is None else tuple(segments)
+
+
+def _component_matches(glob: str, name: str) -> bool:
+    """Whether a gitignore glob with no `/` matches one path component, as git's
+    wildmatch does (`_glob_segments`, `_glob_matches`)."""
+    if not _GLOB_CHARS & set(glob):
+        return glob == name
+    head, tail = _glob_head_and_tail(glob)
+    if not name.startswith(head) or (tail is not None and not name.endswith(tail)):
+        return False
+    segments = _component_segments(glob)
+    return segments is not None and _glob_matches(list(segments), name)
+
+
+def _components_match(globs: list[str], names: list[str]) -> bool:
+    """Whether an anchored pattern's `/`-separated globs match the whole path `names`. A
+    `**` takes any number of components, one or more when it ends the pattern (git:
+    `a/**` matches what is inside `a`, not `a` itself)."""
+    if sum(1 for g in globs if g != "**") > len(names):
+        return False
+    reach = {0}
+    last = len(globs) - 1
+    for i, glob in enumerate(globs):
+        if glob == "**":
+            low = 1 if i == last else 0
+            reach = {k for j in reach for k in range(j + low, len(names) + 1)}
+        else:
+            reach = {j + 1 for j in reach if j < len(names) and _component_matches(glob, names[j])}
+        if not reach:
+            return False
+    return len(names) in reach
+
+
+def _gitignore_path_states(text: str, parts: tuple[str, ...]) -> list[bool | None]:
+    """What one `.gitignore` says about each leading part of a path below its folder: for
+    `(".claude", "settings.local.json")`, the folder and then the file. Each state is the
+    last matching pattern's verdict (True: ignored), or None when no pattern matches.
+
+    Patterns are read as `_gitignore_rules` reads them (comments, `!`, escapes, trailing
+    spaces), and placed as git places them: a pattern with no `/` but a trailing one
+    matches a name at any depth, a trailing `/` matches folders only, and any other `/`
+    anchors the pattern to the `.gitignore`'s folder, with `**` for any number of folders.
+    """
+    names = [_byte_chars(part) for part in parts]
+    states: list[bool | None] = [None] * len(names)
+    for raw in _byte_chars(text).split("\n"):
+        line = _trim_trailing_spaces(raw[:-1] if raw.endswith("\r") else raw)
+        if not line or line.startswith("#"):
+            continue
+        negated = line.startswith("!")
+        if negated:
+            line = line[1:]
+        folder_only = line.endswith("/")
+        if folder_only:
+            line = line[:-1]
+        if not line:
+            continue
+        anchored = "/" in line
+        globs = (line[1:] if line.startswith("/") else line).split("/")
+        for depth in range(1, len(names) + 1):
+            if folder_only and depth == len(names):
+                continue
+            if anchored:
+                hit = _components_match(globs, names[:depth])
+            else:
+                hit = _component_matches(line, names[depth - 1])
+            if hit:
+                states[depth - 1] = not negated
+    return states
+
+
+def _settings_local_ignored(root_text: str | None, folder_text: str | None) -> bool:
+    """Whether git ignores `.claude/settings.local.json` by the root `.gitignore` and the
+    one in `.claude/`. A file inside an ignored folder stays ignored whatever a later `!`
+    says, as git cannot re-include it; otherwise the deepest `.gitignore` that matches the
+    file decides."""
+    folder, file = _gitignore_path_states(root_text, _SETTINGS_LOCAL) if root_text is not None else [None, None]
+    if folder:
+        return True
+    if folder_text is not None:
+        (inner,) = _gitignore_path_states(folder_text, _SETTINGS_LOCAL[1:])
+        if inner is not None:
+            file = inner
+    return bool(file)
+
+
+def _check_settings_local_gitignore(project_root: Path) -> list[Finding]:
+    """AAK-SECRET-011: `.claude/settings.local.json` exists at the root and neither the
+    root `.gitignore` nor `.claude/.gitignore` ignores it."""
+    settings = project_root.joinpath(*_SETTINGS_LOCAL)
+    if not settings.is_file():
+        return []
+    rel_path = settings.relative_to(project_root).as_posix()
+    root_has, folder_has = (project_root / ".gitignore").is_file(), (project_root / ".claude" / ".gitignore").is_file()
+    if not root_has and not folder_has:
+        return [_make_finding("AAK-SECRET-011", rel_path, f"{rel_path} exists but no .gitignore found")]
+    if _settings_local_ignored(_read_gitignore(project_root), _read_gitignore(project_root / ".claude")):
+        return []
+    return [_make_finding("AAK-SECRET-011", rel_path, f"{rel_path} exists but .gitignore does not ignore it")]
 
 
 def scan(project_root: Path, ignore_paths: list[str] | None = None) -> tuple[list[Finding], set[str]]:
@@ -924,7 +1142,7 @@ def scan(project_root: Path, ignore_paths: list[str] | None = None) -> tuple[lis
             continue
         if not path.is_file():
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         if any(rel.startswith(ip) for ip in ignore_set):
             continue
         if _should_scan_file(path):
@@ -939,5 +1157,6 @@ def scan(project_root: Path, ignore_paths: list[str] | None = None) -> tuple[lis
     if gitignore.is_file():
         scanned_files.add(".gitignore")
     findings.extend(_check_env_gitignore(project_root))
+    findings.extend(_check_settings_local_gitignore(project_root))
 
     return findings, scanned_files

@@ -63,8 +63,8 @@ from agent_audit_kit.models import Finding, Severity
 from ._dependency_pins import read_text
 from ._helpers import (
     CONFIG_MAX_BYTES,
-    SKIP_DIRS,
     SOURCE_MAX_BYTES,
+    kept_dirs,
     load_yaml,
     make_finding,
     parse_python,
@@ -107,7 +107,9 @@ def _releases(project_root: Path, lockfiles: list[Path], manifests: list[Path]) 
     exactly or has installed (the two ship in lockstep)."""
     found: list[str] = []
     for path in lockfiles:
-        _, reader_name = _LOCKFILES[path.name.lower()]
+        ecosystem, reader_name = _LOCKFILES[path.name.lower()]
+        if ecosystem in ("Go", "crates.io"):  # a crate or module of that name is not the Python distribution
+            continue
         text = read_text(path, MAX_LOCKFILE_BYTES)
         if text is not None:
             for rows in _lockfile_raw_entries(text, reader_name, _DISTRIBUTIONS).values():
@@ -415,7 +417,7 @@ def _finding(rel: str, evidence: str, line: int | None, level: str) -> Finding:
 def _files(project_root: Path) -> dict[str, list[Path]]:
     found: dict[str, list[Path]] = {"python": [], "yaml": [], "script": [], "lockfile": [], "manifest": []}
     for dirpath, dirnames, filenames in os.walk(project_root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        dirnames[:] = kept_dirs(dirpath, dirnames, project_root)
         for name in sorted(filenames):
             low, path = name.lower(), Path(dirpath) / name
             if low.endswith(".py"):

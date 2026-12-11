@@ -40,6 +40,9 @@ OPEN_CVE = "CVE-2026-119025"
 LMDEPLOY_CVE = "CVE-2026-119706"
 PREFAB_CVE = "CVE-2026-120338"
 MCPHUB_CVE = "CVE-2026-120323"
+SURREAL_CVE = "CVE-2026-121419"
+MCP_GO_CVE = "CVE-2026-123272"
+CHATCLI_CVE = "CVE-2026-123271"
 NOW = datetime(2026, 10, 30, 9, 0, tzinfo=timezone.utc)
 
 
@@ -92,25 +95,30 @@ def test_the_fixtures_are_nvd_api_answers_with_the_cna_data_at_cve_affected() ->
 
 
 def test_the_bundled_nvd_entries_are_the_fixtures_as_converted() -> None:
-    """data/advisories.json's `nvd` list is exactly what `nvd_feed` makes of the seven
-    records, with the reviewed map shipped beside it; every one of the seven maps.
-    CVE-2026-119706 (lmdeploy) maps by its packageURL and CVE-2026-120338 (prefab-ui)
-    by its collectionURL, so neither needed a map row. JFrog's `lessThan` 0.21.0 is
+    """data/advisories.json's `nvd` list is exactly what `nvd_feed` makes of the ten
+    records, with the reviewed map shipped beside it; every one of the ten maps.
+    CVE-2026-119706 (lmdeploy), CVE-2026-121419 (surrealdb, on crates.io), CVE-2026-123272
+    (mcp-go) and CVE-2026-123271 (ChatCLI, both on Go) map by their packageURL and
+    CVE-2026-120338 (prefab-ui) by its collectionURL, so none needed a map row. JFrog's
+    `lessThan` 0.21.0 is
     the converter's `fixed`, as every `lessThan` is. VulDB's CVE-2026-120323 (MCPHub)
     lists releases one by one and maps by its reviewed row."""
     rows = nvd_feed.load_package_map()
     tally = nvd_feed.Tally()
-    converted = nvd_feed.merged(entry for cve in LANGFLOW_CVES + (OPEN_CVE, LMDEPLOY_CVE, PREFAB_CVE, MCPHUB_CVE)
+    converted = nvd_feed.merged(entry for cve in LANGFLOW_CVES + (OPEN_CVE, LMDEPLOY_CVE, PREFAB_CVE, MCPHUB_CVE, SURREAL_CVE, MCP_GO_CVE, CHATCLI_CVE)
                                 for entry in nvd_feed.record_entries(_record(cve), rows, tally))
     bundled = json.loads(advisory_feed.BUNDLED_FEED.read_text())
     assert bundled["nvd"] == converted
-    assert (tally.records, tally.mapped, tally.unmapped, tally.entries) == (7, 7, 0, 9)
+    assert (tally.records, tally.mapped, tally.unmapped, tally.entries) == (10, 10, 0, 12)
     assert [(e["name"], e["id"], e["ranges"]) for e in converted] == [
+        ("github.com/diillson/chatcli", CHATCLI_CVE, [{"introduced": "v1.159.0", "fixed": "v1.215.2"}]),
+        ("github.com/mark3labs/mcp-go", MCP_GO_CVE, [{"introduced": "v0.48.0", "fixed": "v1.2.1"}]),
         ("langflow", "CVE-2026-104339", [{"introduced": "1.0.0", "last_affected": "1.12.3"}]),
         ("langflow", "CVE-2026-110186", [{"introduced": "1.0.0", "last_affected": "1.12.8"}]),
         ("langflow", "CVE-2026-93680", [{"introduced": "1.0.0", "last_affected": "1.12.8"}]),
         ("lmdeploy", LMDEPLOY_CVE, [{"introduced": "0.9.0", "last_affected": "0.18.0"}]),
         ("prefab-ui", PREFAB_CVE, [{"introduced": "0.14.0", "fixed": "0.21.0"}]),
+        ("surrealdb", SURREAL_CVE, [{"introduced": "3.1.0", "fixed": "3.3.0"}]),
         ("@modelcontextprotocol/inspector", OPEN_CVE, [{"introduced": "2.0.0", "fixed": "2.12.0"}]),
         ("@samanhappy/mcphub", MCPHUB_CVE, []),
         ("open", OPEN_CVE, [{"introduced": "7.2.0", "fixed": "11.0.0"}]),
@@ -135,8 +143,11 @@ def test_the_reviewed_map_names_each_package_s_own_repository() -> None:
         ("modelcontextprotocol", "inspector"): (
             "npm", "@modelcontextprotocol/inspector", "github.com/modelcontextprotocol/inspector"),
         ("samanhappy", "MCPHub"): ("npm", "@samanhappy/mcphub", "github.com/samanhappy/mcphub"),
+        ("agentscope-ai", "AgentScope"): ("PyPI", "agentscope", "github.com/agentscope-ai/agentscope"),
+        # No repo: tsparticles/tsparticles is a monorepo that publishes other packages (see the row's `checked`).
+        ("@tsparticles", "mcp-server"): ("npm", "@tsparticles/mcp-server", ""),
     }
-    assert {row.reviewed for row in rows.values()} == {"2026-10-30", "2026-11-02"}
+    assert {row.reviewed for row in rows.values()} == {"2026-10-30", "2026-11-02", "2026-11-07"}
 
 
 # ---- the order's cases, on the bundled feed -----------------------------------------------------------
@@ -232,7 +243,16 @@ def test_through_the_engine_the_langflow_pin_reports_it_and_this_rule_stands_dow
     ("pkg:npm/@scope/name@1.0.0?arch=x#sub", ("npm", "@scope/name")),
     ("pkg:pypi/langflow@1.12.8", ("PyPI", "langflow")),
     ("PKG:PyPI/Lang_Flow", ("PyPI", "Lang_Flow")),
-    ("pkg:maven/org.example/lib@1.0", None),
+    ("pkg:maven/org.example/lib@1.0", ("Maven", "org.example:lib")),
+    ("pkg:maven/org.example", None),
+    ("pkg:nuget/Newtonsoft.Json@12.0.3", ("NuGet", "Newtonsoft.Json")),
+    ("pkg:gem/rails@7.0", ("RubyGems", "rails")),
+    ("pkg:gem/ibm/langflow", None),
+    ("pkg:composer/neuron-core/neuron-ai@2.8.11", ("Packagist", "neuron-core/neuron-ai")),
+    ("pkg:composer/neuron-ai", None),
+    ("pkg:swift/github.com/apple/swift-nio@2.12.0", ("SwiftURL", "github.com/apple/swift-nio")),
+    ("pkg:swift/github.com/swift-nio", None),
+    ("pkg:hex/phoenix@1.7.0", None),
     ("pkg:npm/%40scope", None),
     ("pkg:npm/a/b/c", None),
     ("pkg:pypi/ns/name", None),
@@ -259,7 +279,7 @@ def test_a_packageurl_wins_over_the_map_and_one_of_another_registry_is_dropped()
     tally = nvd_feed.Tally()
     (entry,) = nvd_feed.record_entries(_cna(_affected(versions, packageURL="pkg:pypi/langflow-base")), rows, tally)
     assert (entry["name"], entry["mapped_by"]) == ("langflow-base", "packageURL")
-    assert nvd_feed.record_entries(_cna(_affected(versions, packageURL="pkg:maven/ibm/langflow")), rows, tally) == []
+    assert nvd_feed.record_entries(_cna(_affected(versions, packageURL="pkg:gem/ibm/langflow")), rows, tally) == []
     assert (tally.mapped, tally.unmapped) == (1, 1)
 
 
@@ -529,7 +549,7 @@ def test_the_rebuild_drops_an_nvd_entry_osv_already_lists() -> None:
                       {"field": "lastModified", "start": "2026-07-02T09:00:00Z", "end": "2026-10-30T09:00:00Z",
                        "days": 120})
     written = collector.write(now=NOW)
-    assert (written.nvd, written.nvd_twins) == (8, 1)
+    assert (written.nvd, written.nvd_twins) == (11, 1)
     data = json.loads(written.path.read_text())
     assert "CVE-2026-110186" not in {e["id"] for e in data["nvd"]}
     assert data["source"].endswith("; NVD's records of CNA version data modified 2026-07-02 to 2026-10-30, "
@@ -652,7 +672,8 @@ class _Response(io.BytesIO):
 def _osv(request: urllib.request.Request, timeout: float | None = None) -> _Response:
     if request.full_url.endswith("/PyPI/all.zip"):
         return _Response(_export({"GHSA-aaaa-bbbb-cccc": _OSV_FLAWED}))
-    if request.full_url.endswith("/npm/all.zip"):
+    if request.full_url.endswith(("/npm/all.zip", "/Go/all.zip", "/crates.io/all.zip", "/Maven/all.zip",
+                                  "/NuGet/all.zip", "/RubyGems/all.zip", "/Packagist/all.zip", "/SwiftURL/all.zip")):
         return _Response(_export({}))
     raise AssertionError(request.full_url)
 
@@ -683,10 +704,11 @@ def test_aak_update_reads_nvd_into_the_feed(offline_osv: None, monkeypatch: pyte
     assert result.exit_code == 0, result.output
     assert "test-nvd-key-0123" not in result.output and opener.requests[0].get_header("Apikey") == "test-nvd-key-0123"
     assert "NVD: 3 records modified " in result.output
-    assert ("3 carry CNA version data: 2 name a PyPI or npm package or software a launch row lists (4 package and 0 "
+    assert ("3 carry CNA version data: 2 name a package on a registry the feed reads or software a launch row lists (4 package and 0 "
             "launch entries), 1 name none that maps and are dropped") in result.output
     assert "The CNA (vendor, product) pairs most often mapped to nothing: nobody / nothing (1)." in result.output
-    assert "Advisory feed updated: 1 entries for 1 packages (PyPI 1, npm 0)" in result.output
+    assert ("Advisory feed updated: 1 entries for 1 packages (PyPI 1, npm 0, crates.io 0, Go 0, Maven 0, NuGet 0, "
+            "RubyGems 0, Packagist 0, SwiftURL 0)") in result.output
     assert "NVD CNA records: 4 package and 0 launch entries, 0 more dropped because OSV already lists their CVE." in (
         result.output)
     data = _cached()
@@ -716,7 +738,8 @@ def test_an_nvd_outage_keeps_the_cached_nvd_entries_and_rebuilds_osv(offline_osv
     assert result.exit_code == 2, result.output
     assert "NVD read failed: URLError: <urlopen error offline>. The advisory feed is rebuilt from OSV and keeps " \
            "the 1 NVD entries of the cached feed and the 3 launch entries of the bundled feed." in result.output
-    assert "Advisory feed updated: 1 entries for 1 packages (PyPI 1, npm 0)" in result.output
+    assert ("Advisory feed updated: 1 entries for 1 packages (PyPI 1, npm 0, crates.io 0, Go 0, Maven 0, NuGet 0, "
+            "RubyGems 0, Packagist 0, SwiftURL 0)") in result.output
     data = _cached()
     assert [e["id"] for e in data["entries"]] == ["GHSA-aaaa-bbbb-cccc"]  # the OSV half, rebuilt
     assert data["nvd"] == cached_nvd and data["nvd_window"] == window
@@ -734,7 +757,7 @@ def test_without_a_cached_nvd_list_an_outage_keeps_the_bundled_one(offline_osv: 
     the file it writes is the one scans read from then on."""
     monkeypatch.setattr(nvd_feed, "_default_opener", lambda: _Opener(_http_error(404)))
     result = CliRunner().invoke(cli, ["update"])
-    assert result.exit_code == 2 and "keeps the 9 NVD and 3 launch entries of the bundled feed." in result.output
+    assert result.exit_code == 2 and "keeps the 12 NVD and 3 launch entries of the bundled feed." in result.output
     bundled = json.loads(advisory_feed.BUNDLED_FEED.read_text())
     assert (_cached()["nvd"], _cached()["launch"]) == (bundled["nvd"], bundled["launch"])
     _uv_lock(tmp_path, "1.12.8")
@@ -744,9 +767,9 @@ def test_without_a_cached_nvd_list_an_outage_keeps_the_bundled_one(offline_osv: 
 def test_nvd_days_0_reads_nothing_and_keeps_what_scans_read(offline_osv: None) -> None:
     result = CliRunner().invoke(cli, ["update", "--nvd-days", "0"])
     assert result.exit_code == 0, result.output
-    assert ("NVD not read (--nvd-days 0): the advisory feed keeps the 9 NVD and 3 launch entries of the bundled "
+    assert ("NVD not read (--nvd-days 0): the advisory feed keeps the 12 NVD and 3 launch entries of the bundled "
             "feed.") in result.output
-    assert (len(_cached()["nvd"]), len(_cached()["launch"])) == (9, 3)
+    assert (len(_cached()["nvd"]), len(_cached()["launch"])) == (12, 3)
 
 
 # ---- launch rows: software a project starts ----------------------------------------------------------
@@ -759,12 +782,22 @@ LAUNCH_CVES = ("CVE-2026-62863", "CVE-2026-63377", "CVE-2026-63378")
 def test_the_launch_rows_name_what_each_repository_says_to_run() -> None:
     """MoLing's README puts `/usr/local/bin/moling` in an MCP config and its go.mod
     declares github.com/gojue/moling; TAKO's docker-compose.yml runs
-    fctrid/ai-agent-for-okta, and neither README names anything else."""
+    fctrid/ai-agent-for-okta, and neither README names anything else. WhoDB's CLI README
+    runs `whodb mcp serve` (once `whodb-cli`, still an alias) and pulls
+    `clidey/whodb-cli` (tests/test_cve_batch_2026_11_28.py). DB-GPT's compose file and docker guide
+    run `eosphorosai/dbgpt-openai` and `eosphorosai/dbgpt`, and AgentDock's README and compose file
+    `ghcr.io/uvwt/agentdock` and `agentdockio/agentdock` (tests/test_cve_batch_2026_11_29.py)."""
     assert nvd_feed.load_launch_map() == (
         nvd_feed.LaunchRow("gojue", "moling", "github.com/gojue/moling", ("moling",), ("github.com/gojue/moling",),
                            (), "2026-10-31"),
         nvd_feed.LaunchRow("fctr-id", "okta-ai-agent", "github.com/fctr-id/okta-ai-agent", (), (),
                            ("fctrid/ai-agent-for-okta",), "2026-10-31"),
+        nvd_feed.LaunchRow("clidey", "whodb", "github.com/clidey/whodb", ("whodb", "whodb-cli"), (),
+                           ("clidey/whodb-cli",), "2026-11-28"),
+        nvd_feed.LaunchRow("eosphoros-ai", "DB-GPT", "github.com/eosphoros-ai/db-gpt", (), (),
+                           ("eosphorosai/dbgpt-openai", "eosphorosai/dbgpt"), "2026-11-29"),
+        nvd_feed.LaunchRow("uvwt", "agentdock", "github.com/uvwt/agentdock", (), (),
+                           ("ghcr.io/uvwt/agentdock", "agentdockio/agentdock"), "2026-11-29"),
     )
 
 
@@ -955,3 +988,155 @@ def test_a_uv_lock_with_prefab_ui_is_reported_from_the_bundled_feed(tmp_path: Pa
         (finding,) = named
         assert finding.severity is Severity.CRITICAL and finding.file_path == "uv.lock" and finding.line_number == 2
         assert "0.21.0" in finding.evidence and "NVD CNA record" in finding.evidence
+
+
+# ---- Go and crates.io -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("cve, ecosystem, name, row", [
+    (MCP_GO_CVE, "Go", "github.com/mark3labs/mcp-go", {"introduced": "v0.48.0", "fixed": "v1.2.1"}),
+    (CHATCLI_CVE, "Go", "github.com/diillson/chatcli", {"introduced": "v1.159.0", "fixed": "v1.215.2"}),
+    (SURREAL_CVE, "crates.io", "surrealdb", {"introduced": "3.1.0", "fixed": "3.3.0"}),
+])
+def test_a_go_or_cargo_packageurl_maps_to_its_one_range(cve: str, ecosystem: str, name: str, row: dict[str, str]) -> None:
+    (entry,) = nvd_feed.record_entries(_record(cve), nvd_feed.load_package_map())
+    assert (entry["ecosystem"], entry["name"], entry["ranges"]) == (ecosystem, name, [row])
+    assert entry["fixed"] == [row["fixed"]] and entry["mapped_by"] == "packageURL"
+
+
+@pytest.mark.parametrize("purl, expected", [
+    ("pkg:golang/github.com/mark3labs/mcp-go", ("Go", "github.com/mark3labs/mcp-go")),
+    ("pkg:golang/github.com/mark3labs/mcp-go@v1.1.0", ("Go", "github.com/mark3labs/mcp-go")),
+    ("pkg:golang/github.com/mark3labs/mcp-go?x=y#sub", ("Go", "github.com/mark3labs/mcp-go")),
+    ("pkg:golang/github.com/BurntSushi/toml", ("Go", "github.com/BurntSushi/toml")),
+    ("pkg:golang/gopkg.in/yaml.v3", ("Go", "gopkg.in/yaml.v3")),
+    ("pkg:golang/github.com/foo/bar/v2", ("Go", "github.com/foo/bar/v2")),
+    ("pkg:golang/github.com%2Ffoo%2Fbar", ("Go", "github.com/foo/bar")),
+    ("PKG:GOLANG/github.com/foo/bar", ("Go", "github.com/foo/bar")),
+    ("pkg:cargo/surrealdb", ("crates.io", "surrealdb")),
+    ("pkg:maven/org.apache/log4j", ("Maven", "org.apache:log4j")),
+    ("pkg:golang/", None),
+    ("pkg:golang/github.com/foo bar", None),
+    ("pkg:cargo/two/segments", None),
+])
+def test_purl_package_reads_go_and_cargo(purl: str, expected: tuple[str, str] | None) -> None:
+    assert nvd_feed.purl_package(purl) == expected
+
+
+@pytest.mark.parametrize("ecosystem, low, high", [
+    ("Go", "v1.1.9", "v1.2.1"),
+    ("Go", "v1.2.1-rc.1", "v1.2.1"),
+    ("Go", "v0.0.0-20261101000000-abcdef123456", "v0.48.0"),
+    ("Go", "v1.2.1-0.20261101000000-abcdef123456", "v1.2.1"),
+    ("crates.io", "3.2.9", "3.3.0"),
+])
+def test_go_and_crate_versions_order_as_semver(ecosystem: str, low: str, high: str) -> None:
+    low_key, high_key = malicious_feed.version_order(ecosystem, low), malicious_feed.version_order(ecosystem, high)
+    assert low_key is not None and high_key is not None and low_key < high_key
+
+
+def test_incompatible_is_ignored_for_ordering() -> None:
+    assert malicious_feed.version_order("Go", "v2.0.0+incompatible") == malicious_feed.version_order("Go", "v2.0.0")
+
+
+def test_a_go_path_keeps_its_case_where_a_crate_name_folds() -> None:
+    assert malicious_feed.canonical_name("Go", "github.com/BurntSushi/toml") == "github.com/BurntSushi/toml"
+    assert malicious_feed.canonical_name("crates.io", "Surreal_DB") == "surreal-db"
+
+
+# ---- Maven and NuGet -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("url, name, expected", [
+    ("https://repo.maven.apache.org/maven2", "org.apache.logging.log4j:log4j-core",
+     ("Maven", "org.apache.logging.log4j:log4j-core")),
+    ("https://repo1.maven.org/maven2/", "io.modelcontextprotocol.sdk:mcp-core",
+     ("Maven", "io.modelcontextprotocol.sdk:mcp-core")),
+    ("https://repo.maven.apache.org/maven2", None, False),
+    ("https://repo.maven.apache.org/maven2", "log4j-core", False),
+    ("https://repo.maven.apache.org/other", "a:b", None),
+    ("https://api.nuget.org/v3/index.json", "Newtonsoft.Json", ("NuGet", "Newtonsoft.Json")),
+    ("https://www.nuget.org/packages/Newtonsoft.Json", None, ("NuGet", "Newtonsoft.Json")),
+    ("https://www.nuget.org/packages/Newtonsoft.Json/", "newtonsoft.json", ("NuGet", "newtonsoft.json")),
+    ("https://www.nuget.org/packages/Newtonsoft.Json", "System.Text.Json", False),
+])
+def test_maven_central_and_nuget_collection_urls_name_a_package(url: str, name: str | None, expected: object) -> None:
+    assert nvd_feed.collection_package(url, name) == expected
+
+
+def test_a_maven_record_is_read_in_maven_order_with_its_version_type() -> None:
+    versions = [{"version": "2.0-beta9", "lessThan": "2.15.0", "versionType": "maven", "status": "affected"}]
+    (entry,) = nvd_feed.record_entries(
+        _cna(_affected(versions, packageURL="pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1")), ())
+    assert (entry["ecosystem"], entry["name"], entry["ranges"]) == (
+        "Maven", "org.apache.logging.log4j:log4j-core", [{"introduced": "2.0-beta9", "fixed": "2.15.0"}])
+    feed = advisory_feed.parse_feed({"entries": [], "nvd": [entry]}, "cached", Path("a.json"))
+    assert [bool(feed.match("Maven", entry["name"], v)) for v in ("2.0-rc1", "2.14.1", "2.15.0", "2.0-alpha1")] == [
+        True, True, False, False]
+
+
+def test_a_nuget_record_reads_github_s_grammar_but_not_a_lower_bound_after_a_version() -> None:
+    """`> x` starts at the first version after x, which NuGet (1.2.3.1) and Maven
+    (1.2.3-sp) do not have in semver's sense, so neither is read there."""
+    assert nvd_feed.comparator_ranges(">= 12.0.0, < 13.0.1", "NuGet") == (
+        [nvd_feed.Range("12.0.0", "13.0.1", None, "NuGet")], [])
+    assert nvd_feed.comparator_ranges("> 12.0.0", "NuGet") is None
+    assert nvd_feed.comparator_ranges("> 2.0", "Maven") is None
+    (entry,) = nvd_feed.record_entries(_cna(_affected(
+        [{"version": "< 13.0.1", "versionType": "nuget", "status": "affected"}],
+        packageURL="pkg:nuget/Newtonsoft.Json")), ())
+    assert (entry["ecosystem"], entry["name"], entry["ranges"]) == (
+        "NuGet", "Newtonsoft.Json", [{"introduced": "0", "fixed": "13.0.1"}])
+
+
+# ---- RubyGems, Packagist and Swift -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("url, name, expected", [
+    ("https://rubygems.org", "mcp", ("RubyGems", "mcp")),
+    ("https://rubygems.org/gems/omniauth", None, ("RubyGems", "omniauth")),
+    ("https://rubygems.org/gems/omniauth/", "omniauth", ("RubyGems", "omniauth")),
+    ("https://rubygems.org/gems/omniauth", "OmniAuth", False),
+    ("https://rubygems.org", None, False),
+    ("https://rubygems.org/downloads/x.gem", None, None),
+    ("https://packagist.org", "neuron-core/neuron-ai", ("Packagist", "neuron-core/neuron-ai")),
+    ("https://repo.packagist.org", "modx/revolution", ("Packagist", "modx/revolution")),
+    ("https://packagist.org/packages/Neuron-Core/neuron-ai", "neuron-core/neuron-ai",
+     ("Packagist", "neuron-core/neuron-ai")),
+    ("https://packagist.org/packages/neuron-core/neuron-ai", None, ("Packagist", "neuron-core/neuron-ai")),
+    ("https://packagist.org/packages/neuron-core/neuron-ai", "neuron-core/other", False),
+    ("https://packagist.org", "neuron-ai", False),
+])
+def test_rubygems_and_packagist_collection_urls_name_a_package(url: str, name: str | None, expected: object) -> None:
+    assert nvd_feed.collection_package(url, name) == expected
+
+
+def test_a_gem_record_is_read_in_gem_order_but_not_a_lower_bound_after_a_version() -> None:
+    """`> x` starts at the first version after x, which neither RubyGems (1.2.3.0.1) nor
+    Composer (1.2.3-patch) has in semver's sense; a Swift tag is semver, which does."""
+    assert nvd_feed.comparator_ranges("> 0.22.0", "RubyGems") is None
+    assert nvd_feed.comparator_ranges("> 2.7.1", "Packagist") is None
+    assert nvd_feed.comparator_ranges("> 2.12.0, < 2.13.1", "SwiftURL") == (
+        [nvd_feed.Range("2.12.1-0", "2.13.1", None, "SwiftURL")], [])
+    (entry,) = nvd_feed.record_entries(_cna(_affected(
+        [{"version": "2.0.0.pre.rc1", "lessThan": "2.0.0", "versionType": "custom", "status": "affected"}],
+        packageURL="pkg:gem/omniauth@2.0.0.rc1")), ())
+    assert (entry["ecosystem"], entry["name"], entry["ranges"]) == (
+        "RubyGems", "omniauth", [{"introduced": "2.0.0.pre.rc1", "fixed": "2.0.0"}])
+    feed = advisory_feed.parse_feed({"entries": [], "nvd": [entry]}, "cached", Path("a.json"))
+    assert [bool(feed.match("RubyGems", "omniauth", v)) for v in ("2.0.0.rc1", "2.0.0", "2.0.0.a")] == [
+        True, False, False]
+
+
+def test_a_composer_and_a_swift_record_map_by_packageurl() -> None:
+    (php,) = nvd_feed.record_entries(_cna(_affected(
+        [{"version": "< 2.7.1-pl", "status": "affected"}], packageURL="pkg:composer/modx/revolution")), ())
+    assert (php["ecosystem"], php["name"], php["ranges"]) == (
+        "Packagist", "modx/revolution", [{"introduced": "0", "fixed": "2.7.1-pl"}])
+    (swift,) = nvd_feed.record_entries(_cna(_affected(
+        [{"version": "2.0.0", "lessThan": "2.13.1", "versionType": "semver", "status": "affected"}],
+        packageURL="pkg:swift/github.com/apple/swift-nio@2.12.0")), ())
+    feed = advisory_feed.parse_feed({"entries": [], "nvd": [php, swift]}, "cached", Path("a.json"))
+    assert feed.match("Packagist", "MODX/Revolution", "2.7.1")
+    assert not feed.match("Packagist", "modx/revolution", "2.7.1-pl")
+    assert feed.match("SwiftURL", "git@github.com:apple/swift-nio.git", "2.12.0")

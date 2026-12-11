@@ -13,11 +13,14 @@ MANIFEST := $(RESEARCH)/corpus/registry-manifest.json
 RESULTS  := $(RESEARCH)/results.json
 
 .PHONY: report corpus report-check report-pdf report-pdf-check report-figures-check count-check crosswalk crosswalk-check test lint typecheck repo-description \
+        cli-reference cli-reference-check reference reference-check trust-pages trust-pages-check reviewed-dates-check surfaces surfaces-check editor-surfaces editor-surfaces-check plugin-files plugin-files-check osquery-pack osquery-pack-check \
         cve-latency cve-latency-check cve-latency-queue-check cve-latency-refresh \
-        remediation-corpus remediation-corpus-check \
+        remediation-corpus remediation-corpus-check osv-ignores osv-ignores-check \
         fp fp-check \
-        fp-instruction fp-instruction-check fp-instruction-pin fp-instruction-fetch \
+        fp-instruction fp-instruction-check fp-instruction-pin fp-instruction-pin-scoped fp-instruction-fetch \
         mcptox mcptox-check mcptox-fetch \
+        large-repo-bench large-repo-bench-check \
+        bundled-feeds bundled-feeds-check \
         registry-parity cve-deferral-check
 
 ## report: regenerate results.json from the corpus + manifest (offline, deterministic)
@@ -82,22 +85,27 @@ fp-check:
 	@$(MAKE) --no-print-directory fp-instruction-check
 
 ## fp-instruction: re-derive the instruction-file slice (slice.json) and re-scan it
-## (results.json) from the committed manifest and the local cache. Offline once
-## `fp-instruction-fetch` has filled the cache. Like `fp`, it never touches
-## adjudication.json: a run that moves the findings needs a fresh adjudication
-## (`run.py --init-adjudication`, which refuses to overwrite a set verdict).
+## (results.json) from the committed manifest and the local cache, then the scoped rule,
+## command and agent files (results-scoped.json, sample-scoped.json and the page's
+## "Scoped run" subsection). Offline once `fp-instruction-fetch` has filled the cache.
+## Like `fp`, it never touches adjudication.json or adjudication-scoped.json: a run that
+## moves the findings needs a fresh adjudication (`run.py --init-adjudication`, which
+## refuses to overwrite a set verdict; a moved scoped sample is adjudicated again).
 fp-instruction:
 	python benchmarks/false_positive/instruction_files/corpus.py --write
 	python benchmarks/false_positive/instruction_files/run.py --write
+	python benchmarks/false_positive/instruction_files/run.py --scoped --write
 
-## fp-instruction-check: the instruction slice's drift guard. The manifest validates and
-## matches the scanners' instruction paths, slice.json matches a fresh derivation, the
-## scan matches results.json (only when the cache is filled; otherwise it says NOT
-## CHECKED, which is a skip and not a pass), and RESULTS.md states no rate while the
-## adjudication is pending, then exactly the adjudicated one.
+## fp-instruction-check: the instruction slice's drift guard. Both manifests validate and
+## match the scanners' instruction paths and scoped rows, slice.json matches a fresh
+## derivation, the scans match results.json and results-scoped.json (only when the cache
+## is filled; otherwise each says NOT CHECKED, which is a skip and not a pass), and
+## RESULTS.md states no rate while an adjudication is pending, then exactly the
+## adjudicated one.
 fp-instruction-check:
 	@python benchmarks/false_positive/instruction_files/corpus.py --check
 	@python benchmarks/false_positive/instruction_files/run.py --check
+	@python benchmarks/false_positive/instruction_files/run.py --scoped --check
 	@python scripts/check_fp_instruction_page.py
 
 ## fp-instruction-pin: (network, one-time) re-pin the instruction-file corpus from the
@@ -106,6 +114,13 @@ fp-instruction-check:
 fp-instruction-pin:
 	python benchmarks/false_positive/instruction_files/fetch.py pin
 
+## fp-instruction-pin-scoped: (network, read-only `gh api`) pin the scoped rule, command and
+## agent files of the slice's repositories at the commits manifest.json pins: git tree
+## listings and blobs only, every file by SHA-256 in manifest-scoped.json, the bytes in the
+## cache. A re-pin moves the scoped sample, so it is never part of `make fp-instruction`.
+fp-instruction-pin-scoped:
+	python benchmarks/false_positive/instruction_files/fetch.py pin-scoped
+
 ## fp-instruction-fetch: (network) fill the cache from manifest.json, verifying every SHA-256.
 ## Third-party file contents live only there, never in a commit: the cache is a user cache
 ## directory outside the repo ($XDG_CACHE_HOME/agent-audit-kit/fp-instruction-files, or
@@ -113,10 +128,11 @@ fp-instruction-pin:
 fp-instruction-fetch:
 	python benchmarks/false_positive/instruction_files/fetch.py fetch
 
-## mcptox: re-measure AAK's untuned rules-only recall on MCPTox (benchmarks/mcptox/results.json).
-## Offline once the cache is filled, deterministic, ~20s. MCPTox is a public labelled set, so
-## the measurement is only worth having untuned: `run.py --write` refuses to replace it with a
-## run of a changed package unless `--supersede untuned|tuned` says which that run is.
+## mcptox: re-measure AAK's rules-only recall on MCPTox (benchmarks/mcptox/results.json).
+## Offline once the cache is filled, deterministic, about a minute. MCPTox is a public labelled
+## set and rule authors have seen it since the first run, so `run.py --write` refuses to replace
+## a measurement with a run of a changed package unless `--supersede untuned|tuned` says which
+## that run is; a run after rule changes made with sight of MCPTox is post-tuning (`tuned`).
 mcptox:
 	python benchmarks/mcptox/run.py --write
 
@@ -127,6 +143,18 @@ mcptox:
 mcptox-check:
 	@python scripts/check_mcptox_results_page.py
 	@python benchmarks/mcptox/run.py --check
+
+## large-repo-bench: time `aak scan` over the synthetic 200-package monorepo of
+## benchmarks/large_repo/generate.py (offline; three runs with the [taint] grammars and three
+## without, plus one traced run each for peak memory; about 15 minutes) and rewrite
+## results.json and RESULTS.md. Run it on a quiet machine: the page records the load.
+large-repo-bench:
+	PYTHONPATH=. python benchmarks/large_repo/run.py --write
+
+## large-repo-bench-check: RESULTS.md states only results.json's figures, and results.json
+## measured the corpus the generator writes (offline, no scan).
+large-repo-bench-check:
+	@PYTHONPATH=. python benchmarks/large_repo/run.py --check
 
 ## mcptox-fetch: (network, once) download the pinned MCPTox release file and verify its size,
 ## SHA-256 and git blob id. MCPTox has no license, so the file lives only in a user cache
@@ -159,6 +187,91 @@ crosswalk:
 crosswalk-check:
 	@PYTHONPATH=. python scripts/sync_crosswalk.py --check
 
+## osv-ignores: mark every test-fixture manifest directory as intentionally vulnerable for
+## OSV-Scanner and Scorecard (one osv-scanner.toml per directory); osv-ignores-check reports drift
+osv-ignores:
+	@python scripts/sync_osv_ignores.py
+
+osv-ignores-check:
+	@python scripts/sync_osv_ignores.py --check
+
+## cli-reference: regenerate the parts of docs/cli.md written from the Click commands
+## (the command table with each command's network use, every option of every command
+## but `scan`, and the `--compliance` values; offline, deterministic). cli-reference-check
+## fails when the page differs; the counts job runs it and tests/test_cli_reference.py
+## asserts the same, because the hand-typed table listed 18 of 27 commands.
+cli-reference:
+	@PYTHONPATH=. python scripts/gen_cli_reference.py
+
+cli-reference-check:
+	@PYTHONPATH=. python scripts/gen_cli_reference.py --check
+
+## reference: regenerate the key tables of docs/reference/configuration.md from
+## agent_audit_kit/commands/_config_keys.py and the tables of docs/reference/environment.md
+## from agent_audit_kit/envvars.py (offline, deterministic). reference-check fails when a
+## page differs; the counts job runs it and tests/test_gen_reference.py asserts the same.
+reference:
+	@PYTHONPATH=. python scripts/gen_reference.py
+
+reference-check:
+	@PYTHONPATH=. python scripts/gen_reference.py --check
+
+## trust-pages: regenerate the network table on docs/trust/data-handling.md from
+## scripts/network_surfaces.py, the one list of AAK's network uses (the CLI
+## reference's Network column reads it too; offline, deterministic). trust-pages-check
+## fails when the page differs; the counts job runs it and tests/test_trust_pages.py
+## asserts the same, and also fails on a module that connects without a row.
+trust-pages:
+	@PYTHONPATH=. python scripts/gen_trust_pages.py
+
+trust-pages-check:
+	@PYTHONPATH=. python scripts/gen_trust_pages.py --check
+
+## surfaces: regenerate docs/coverage/clients.md from the per-client surface table
+## (agent_audit_kit/surfaces.py; offline, deterministic). surfaces-check fails when the
+## page differs; the counts job runs it and tests/test_surfaces.py asserts the same.
+surfaces:
+	@PYTHONPATH=. python scripts/gen_surfaces_page.py
+
+surfaces-check:
+	@PYTHONPATH=. python scripts/gen_surfaces_page.py --check
+
+## editor-surfaces: regenerate the file lists the editor extensions hand the language server
+## (vscode-extension/src/surfaces.generated.ts, with fastpath.PARTIAL_RULES beside the globs,
+## editors/zed/languages.generated.txt and the `languages` line of editors/zed/extension.toml)
+## from agent_audit_kit/filekinds.py and fastpath.py (offline, deterministic). editor-surfaces-check fails when any differs; tests/test_editor_surfaces.py
+## asserts the same.
+editor-surfaces:
+	@PYTHONPATH=. python scripts/gen_editor_surfaces.py
+
+editor-surfaces-check:
+	@PYTHONPATH=. python scripts/gen_editor_surfaces.py --check
+
+## plugin-files: regenerate the agent plugin's rendered files under integrations/plugin/ (the MCP,
+## LSP and Gemini entries and the four hook files) from integrations/mcp-registry/server.json,
+## agent_audit_kit/ide/selectors.py and agent_audit_kit/integrate/hosts.py (offline,
+## deterministic). plugin-files-check fails when any differs; tests/test_plugin_tree.py asserts the same.
+plugin-files:
+	@PYTHONPATH=. python scripts/gen_plugin_files.py
+
+plugin-files-check:
+	@PYTHONPATH=. python scripts/gen_plugin_files.py --check
+
+## osquery-pack: regenerate deploy/osquery/aak-agent-configs.conf from the per-client surface
+## table (agent_audit_kit/surfaces.py; offline, deterministic). osquery-pack-check fails when
+## it differs; tests/test_osquery_pack.py asserts the same.
+osquery-pack:
+	@PYTHONPATH=. python scripts/gen_osquery_pack.py
+
+osquery-pack-check:
+	@PYTHONPATH=. python scripts/gen_osquery_pack.py --check
+
+## reviewed-dates-check: fail when a page whose claims go stale with time (the comparison
+## page) was last reviewed longer ago than its limit in scripts/check_reviewed_dates.py.
+## A calendar check, so it runs on link-check.yml's weekly cron, never on a PR or a tag.
+reviewed-dates-check:
+	@python scripts/check_reviewed_dates.py --check
+
 ## cve-latency: regenerate docs/cve-latency.md from the ledger. Not offline: the
 ## open-queue row reads the live cve-response tracker via gh (read=no without
 ## it); run the script with --issues-json FILE to render a fixed queue.
@@ -190,6 +303,22 @@ remediation-corpus:
 ## gitignored benchmarks/data crawl, so CI never does: run this locally when a rule change can move it.
 remediation-corpus-check:
 	@python scripts/gen_remediation_key_corpus.py --check
+
+## bundled-feeds: (network, the release cut's step) refresh both feeds the wheel ships:
+## the malicious-release feed from GitHub's malware advisories since it was last checked,
+## then the advisory feed from OSV's four exports and NVD's last 120 days, kept to the
+## agent lane (about 280 MB plus the NVD read; set NVD_API_KEY to shorten it). Commit both
+## data files in the release PR. Never run by a test or a CI job: tests read a frozen feed
+## and the benchmarks a committed snapshot (benchmarks/feed_snapshot).
+bundled-feeds:
+	python scripts/refresh_bundled_malicious.py --since-checked
+	python scripts/refresh_bundled_advisories.py
+
+## bundled-feeds-check: (offline) fail when either bundled feed is more than 2 days older
+## than HEAD's commit, the check release.yml's bundled-feeds job runs on the tagged commit
+## before anything publishes. Passes on the release PR head right after bundled-feeds.
+bundled-feeds-check:
+	@python scripts/check_bundled_feeds.py --release-time "$$(git log -1 --format=%cI)" --max-lag-days 2
 
 ## registry-parity: does the version we declare actually exist on PyPI? (network)
 ## The only check here that looks OUTSIDE the repo. Every other version guard

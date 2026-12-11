@@ -6,10 +6,17 @@ scan knew a vulnerable release only through a hand-written pin, the bundled
 `vuln_db.json` held no Python entries, and `aak update` downloaded OSV's complete
 PyPI and npm exports for the malicious-release feed and kept nothing but their
 `MAL-` records. This feed keeps the advisory records from the same downloads,
-and AAK-KNOWN-VULN-001 matches them against every version a scan resolves.
+and AAK-KNOWN-VULN-001 matches them against every version a scan resolves. The
+same downloads include OSV's crates.io, Go, Maven, NuGet, RubyGems, Packagist and
+SwiftURL exports, so a Cargo.lock, a go.mod, a pom.xml, a Gradle build or lockfile, a
+.csproj or packages.lock.json, a Gemfile.lock, a composer.lock and a Package.resolved
+are judged the same way, each registry's versions in its own order
+(`malicious_feed.version_order`). `aak update --ecosystems` reads a subset; a
+registry it skips keeps the bundled file's entries (`Collector.keep_bundled_entries`).
 
 Load order, as `malicious_feed` reads its feed: the cached feed at
-`~/.agent-audit-kit/advisories.json` when it exists and parses, else the bundled
+`advisories.json` in `AAK_HOME` (`~/.agent-audit-kit/` by default) when it exists
+and parses, else the bundled
 `data/advisories.json`. A scan never touches the network. `aak update` rebuilds
 the cached copy with a `Collector` fed by `malicious_feed.refresh(on_record=...)`,
 so each export is downloaded and read once for both feeds.
@@ -18,7 +25,11 @@ What is kept
 ------------
 A record that is not `MAL-`, not withdrawn, and has, for the export's registry,
 an `ECOSYSTEM` or `SEMVER` range or a list of affected versions (a GIT range
-names commits, which no lockfile records). For each package a record names:
+names commits, which no lockfile records). A package block RustSec marks as
+informational (`database_specific.informational`: `unmaintained`, `unsound` or
+`notice`, 521 of the 3,055 crates.io records on 2026-11-07) is left out: RustSec
+files those as notices, cargo-audit reports them as warnings, and this feed lists
+vulnerabilities. For each package a record names:
 
 * `id`, `aliases` (CVE, GHSA and PYSEC ids), `modified` and the osv.dev `url`;
 * `ranges`: every range's events sorted by version, as OSV's specification
@@ -39,8 +50,25 @@ names commits, which no lockfile records). For each package a record names:
   carries GitHub's 8.1 (AC:H), while NVD scored the same CVE 9.8.
 
 A cached file larger than `MAX_FEED_BYTES` keeps only HIGH and CRITICAL records
-and records that in `severity_floor`. The bundled file holds the records exactly
-as OSV returned them (`records`), read through the same conversion.
+and records that in `severity_floor`.
+
+The bundled file
+----------------
+From 0.6.40 each release cut rebuilds the bundled file
+(`scripts/refresh_bundled_advisories.py`, run by `make bundled-feeds`) from the
+same OSV exports and NVD read, through this `Collector`, keeping only the
+packages in the bundle's lane (`bundled_lane: "agent"`): the packages the
+scanner's pin tables name, and the agent, MCP and model-runtime names
+`scripts/refresh_bundled_malicious.py`'s `agent_lane` admits (a name token such as
+`mcp`, `agent`, `langchain`, `gradio` or `vllm`, a compound such as `mcpserver`,
+or a typosquat of an agent-host dependency), the `@modelcontextprotocol` npm
+scope, and the packages earlier bundles held that the lane does not admit (the
+script's `EXTRA_PACKAGES`: MLflow, SurrealDB, lmdeploy, ...). On 2026-12-06 that
+was 3,298 OSV, 708 NVD and 25 launch entries for 443 packages, 1.6 MB. It is
+written in the cached form
+(`entries`) and kept under `BUNDLED_ADVISORY_MAX_BYTES` of the script by the same
+cut to HIGH and CRITICAL. Through 0.6.39 it held five OSV records as OSV
+returned them (`records`), which `parse_feed` still reads.
 
 NVD's CNA records
 -----------------
@@ -83,7 +111,7 @@ import tempfile
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import AbstractSet, Any
+from typing import AbstractSet, Any, Callable, Iterable
 
 from agent_audit_kit.malicious_feed import (
     ECOSYSTEMS,
@@ -96,6 +124,10 @@ from agent_audit_kit.malicious_feed import (
     version_key,
     version_order,
 )
+from agent_audit_kit.paths import aak_home
+
+#: Every registry this feed reads: the malicious-release feed's, from the same exports.
+ADVISORY_ECOSYSTEMS = ECOSYSTEMS
 
 BUNDLED_FEED: Path = Path(__file__).parent / "data" / "advisories.json"
 FEED_FILE_NAME = "advisories.json"
@@ -112,9 +144,9 @@ LAUNCH = "launch"
 
 
 def cache_path() -> Path:
-    """Where `aak update` keeps the rebuilt feed (read at call time, so a changed
-    HOME, as the tests set one, is honoured)."""
-    return Path.home() / ".agent-audit-kit" / FEED_FILE_NAME
+    """Where `aak update` keeps the rebuilt feed, in `paths.aak_home()` (read at
+    call time, so a changed HOME or AAK_HOME, as the tests set one, is honoured)."""
+    return aak_home() / FEED_FILE_NAME
 
 
 # ---- severity ------------------------------------------------------------------------------
@@ -248,6 +280,12 @@ def _interval(row: Range) -> dict[str, str]:
     return out
 
 
+def _is_informational(affected: dict[str, Any]) -> bool:
+    """Does RustSec mark this block as a notice rather than a vulnerability?"""
+    specific = affected.get("database_specific")
+    return isinstance(specific, dict) and bool(specific.get("informational"))
+
+
 def advisory_entries(record: object, ecosystem: str) -> list[dict[str, Any]]:
     """Feed entries, one per package, for one OSV advisory record on `ecosystem`.
 
@@ -269,7 +307,7 @@ def advisory_entries(record: object, ecosystem: str) -> list[dict[str, Any]]:
         name = package.get("name") if isinstance(package, dict) else None
         if not isinstance(package, dict) or package.get("ecosystem") != ecosystem:
             continue
-        if not isinstance(name, str) or not name.strip():
+        if not isinstance(name, str) or not name.strip() or _is_informational(affected):
             continue
         _, found, listed = packages.setdefault(canonical_name(ecosystem, name), (name.strip(), [], set()))
         for spec in _dicts(affected.get("ranges")):
@@ -467,7 +505,7 @@ def without_osv_twins(
     named: set[tuple[str, str, str]] = set()
     for row in osv_rows:
         ecosystem, name = row.get("ecosystem"), row.get("name")
-        if ecosystem not in ECOSYSTEMS or not isinstance(name, str):
+        if ecosystem not in ADVISORY_ECOSYSTEMS or not isinstance(name, str):
             continue
         key = canonical_name(ecosystem, name)
         for ident in (row.get("id"), *_strings(row.get("aliases"))):
@@ -475,7 +513,7 @@ def without_osv_twins(
                 named.add((ecosystem, key, ident))
     kept = [
         row for row in nvd_rows
-        if not (row.get("ecosystem") in ECOSYSTEMS and isinstance(row.get("name"), str)
+        if not (row.get("ecosystem") in ADVISORY_ECOSYSTEMS and isinstance(row.get("name"), str)
                 and (row["ecosystem"], canonical_name(row["ecosystem"], row["name"]), row.get("id")) in named)
     ]
     return kept, len(nvd_rows) - len(kept)
@@ -559,7 +597,7 @@ def parse_feed(data: object, origin: str, path: Path, fallback: dict[str, Any] |
     if isinstance(data.get("entries"), list):
         rows = [row for row in data["entries"] if isinstance(row, dict)]
     elif isinstance(data.get("records"), list):
-        rows = [row for record in data["records"] for e in ECOSYSTEMS for row in advisory_entries(record, e)]
+        rows = [row for record in data["records"] for e in ADVISORY_ECOSYSTEMS for row in advisory_entries(record, e)]
     else:
         raise FeedError("no `entries` or `records` list")
     nvd = data.get("nvd")
@@ -567,7 +605,7 @@ def parse_feed(data: object, origin: str, path: Path, fallback: dict[str, Any] |
     index: dict[str, dict[str, list[dict[str, Any]]]] = {}
     for raw in rows:
         ecosystem, name = raw.get("ecosystem"), raw.get("name")
-        if ecosystem not in ECOSYSTEMS or not isinstance(name, str) or not name.strip():
+        if ecosystem not in ADVISORY_ECOSYSTEMS or not isinstance(name, str) or not name.strip():
             continue
         if not isinstance(raw.get("id"), str) or not raw["id"]:
             continue
@@ -648,6 +686,16 @@ class Written:
 
 
 @dataclass(frozen=True)
+class Built:
+    """A feed document `Collector.build` assembled, and the bytes it renders to."""
+
+    document: dict[str, Any]
+    body: bytes
+    full_size: int  # bytes before a cut to HIGH and CRITICAL; == len(body) when none
+    nvd_twins: int  # NVD entries dropped because OSV already names their CVE
+
+
+@dataclass(frozen=True)
 class Kept:
     """What `Collector.keep_cached_nvd` carried over: per list, how many entries
     and from which file ("cached", "bundled", or "" when neither lists any)."""
@@ -672,9 +720,37 @@ class Collector:
         self.launch: list[dict[str, Any]] = []
         self.nvd_window: dict[str, Any] | None = None
         self.nvd_note = ""  # where the NVD half came from, as the feed's `source` says it
+        self.read: tuple[str, ...] = ADVISORY_ECOSYSTEMS  # the registries whose exports were read
+        self.kept_bundled: tuple[str, ...] = ()  # registries whose entries came from the bundled file
 
     def add(self, ecosystem: str, record: dict[str, Any]) -> None:
         self.entries.extend(advisory_entries(record, ecosystem))
+
+    def keep_bundled_entries(self, not_read: Iterable[str]) -> int:
+        """Carry the bundled file's OSV entries for registries this rebuild did not
+        download (`aak update --ecosystems`), so leaving a registry out never leaves a
+        scan knowing less about it than the bundled copy did. Returns how many."""
+        chosen = frozenset(not_read)
+        left_out = tuple(e for e in ADVISORY_ECOSYSTEMS if e in chosen)
+        self.read = tuple(e for e in ADVISORY_ECOSYSTEMS if e not in chosen)
+        self.kept_bundled = left_out
+        if not left_out:
+            return 0
+        try:
+            data = json.loads(BUNDLED_FEED.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return 0
+        if not isinstance(data, dict):
+            return 0
+        if isinstance(data.get("entries"), list):
+            rows = _dicts(data["entries"])
+        else:
+            rows = [row for record in _dicts(data.get("records")) for e in left_out
+                    for row in advisory_entries(record, e)]
+        kept = [row for row in rows if row.get("ecosystem") in chosen and isinstance(row.get("name"), str)
+                and isinstance(row.get("id"), str) and row.get("source") != "nvd"]
+        self.entries.extend(kept)
+        return len(kept)
 
     def add_nvd(self, entries: list[dict[str, Any]], window: dict[str, Any] | None) -> None:
         """The NVD half of this rebuild: entries `nvd_feed.fetch` read for `window`,
@@ -715,6 +791,63 @@ class Collector:
             self.nvd_note = ""
         return Kept(len(self.nvd), nvd_origin, len(self.launch), launch_origin)
 
+    def build(
+        self,
+        now: datetime | None = None,
+        limit: int = MAX_FEED_BYTES,
+        *,
+        source: str | None = None,
+        extra: dict[str, Any] | None = None,
+        render: Callable[[dict[str, Any]], bytes] | None = None,
+    ) -> Built:
+        """The feed document for what was gathered, and its bytes, without writing it.
+
+        Args:
+            now: The time recorded as `generated_at` (tests pin it).
+            limit: The size above which only HIGH and CRITICAL records are kept.
+            source: The `source` text; by default the cached feed's, naming the OSV
+                exports and the NVD half.
+            extra: Keys written after `source` (the bundled file's `bundled_lane`).
+            render: Turns the document into the bytes measured against `limit` and
+                written; compact JSON by default.
+
+        Raises:
+            FeedError: The bytes would not parse as a feed (nothing is written).
+        """
+        render = render or _compact
+
+        def order(e: dict[str, Any]) -> tuple[str, str, str]:
+            return e["ecosystem"], canonical_name(e["ecosystem"], e["name"]), e["id"]
+
+        entries = sorted(self.entries, key=order)
+        nvd, twins = without_osv_twins(entries, [e for e in self.nvd if e.get("ecosystem") in ADVISORY_ECOSYSTEMS
+                                                 and isinstance(e.get("name"), str) and isinstance(e.get("id"), str)])
+        nvd.sort(key=order)
+        launch = sorted((e for e in self.launch if e.get("ecosystem") == LAUNCH and isinstance(e.get("name"), str)
+                         and isinstance(e.get("id"), str) and isinstance(e.get("match"), dict)), key=order)
+        generated = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if source is None:
+            source = ("OSV advisory records, every one but MAL- and withdrawn ones ("
+                      + ", ".join(OSV_EXPORT.format(ecosystem=e) for e in self.read) + ")")
+            if self.kept_bundled:
+                source += f"; for {', '.join(self.kept_bundled)}, the entries bundled with agent-audit-kit"
+            if self.nvd_note:
+                source += f"; {self.nvd_note}, where OSV has no record of the CVE"
+        document: dict[str, Any] = {"generated_at": generated, "source": source, **(extra or {}),
+                                    "severity_floor": "", "entries": entries, "nvd": nvd, "launch": launch,
+                                    "nvd_window": self.nvd_window}
+        body = render(document)
+        full_size = len(body)
+        if full_size > limit:
+            kept = [e for e in entries if e["severity"] in ("HIGH", "CRITICAL")]
+            kept_nvd = [e for e in nvd if e.get("severity") in ("HIGH", "CRITICAL")]
+            kept_launch = [e for e in launch if e.get("severity") in ("HIGH", "CRITICAL")]
+            document.update(severity_floor="HIGH", entries=kept, nvd=kept_nvd, launch=kept_launch,
+                            source=source + f"; HIGH and CRITICAL only, the full feed being {full_size:,} bytes")
+            body = render(document)
+        parse_feed(json.loads(body), "cached", cache_path())  # refuse to write what a scan could not read
+        return Built(document, body, full_size, twins)
+
     def write(self, now: datetime | None = None, limit: int = MAX_FEED_BYTES) -> Written:
         """Write the cached feed atomically; the old one stays on any failure.
 
@@ -725,34 +858,9 @@ class Collector:
         Raises:
             OSError: The file could not be written; nothing was replaced.
         """
-        def order(e: dict[str, Any]) -> tuple[str, str, str]:
-            return e["ecosystem"], canonical_name(e["ecosystem"], e["name"]), e["id"]
-
-        entries = sorted(self.entries, key=order)
-        nvd, twins = without_osv_twins(entries, [e for e in self.nvd if e.get("ecosystem") in ECOSYSTEMS
-                                                 and isinstance(e.get("name"), str) and isinstance(e.get("id"), str)])
-        nvd.sort(key=order)
-        launch = sorted((e for e in self.launch if e.get("ecosystem") == LAUNCH and isinstance(e.get("name"), str)
-                         and isinstance(e.get("id"), str) and isinstance(e.get("match"), dict)), key=order)
-        generated = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        source = ("OSV advisory records, every one but MAL- and withdrawn ones ("
-                  + ", ".join(OSV_EXPORT.format(ecosystem=e) for e in ECOSYSTEMS) + ")")
-        if self.nvd_note:
-            source += f"; {self.nvd_note}, where OSV has no record of the CVE"
-        document: dict[str, Any] = {"generated_at": generated, "source": source, "severity_floor": "",
-                                    "entries": entries, "nvd": nvd, "launch": launch,
-                                    "nvd_window": self.nvd_window}
-        body = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        full_size = len(body)
-        if full_size > limit:
-            kept = [e for e in entries if e["severity"] in ("HIGH", "CRITICAL")]
-            kept_nvd = [e for e in nvd if e.get("severity") in ("HIGH", "CRITICAL")]
-            kept_launch = [e for e in launch if e.get("severity") in ("HIGH", "CRITICAL")]
-            document.update(severity_floor="HIGH", entries=kept, nvd=kept_nvd, launch=kept_launch,
-                            source=source + f"; HIGH and CRITICAL only, the full feed being {full_size:,} bytes")
-            body = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        built = self.build(now, limit)
+        document, body = built.document, built.body
         target = cache_path()
-        parse_feed(json.loads(body), "cached", target)  # refuse to write what a scan could not read
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, name = tempfile.mkstemp(prefix=".advisories-", suffix=".json", dir=target.parent)
         temporary = Path(name)
@@ -766,16 +874,24 @@ class Collector:
             temporary.unlink(missing_ok=True)
             raise
         kept_entries = document["entries"]
-        counts = {e: sum(1 for row in kept_entries if row["ecosystem"] == e) for e in ECOSYSTEMS}
+        counts = {e: sum(1 for row in kept_entries if row["ecosystem"] == e) for e in ADVISORY_ECOSYSTEMS}
         packages = len({(row["ecosystem"], canonical_name(row["ecosystem"], row["name"])) for row in kept_entries})
-        return Written(target, generated, counts, packages, len(body), full_size, document["severity_floor"],
-                       nvd=len(document["nvd"]), nvd_twins=twins, launch=len(document["launch"]))
+        return Written(target, document["generated_at"], counts, packages, len(body), built.full_size,
+                       document["severity_floor"], nvd=len(document["nvd"]), nvd_twins=built.nvd_twins,
+                       launch=len(document["launch"]))
+
+
+def _compact(document: dict[str, Any]) -> bytes:
+    """A feed document as the cached file stores it: compact UTF-8 JSON."""
+    return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
 __all__ = [
+    "ADVISORY_ECOSYSTEMS",
     "Advisory",
     "AdvisoryFeed",
     "BUNDLED_FEED",
+    "Built",
     "Collector",
     "Kept",
     "LAUNCH",

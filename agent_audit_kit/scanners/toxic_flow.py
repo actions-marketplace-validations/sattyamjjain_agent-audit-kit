@@ -20,7 +20,6 @@ does both.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from pathlib import Path
@@ -28,18 +27,18 @@ from typing import Iterable
 
 import yaml
 
+from agent_audit_kit import surfaces
 from agent_audit_kit.models import Finding
 
 from ._helpers import (
     CONFIG_MAX_BYTES,
     SOURCE_MAX_BYTES,
     in_skip_dir,
-    iter_mcp_servers,
     load_yaml,
-    loads_jsonc,
     make_finding,
     read_text_capped,
 )
+from ._mcp_dialects import load as load_mcp_config
 
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -82,15 +81,6 @@ def _load_trust(project_root: Path) -> set[tuple[str, str]]:
     return out
 
 
-_MCP_CONFIG_FILES: tuple[str, ...] = (
-    ".mcp.json",
-    ".cursor/mcp.json",
-    ".vscode/mcp.json",
-    ".amazonq/mcp.json",
-    "mcp.json",
-)
-
-
 def _mcp_tool_origins(project_root: Path) -> tuple[dict[str, str], set[str]]:
     """Tool/server identifiers from MCP config files, each with the file it came from.
 
@@ -102,20 +92,18 @@ def _mcp_tool_origins(project_root: Path) -> tuple[dict[str, str], set[str]]:
     """
     origins: dict[str, str] = {}
     parsed: set[str] = set()
-    for cfg in _MCP_CONFIG_FILES:
-        p = project_root / cfg
-        if not p.is_file():
+    # Every client's MCP config at the root, each in its own dialect (`_mcp_dialects`).
+    for p in surfaces.mcp_config_files(project_root, reach="root"):
+        config = load_mcp_config(p)
+        if config is None:
             continue
-        try:
-            data = loads_jsonc(read_text_capped(p, CONFIG_MAX_BYTES, errors="replace"), p)
-        except (json.JSONDecodeError, OSError):
-            continue
+        cfg = p.relative_to(project_root).as_posix()
         parsed.add(cfg)
         # VS Code's `servers` map counts too: `.vscode/mcp.json` was on the
         # list while only `mcpServers` was read, so a VS Code project exposed
         # no MCP tools here. An entry that is not an object declares no
         # server, so its name is not taken as a tool identifier.
-        for name, cfg_data in iter_mcp_servers(data):
+        for name, cfg_data, _map in config.servers():
             origins.setdefault(name, cfg)
             args = cfg_data.get("args")
             if isinstance(args, list):
@@ -169,7 +157,7 @@ def _repo_tool_origins(project_root: Path) -> dict[str, tuple[str, int]]:
             continue
         if "@tool" not in text and "@mcp.tool" not in text and "@server.tool" not in text:
             continue
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         # Cheap pass: pair @-decorator with the immediately following def.
         lines = text.splitlines()
         for i, line in enumerate(lines):
@@ -210,20 +198,35 @@ def _classify(tool_id: str, family_map: dict[str, list[str]]) -> set[str]:
 def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     if not _flag_enabled():
         return [], set()
+    origins, scanned = _mcp_tool_origins(project_root)
+    repo_origins = _repo_tool_origins(project_root)
+    # A file that declared a tool was read for the graph, like a config.
+    scanned |= {rel for rel, _ in repo_origins.values()}
+    return _pair_findings(project_root, origins, repo_origins), scanned
 
+
+def with_live_tools(project_root: Path, live: dict[str, str]) -> list[Finding]:
+    """The rule with the tools servers listed under `aak scan --live` added, each
+    mapped to the config that declares its server; [] unless `AAK_TOXIC_FLOW=1`."""
+    if not _flag_enabled():
+        return []
+    origins, _scanned = _mcp_tool_origins(project_root)
+    for tool, config in live.items():
+        origins.setdefault(tool, config)
+    return _pair_findings(project_root, origins, _repo_tool_origins(project_root))
+
+
+def _pair_findings(
+    project_root: Path, origins: dict[str, str], repo_origins: dict[str, tuple[str, int]],
+) -> list[Finding]:
     pairs_cfg = _load_pairs()
     sources_map = pairs_cfg.get("sources") or {}
     sinks_map = pairs_cfg.get("sinks") or {}
     pair_rules: list[dict] = pairs_cfg.get("pairs") or []
     trust = _load_trust(project_root)
-
-    origins, scanned = _mcp_tool_origins(project_root)
-    repo_origins = _repo_tool_origins(project_root)
-    # A file that declared a tool was read for the graph, like a config.
-    scanned |= {rel for rel, _ in repo_origins.values()}
     discovered = set(origins) | set(repo_origins)
     if not discovered:
-        return [], scanned
+        return []
 
     # Map each discovered tool to its source/sink families.
     source_families: dict[str, set[str]] = {}
@@ -273,7 +276,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
             evidence,
             line,
         ))
-    return findings, scanned
+    return findings
 
 
 def discovered_tools(project_root: Path) -> Iterable[str]:

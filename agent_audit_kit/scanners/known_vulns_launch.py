@@ -16,7 +16,11 @@ launch entries alone.
 What it reads, outside `SKIP_DIRS`, through `container_image_pins`' walk:
 
 * JSON MCP client configs (`*mcp*.json`, `claude_desktop_config.json`), parsed as
-  JSONC, every server of `mcpServers` or VS Code's `servers` (`iter_mcp_servers`):
+  JSONC, every server of `mcpServers` or VS Code's `servers` (`iter_mcp_servers`),
+  and every other client's MCP config the MCP readers read, each in its own dialect
+  (`_mcp_dialects`: Zed's, OpenCode's, Amp's, a Continue block, Goose's, VS Code's
+  settings, Gemini CLI's at the root; a Gemini CLI extension, an MCPB manifest or
+  bundle and an MCP Registry `server.json` at any depth):
   its `command` by file name (`/usr/local/bin/moling` is `moling`, `.exe` and the
   like dropped); `go run <module>@<version>`, the module matched at a path
   boundary; the image a `docker`, `podman` or `nerdctl` `run` starts; an argument
@@ -37,7 +41,9 @@ GitHub writes these ranges in: a Go pseudo-version is a pre-release of the
 release after it, and `3.0.1-alpha` sorts below `3.0.1-beta`. TAKO's own compose
 file at v3.0.1-beta runs the tag `3.0.1-alpha`, which Docker Hub received an hour
 before the fix commit, so that order is the right one for it. It also makes any
-tag suffix a pre-release: `1.2.3-alpine` sorts below 1.2.3. A two-part tag or Go
+tag suffix a pre-release: `1.2.3-alpine` sorts below 1.2.3. An image tag's
+architecture suffix is dropped first (`_image_release`): `0.132.0-amd64` is
+WhoDB's 0.132.0 built for amd64, not a pre-release of it. A two-part tag or Go
 query (`3.1`, `@v0.4`) floats over its line and is a release in the range only
 when every release on the line is. A launch that names no release could not be
 read: a bare command, `latest`, an untagged or digest-only image, a branch, a
@@ -62,18 +68,24 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator
 
+from agent_audit_kit import surfaces
 from agent_audit_kit.advisory_feed import LAUNCH, Advisory, AdvisoryFeed, LaunchAdvisory, load_feed
 from agent_audit_kit.malicious_feed import version_order
 from agent_audit_kit.models import Finding, Severity
 
-from ._helpers import iter_mcp_servers, linear_find, loads_jsonc, make_finding, placed, read_text_capped
-from ._launchers import basename, shell_tokens
-from .container_image_pins import _COMMENT_RE, _TAG_RE, _candidates, _helm_refs
+from ._helpers import (
+    iter_mcp_servers, kept_dirs, linear_find, loads_jsonc, make_finding, placed, read_text_capped, shown_path,
+)
+from ._mcp_dialects import McpFile
+from ._mcp_dialects import load as load_mcp_config
+from ._launchers import basename, image_reference, shell_tokens
+from .container_image_pins import _COMMENT_RE, _TAG_RE, _helm_refs, _kind
 from .known_vulns import _feed_note, _fix
 
 RULE = "AAK-KNOWN-VULN-002"
@@ -98,6 +110,14 @@ _TWO_PART_RE = re.compile(r"v?(\d+)\.(\d+)")
 _DIGEST_RE = re.compile(r"@[A-Za-z0-9_+.-]+:[0-9a-fA-F]{32,}")
 # A `FROM` line up to its image, as `container_image_pins._in_image_slot` splits it.
 _FROM_RE = re.compile(r"\s*FROM\s+(?:--\S*\s+)*(?=\S)", re.I)
+# One architecture an image tag can end in, with an OS before it (`-linux-amd64`):
+# Docker's platform names (`amd64`, `arm64`, `arm64v8`, `arm32v7`, `ppc64le`, ...)
+# and the spellings `uname -m` prints (`x86_64`, `aarch64`). `_image_release`.
+_ARCH_SUFFIX_RE = re.compile(
+    r"[-_](?:(?:linux|windows|darwin)[-_])?"
+    r"(?:amd64|x86[-_]64|x64|arm64(?:v8)?|aarch64|arm(?:32)?v[5-7]l?|armhf|armel|i386|386|ppc64le|s390x|riscv64|mips64le)$",
+    re.I,
+)
 
 
 @dataclass(frozen=True)
@@ -203,16 +223,30 @@ def _judge(advisory: Advisory, version: str) -> tuple[str, str, str]:
 
 def _image_token(token: str) -> tuple[str, str | None, bool] | None:
     """(name, tag or None, has a digest) for an argument that reads as an image
-    reference, None for one that cannot be one (an option, text with spaces)."""
-    text = token.strip()
-    if not text or text.startswith("-") or any(c.isspace() for c in text):
-        return None
-    name, at, _digest = text.partition("@")
-    tag: str | None = None
-    slash, colon = name.rfind("/"), name.rfind(":")
-    if colon > slash:
-        name, tag = name[:colon], name[colon + 1:]
-    return name, tag or None, bool(at)
+    reference, None for one that cannot be one (an option, text with spaces).
+    The split is `_launchers.image_reference`, which AAK-SUPPLY-001 reads a
+    container run's image with too."""
+    ref = image_reference(token)
+    return None if ref is None else (ref.name, ref.tag, ref.digest is not None)
+
+
+def _image_release(tag: str) -> str:
+    """The release an image tag names: the tag with one architecture suffix
+    (`-amd64`, `-arm64v8`, `-linux-amd64`, `_arm64`) dropped.
+
+    Semver reads any suffix as a pre-release, which is right for `-rc1` and
+    `-beta` and conservative for a variant such as `-alpine`. A per-architecture
+    tag is the release itself, built for one platform: WhoDB's CLI image has
+    `0.131.0-amd64` beside `0.131.0`, and its first fixed release, 0.132.0, was
+    pushed only as `0.132.0-amd64` and `0.132.0-arm64`, which read as pre-releases
+    of 0.132.0, inside the range the fix closes. A pre-release built for one
+    platform (`1.2.3-rc1-amd64`) keeps its `-rc1`, and a tag that is no release
+    without its suffix (`main-amd64`) is kept whole, so the finding quotes it.
+    """
+    stripped = _ARCH_SUFFIX_RE.sub("", tag)
+    if stripped == tag or not (version_order(LAUNCH, stripped) is not None or _TWO_PART_RE.fullmatch(stripped)):
+        return tag
+    return stripped
 
 
 def _image_launch(shown: str, tag: str | None, digest: bool, key: str | None = None,
@@ -222,7 +256,7 @@ def _image_launch(shown: str, tag: str | None, digest: bool, key: str | None = N
         return _Launch(shown, None, why, key, line)
     if tag.lower() == "latest":
         return _Launch(shown, None, "it is tagged `latest`", key, line)
-    return _Launch(shown, tag, "", key, line)
+    return _Launch(shown, _image_release(tag), "", key, line)
 
 
 def _module_launch(token: str, version: str | None) -> _Launch:
@@ -316,6 +350,15 @@ def _argvs(server: dict[str, object]) -> Iterator[list[str]]:
     yield head + tail
     if len(head) == 1 and any(c.isspace() for c in head[0].strip()):
         yield shell_tokens(head[0]) + tail
+
+
+def _dialect_launches(config: McpFile, index: _Index) -> Iterator[tuple[LaunchAdvisory, _Launch, str]]:
+    """`_config_launches` for a config in another client's dialect, each launch with
+    the server it starts, which places it when its word is not in the text."""
+    for name, server, _map in config.servers():
+        for argv in _argvs(server):
+            for entry, launch in _argv_launches(argv, index):
+                yield entry, launch, name
 
 
 def _config_launches(path: Path, text: str, index: _Index) -> Iterator[tuple[LaunchAdvisory, _Launch]]:
@@ -520,11 +563,72 @@ def _read(path: Path) -> str | None:
         return None
 
 
-def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
+#: The publisher and extension manifests read at any depth (`surfaces.mcp_config_files`).
+_DIALECT_NAMES = frozenset({"gemini-extension.json", "manifest.json", "server.json"})
+
+
+def _candidates(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> Iterator[tuple[Path, str]]:
+    """`container_image_pins`' candidates, and the other clients' MCP configs as
+    kind `mcp-dialect`: each client's own file at the root, and the publisher and
+    extension manifests at any depth, which `_mcp_dialects` reads; then every client's
+    user MCP config under `include_user_config`. Under `surface_scope="machine"` the
+    user's and the machine-wide MCP configs alone, and no walk."""
+    project, user, system = surfaces.scope_reach(include_user_config, surface_scope)
+    if project:
+        at_root = set(surfaces.mcp_config_files(project_root, reach="root"))
+        for dirpath, dirnames, filenames in os.walk(project_root):
+            dirnames[:] = kept_dirs(dirpath, dirnames, project_root)
+            for name in sorted(filenames):
+                path = Path(dirpath) / name
+                kind = _kind(name)
+                if kind != "json" and (path in at_root or name in _DIALECT_NAMES or name.endswith(".mcpb")):
+                    kind = "mcp-dialect"
+                if kind is not None:
+                    yield path, kind
+    if user or system:
+        for located in surfaces.host_mcp_files(user=user, system=system):
+            yield located.path, "mcp-dialect"
+
+
+def _dialect_findings(project_root: Path, path: Path, feed: AdvisoryFeed, index: _Index,
+                      scanned: set[str]) -> list[Finding]:
+    """The findings of one config in another client's dialect (see `_dialect_launches`)."""
+    config = load_mcp_config(path)
+    if config is None:
+        return []
+    rel = shown_path(path, project_root)
+    if rel in scanned:
+        return []  # a user file that is the project's own (the scanned root is the home)
+    scanned.add(rel)
+    per: dict[LaunchAdvisory, list[_Launch]] = {}
+    servers: dict[int, str] = {}
+    seen: set[tuple[int, str, int | None]] = set()
+    for entry, launch, server in _dialect_launches(config, index):
+        mark = (id(entry), launch.key or launch.shown, launch.line)
+        if mark not in seen:
+            seen.add(mark)
+            per.setdefault(entry, []).append(launch)
+            servers.setdefault(id(launch), server)
+    unplaced: list[tuple[Finding, object, str | None]] = []
+    for entry, launches in per.items():
+        decided = _decide(rel, path.name, feed, entry, launches)
+        if decided is not None:
+            finding, launch = decided
+            unplaced.append((finding, launch.key or "", servers.get(id(launch))))
+    return config.place(unplaced)
+
+
+def scan(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> tuple[list[Finding], set[str]]:
     """Report launched MCP servers, binaries and images an NVD advisory lists as affected.
 
     Args:
         project_root: The root directory of the project to scan.
+        include_user_config: Also read every client's user MCP config the surface table lists.
+        surface_scope: `machine` reads the user's and the machine-wide MCP configs alone.
 
     Returns:
         A tuple of (list of findings, set of scanned file relative paths).
@@ -535,7 +639,10 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     index = _index(feed.launch)
     findings: list[Finding] = []
     scanned: set[str] = set()
-    for path, kind in _candidates(project_root):
+    for path, kind in _candidates(project_root, include_user_config, surface_scope):
+        if kind == "mcp-dialect":
+            findings.extend(_dialect_findings(project_root, path, feed, index, scanned))
+            continue
         text = _read(path)
         if text is None:
             continue

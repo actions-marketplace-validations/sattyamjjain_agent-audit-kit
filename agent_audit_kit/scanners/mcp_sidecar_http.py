@@ -57,7 +57,7 @@ import re
 from pathlib import Path
 
 from agent_audit_kit.models import Finding
-from agent_audit_kit.scanners._helpers import in_skip_dir, find_line_number, make_finding
+from agent_audit_kit.scanners._helpers import in_skip_dir, find_line_number, make_finding, read_text_refusing
 
 NOAUTH_RULE = "AAK-MCP-SIDECAR-NOAUTH-001"
 REBIND_RULE = "AAK-MCP-SIDECAR-REBIND-001"
@@ -223,7 +223,7 @@ def _iter_source_files(project_root: Path):
         try:
             if path.stat().st_size > _MAX_BYTES:
                 continue
-            yield path, path.read_text(encoding="utf-8", errors="ignore")
+            yield path, read_text_refusing(path, _MAX_BYTES, errors="ignore")
         except OSError:  # pragma: no cover - unreadable file
             continue
 
@@ -247,7 +247,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     scanned: set[str] = set()
 
     for path, text in _iter_source_files(project_root):
-        scanned.add(str(path.relative_to(project_root)))
+        scanned.add(path.relative_to(project_root).as_posix())
         if not _MCP_IDENTITY_RE.search(text):
             continue
         if not _LISTEN_RE.search(text):
@@ -260,7 +260,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
         if not routes:
             continue
 
-        rel = str(path.relative_to(project_root))
+        rel = path.relative_to(project_root).as_posix()
         has_request_auth = bool(_REQUEST_AUTH_RE.search(text))
         has_ambient_auth = bool(_AMBIENT_AUTH_RE.search(text))
         listen_line = find_line_number(text, ".listen(") or find_line_number(text, "run(")

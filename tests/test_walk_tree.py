@@ -30,6 +30,8 @@ from typing import Any, Callable
 
 import pytest
 
+from _os_legs import home_env
+
 from agent_audit_kit.engine import run_scan
 from agent_audit_kit.models import ScanResult
 from agent_audit_kit.scanners import _helpers
@@ -235,6 +237,35 @@ def test_a_worker_that_cannot_start_leaves_parses_and_walks_in_place(
         "@mcp.tool()\ndef fetch(url):\n    return requests.get(url).text\n"
     )
     assert run_scan(tmp_path).scanner_failures == []
+
+
+def test_the_worker_starts_where_256_mib_is_refused_as_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CPython on Windows takes a stack size only below 256 MiB (thread_nt.h), so the
+    worker never started there and every walk ran under the default limit. Here the
+    size is refused as Windows refuses it; the worker starts with the next size, a
+    walk recurses past the default limit on it, and the size is put back."""
+    real = threading.stack_size
+    taken: list[int] = []
+
+    def windows_stack_size(*size: int) -> int:
+        if size and size[0] >= 256 * 1024 * 1024:
+            raise ValueError("size not valid: %d bytes" % size[0])
+        if size and size[0]:
+            taken.append(size[0])
+        return real(*size)
+
+    monkeypatch.setattr(_helpers, "_parse_worker", None)
+    monkeypatch.setattr(_helpers, "_WALK_ON_WORKER", True)
+    monkeypatch.setattr(threading, "stack_size", windows_stack_size)
+    size = real()
+    worker = _helpers._large_stack_worker()
+    try:
+        assert worker is not None and taken == [255 * 1024 * 1024]
+        assert real() == size
+        assert walk_tree(_recurse, WALK_RECURSION_LIMIT - 500) == WALK_RECURSION_LIMIT - 500
+    finally:
+        if worker is not None:
+            worker.shutdown(wait=False)
 
 
 def test_threads_parsing_for_the_first_time_at_once_start_one_worker(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -611,7 +642,7 @@ def test_an_expression_past_the_raised_limit_is_refused_per_file_never_a_crash(t
     out = subprocess.run(
         [sys.executable, "-c", textwrap.dedent(_PAST_THE_LIMIT), str(tmp_path), "9000"],
         capture_output=True, text=True, timeout=600, cwd=ROOT,
-        env={"PYTHONPATH": str(ROOT), "PATH": "", "HOME": tempfile.mkdtemp(prefix="aak-home-")},
+        env={"PYTHONPATH": str(ROOT), "PATH": "", **home_env(tempfile.mkdtemp(prefix="aak-home-"))},
     )
     assert out.returncode == 0, (out.returncode, out.stderr[-1000:])
     failures = json.loads(out.stdout)

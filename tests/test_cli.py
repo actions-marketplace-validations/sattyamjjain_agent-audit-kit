@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 
 import pytest
+
+from _os_legs import set_home
 from click.testing import CliRunner
 
 from agent_audit_kit import __version__
@@ -115,7 +117,7 @@ def test_ci_flag_sets_fail_on_high(tmp_path: Path) -> None:
 def test_format_json_valid(tmp_path: Path) -> None:
     """--format json should produce valid JSON output."""
     _write_vulnerable_mcp(tmp_path)
-    result = runner.invoke(cli, ["scan", str(tmp_path), "--format", "json"])
+    result = runner.invoke(cli, ["scan", str(tmp_path), "--format", "json", "--fail-on", "none"])
     assert result.exit_code == 0
     data = json.loads(result.output)
     assert "findings" in data
@@ -167,7 +169,7 @@ def test_rules_filter_runs_only_specified(tmp_path: Path) -> None:
     _write_vulnerable_mcp(tmp_path)
     result = runner.invoke(
         cli,
-        ["scan", str(tmp_path), "--format", "json", "--rules", "AAK-MCP-001"],
+        ["scan", str(tmp_path), "--format", "json", "--rules", "AAK-MCP-001", "--fail-on", "none"],
     )
     assert result.exit_code == 0
     data = json.loads(result.output)
@@ -419,7 +421,7 @@ def _discover_json(args: list[str]) -> dict:
 def _empty_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
+    set_home(monkeypatch, home)
     return home
 
 
@@ -440,6 +442,49 @@ def test_discover_path_reads_project_configs(
     assert by_name["Claude Code"]["mcp_server_count"] == 2
     assert by_name["Cursor"]["mcp_server_count"] == 1
     assert by_name["Cursor"]["config_files"] == [str(project.resolve() / ".cursor" / "mcp.json")]
+
+
+def test_discover_path_lists_gemini_claude_desktop_kiro_and_roo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Gemini CLI had no project path, Claude Desktop no row, Kiro was looked for
+    at `.kiro/mcp.json` and Roo Code's rules were taken for a file; the files in Roo
+    Code's rules folder are read now and listed as scanned. A client file no reader
+    covers yet is listed under `not_scanned_files`."""
+    _empty_home(tmp_path, monkeypatch)
+    project = tmp_path / "project"
+    one = json.dumps({"mcpServers": {"a": {"command": "x"}}})
+    for rel in (".gemini/settings.json", "claude_desktop_config.json", ".kiro/settings/mcp.json", ".roo/mcp.json"):
+        (project / rel).parent.mkdir(parents=True, exist_ok=True)
+        (project / rel).write_text(one)
+    (project / ".roo" / "rules").mkdir()
+    (project / ".roo" / "rules" / "style.md").write_text("Use tabs.\n")
+    (project / ".roorules").write_text("Use tabs.\n")
+    (project / ".goose").mkdir()
+    (project / ".goose" / "config.json").write_text(one)
+
+    payload = _discover_json([str(project)])
+
+    root = project.resolve()
+    by_name = {a["name"]: a for a in payload["agents"]}
+    assert set(by_name) == {"Gemini CLI", "Claude Desktop", "Kiro", "Roo Code", "Goose"}
+    assert by_name["Gemini CLI"]["config_files"] == [str(root / ".gemini" / "settings.json")]
+    assert by_name["Claude Desktop"]["config_files"] == [str(root / "claude_desktop_config.json")]
+    assert by_name["Kiro"]["config_files"] == [str(root / ".kiro" / "settings" / "mcp.json")]
+    assert by_name["Roo Code"]["config_files"] == [
+        str(root / ".roo" / "mcp.json"), str(root / ".roo" / "rules" / "style.md"), str(root / ".roorules"),
+    ]
+    assert by_name["Goose"]["config_files"] == []
+    assert by_name["Goose"]["not_scanned_files"] == [str(root / ".goose" / "config.json")]
+    scanned = {name: a for name, a in by_name.items() if name != "Goose"}
+    assert {name: a["mcp_server_count"] for name, a in scanned.items()} == dict.fromkeys(scanned, 1)
+    assert all(a["not_scanned_files"] == [] for a in scanned.values())
+
+    text = runner.invoke(cli, ["discover", str(project)])
+    assert text.exit_code == 0, text.output
+    assert f"{root / '.goose' / 'config.json'} (found; AAK does not read it as Goose config yet)" in text.output
+    assert f"    {root / '.roo' / 'mcp.json'}\n" in text.output
+    assert f"    {root / '.roorules'}\n" in text.output
 
 
 def test_discover_path_keeps_home_configs(
@@ -466,7 +511,8 @@ def test_discover_without_path_ignores_the_cwd_project(
     (project / ".mcp.json").write_text(json.dumps({"mcpServers": {"a": {}}}))
     monkeypatch.chdir(project)
 
-    assert _discover_json([]) == {"count": 0, "agents": []}
+    payload = _discover_json([])
+    assert (payload["count"], payload["agents"], payload["clients"]) == (0, [], [])
 
 
 def test_discover_nonexistent_path_exits_2(tmp_path: Path) -> None:

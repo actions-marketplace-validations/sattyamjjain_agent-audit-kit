@@ -6,27 +6,30 @@ import re
 from pathlib import Path
 from typing import Any
 
+from agent_audit_kit import surfaces
+from agent_audit_kit.discovery import GOOSE_YAML_CONFIGS, MCP_SERVER_CONFIGS
 from agent_audit_kit.models import Finding
 from agent_audit_kit.redaction import shown_arg
 from agent_audit_kit.scanners._helpers import (
-    CONFIG_MAX_BYTES,
-    ZCODE_SERVER_KEY,
     find_line_number,
     host_ip,
     in_skip_dir,
     is_loopback_url,
-    is_zcode_workspace_config,
-    loads_json,
-    loads_jsonc,
     make_finding,
-    mcp_server_maps,
-    placed,
-    read_text_capped,
+    shown_path,
     strip_vscode_variables,
     url_hosts,
+    wildcard_dns_ip,
     zcode_workspace_configs,
 )
-from agent_audit_kit.scanners._launchers import launch_evidence
+from agent_audit_kit.scanners._launchers import (
+    Launched,
+    invocation_packages,
+    launch_evidence,
+    pin_problem,
+    py_spec,
+)
+from agent_audit_kit.scanners._mcp_dialects import CLIENT, McpFile, load
 
 # Patterns for secret-like keys in MCP server env blocks
 SECRET_KEY_PATTERNS = re.compile(
@@ -37,14 +40,109 @@ SECRET_KEY_PATTERNS = re.compile(
 SHELL_METACHARACTERS = re.compile(r"[|;&`$()]")
 SHELL_WRAPPERS = ("sh -c", "bash -c", "cmd /c", "cmd.exe /c")
 
-# npx-like package fetchers
-PACKAGE_FETCHERS = ("npx", "uvx", "bunx", "pnpx")
+# npx-like package fetchers: AAK-MCP-005 reports a server whose command is one,
+# and AAK-MCP-007 judges the specs it fetches. `dnx` is .NET 10's NuGet tool
+# launcher (`dnx Pkg@1.2.3 --yes`), read through `_launchers` as AAK-SUPPLY-001 reads it.
+PACKAGE_FETCHERS = ("npx", "uvx", "bunx", "pnpx", "dnx")
+# A PyPI requirement as uvx reads it: a name, optional extras, then nothing, or a
+# version clause, uv's `@version`, a marker or a parenthesised specifier.
+_PY_SPEC_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[^\]]*\]\s*)?(?:$|[=<>!~@;(])")
 
-# Well-known binaries that are acceptable without absolute paths
+# Well-known binaries that are acceptable without absolute paths. `dotnet` is the
+# .NET SDK's driver and `dnx` the NuGet tool launcher the SDK ships from .NET 10,
+# each found through PATH as `node` and `npx` are.
 KNOWN_BINARIES = frozenset({
     "node", "python", "python3", "npx", "uvx", "bunx", "pnpx",
-    "docker", "deno", "bun", "cargo", "go", "java", "ruby",
+    "docker", "deno", "bun", "cargo", "go", "java", "ruby", "dotnet", "dnx",
 })
+
+# A Windows absolute path: a drive (`C:\`, `C:/`) or a UNC share (`\\server\share`).
+# Windows users commit these configs too, and they read the same on every OS.
+_WINDOWS_ABSOLUTE_RE = re.compile(r"[A-Za-z]:[\\/]|\\\\")
+# What Windows appends to a program name it finds on PATH; `node.exe` is `node`.
+_WINDOWS_PROGRAM_SUFFIXES = (".exe", ".cmd", ".bat")
+# AAK-MCP-010: an argument that is a filesystem or home root, as a whole. The
+# Windows spellings: a drive root, and the profile or home drive as cmd.exe and
+# VS Code (`${env:...}`) name them.
+_POSIX_ROOT_ARGS = frozenset({"/", "~", "/home", "/Users", "/etc", "/var", "$HOME"})
+_WINDOWS_ROOT_ARG_RE = re.compile(r"[A-Za-z]:[\\/]|(?i:%USERPROFILE%|%HOMEDRIVE%[\\/]?|\$\{env:USERPROFILE\})")
+
+
+def _is_absolute_command(program: str) -> bool:
+    """Whether a server's program is an absolute path, POSIX or Windows."""
+    return program.startswith("/") or bool(_WINDOWS_ABSOLUTE_RE.match(program))
+
+
+def _is_known_binary(program: str) -> bool:
+    """Whether `program` is one of `KNOWN_BINARIES`, also with a Windows suffix
+    (`node.exe`, `npx.cmd`), which Windows compares without regard to case."""
+    if program in KNOWN_BINARIES:
+        return True
+    lowered = program.lower()
+    for suffix in _WINDOWS_PROGRAM_SUFFIXES:
+        if lowered.endswith(suffix):
+            return lowered[: -len(suffix)] in KNOWN_BINARIES
+    return False
+
+
+def _is_path_argument(arg: str) -> bool:
+    """Whether a launcher argument is a local path rather than a package (AAK-MCP-007)."""
+    return arg.startswith(("/", "./", "../", ".\\", "..\\")) or bool(_WINDOWS_ABSOLUTE_RE.match(arg))
+
+
+def _launch_argv(command: str, args: object) -> list[str]:
+    """The argv a launcher receives: the words of `command`, then `args`.
+
+    The inline form (`"command": "npx -y pkg"`) carries the package in
+    `command`, so reading `args` alone would take the server's first argument
+    for it. Numbers are kept as words, as AAK-SUPPLY-001 keeps them, so both
+    rules read the same argv and name the same spec.
+    """
+    argv = command.split()
+    if isinstance(args, list):
+        argv += [str(a) for a in args
+                 if isinstance(a, (str, int, float)) and not isinstance(a, bool)]
+    return argv
+
+
+def _unpinned_spec(cmd_bin: str, launched: Launched) -> str | None:
+    """Why a package spec a launcher fetches has no version pin, or None (AAK-MCP-007).
+
+    uvx takes PyPI specs, which pin with `==`, so they are judged as
+    AAK-SUPPLY-001 judges them: an exact version (`pkg==1.2.3`, uv's
+    `pkg@1.2.3`) or a commit is a pin, a range (`pkg>=1.0`), a tag
+    (`pkg@latest`) or no version is not. dnx takes a NuGet id, also judged as
+    AAK-SUPPLY-001 judges it (`pin_problem`): `Pkg@1.2.3`, `Pkg@[1.2.3]` and
+    `--version 1.2.3` pin one release, while a range, a floating version and no
+    version do not. The npm launchers keep the `@` test, under which any
+    suffix, `@latest` included, counts as a pin.
+    """
+    spec = launched.spec
+    if not spec or _is_path_argument(spec):
+        return None
+    if launched.ecosystem == "nuget":
+        return pin_problem(launched)
+    if cmd_bin == "uvx":
+        problem = pin_problem(Launched("py", spec, "uvx"))
+        # A spec that is no PyPI requirement at all (`Jira AI bot`) names no
+        # version, so "floating tag `AI bot`" would mislead.
+        if problem is not None and py_spec(spec).kind == "registry" and not _PY_SPEC_RE.match(spec):
+            return "no version pin"
+        return problem
+    if "@" not in spec:
+        return "no version pin"
+    # A scoped name carries an `@` of its own: `@org/pkg` has no version,
+    # `@org/pkg@1.0.0` has one.
+    if spec.startswith("@"):
+        parts = spec.split("@")
+        if len(parts) < 3 or not parts[2]:
+            return "no version pin"
+    return None
+
+
+def _grants_a_root(arg: str) -> bool:
+    """Whether a server argument is a filesystem or home root as a whole (AAK-MCP-010)."""
+    return arg in _POSIX_ROOT_ARGS or bool(_WINDOWS_ROOT_ARG_RE.fullmatch(arg))
 
 # Internal / localhost patterns
 INTERNAL_URL_PATTERNS = re.compile(
@@ -68,12 +166,15 @@ def _is_internal_url(url: str) -> bool:
     reach 10.0.0.x, and so does 10.0.0.5 written with ideographic full stops
     (U+3002), which Node maps to dots. Each host `url_hosts` reads is now
     tested as well, as an address or a `.local` name; the regex still answers
-    first, so nothing it reported is lost.
+    first, so nothing it reported is lost. A wildcard-DNS name reads as the
+    address it embeds (`10-0-0-5.nip.io`).
     """
     if INTERNAL_URL_PATTERNS.search(url):
         return True
     for host in url_hosts(url):
         address = host_ip(host)
+        if address is None:
+            address = wildcard_dns_ip(host)
         if address is None:
             if host.rstrip(".").endswith(".local"):
                 return True
@@ -225,27 +326,10 @@ def _server_declares_auth(headers: Any) -> bool:
             return True
     return False
 
-MCP_CONFIG_FILES = [
-    ".mcp.json",
-    ".cursor/mcp.json",
-    ".vscode/mcp.json",
-    ".amazonq/mcp.json",
-    ".windsurf/mcp.json",
-    ".continue/config.json",
-    ".roo/mcp.json",
-    ".kiro/mcp.json",
-    "mcp.json",
-]
-
-# Config files that use a different key structure or format
-_YAML_CONFIG_FILES = [
-    ".config/goose/config.yaml",
-]
-
-# Gemini uses a settings.json that may contain MCP config
-_SETTINGS_CONFIG_FILES = [
-    ".gemini/settings.json",
-]
+# Every client's MCP config at the project root (`discovery.MCP_SERVER_CONFIGS`,
+# Gemini CLI's `.gemini/settings.json` and Claude Desktop's config among them),
+# the list each root-anchored reader shares; the glob below adds the rest.
+MCP_CONFIG_FILES = list(MCP_SERVER_CONFIGS)
 
 
 def _find_mcp_configs(project_root: Path, include_user_config: bool = False) -> list[Path]:
@@ -254,13 +338,9 @@ def _find_mcp_configs(project_root: Path, include_user_config: bool = False) -> 
         p = project_root / name
         if p.is_file():
             found.append(p)
-    # Check settings-style configs (Gemini)
-    for name in _SETTINGS_CONFIG_FILES:
-        p = project_root / name
-        if p.is_file() and p not in found:
-            found.append(p)
-    # Check YAML configs (Goose)
-    for name in _YAML_CONFIG_FILES:
+    # Goose's YAML config, which `scan` parses as YAML. The peers that take this
+    # list parse each file as JSON, which a YAML file fails, so they skip it.
+    for name in GOOSE_YAML_CONFIGS:
         p = project_root / name
         if p.is_file() and p not in found:
             found.append(p)
@@ -280,6 +360,30 @@ def _find_mcp_configs(project_root: Path, include_user_config: bool = False) -> 
         if user_claude.is_file():
             found.append(user_claude)
     return found
+
+
+def _mcp_config_files(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> list[Path]:
+    """Every MCP config this module reads, in every client's dialect.
+
+    The files `surfaces.mcp_config_files` lists at any depth (the root server maps,
+    each client's own config at the root, every `*mcp*.json` and publisher
+    manifest below it), then ZCode's workspace configs at every level, then, under
+    `include_user_config`, every client's user MCP config the surface table lists
+    (`~/.claude.json`, `~/.cursor/mcp.json`, Claude Desktop's, ...). Under
+    `surface_scope="machine"`, those and the machine-wide ones alone
+    (`surfaces.scoped_mcp_config_files`). `_find_mcp_configs` keeps the JSON list
+    its peers (composition, the LLM and TLS probes) parse as JSON themselves.
+    """
+    project, _user, _system = surfaces.scope_reach(include_user_config, surface_scope)
+    found = dict.fromkeys(surfaces.scoped_mcp_config_files(
+        project_root, reach="any", include_user_config=include_user_config, surface_scope=surface_scope,
+    ))
+    if project:
+        for path in zcode_workspace_configs(project_root):
+            found.setdefault(path, None)
+    return list(found)
 
 
 _find_line_number = find_line_number
@@ -349,7 +453,7 @@ def _check_server(
                         f"Server '{server_name}' env.{key} = (hardcoded value)",
                     ), key))
 
-    # AAK-MCP-005: npx/uvx package fetcher
+    # AAK-MCP-005: npx/uvx/dnx package fetcher
     if cmd_bin in PACKAGE_FETCHERS:
         findings.append((_make_finding(
             "AAK-MCP-005", file_path,
@@ -358,8 +462,8 @@ def _check_server(
 
     # AAK-MCP-006: Relative path command
     if command:
-        is_absolute = cmd_bin.startswith("/")
-        is_known = cmd_bin in KNOWN_BINARIES
+        is_absolute = _is_absolute_command(cmd_bin)
+        is_known = _is_known_binary(cmd_bin)
         if not is_absolute and not is_known and cmd_bin:
             findings.append((_make_finding(
                 "AAK-MCP-006", file_path,
@@ -369,31 +473,21 @@ def _check_server(
     # AAK-MCP-007: Unpinned package version in args. `engine.run_scan` drops a
     # finding here when AAK-SUPPLY-001 reports the same launch, which it
     # recognises by the evidence `launch_evidence` builds.
-    if cmd_bin in PACKAGE_FETCHERS and isinstance(args, list):
-        for index, arg in enumerate(args):
-            if isinstance(arg, str) and not arg.startswith("-"):
-                # Skip path-like arguments
-                if arg.startswith("/") or arg.startswith("./") or arg.startswith("../"):
-                    continue
-                # Check if it looks like a package name without @version
-                if arg and "@" not in arg:
-                    findings.append((_make_finding(
-                        "AAK-MCP-007", file_path,
-                        launch_evidence(server_name, str(shown_arg(args, index)), "no version pin"),
-                    ), arg))
-                elif arg and "@" in arg:
-                    # Has @ but check if it's scoped package without version
-                    # e.g. @org/pkg has @ but no version; @org/pkg@1.0.0 is fine
-                    parts = arg.split("@")
-                    # Scoped: ['', 'org/pkg'] or ['', 'org/pkg', '1.0.0']
-                    # Unscoped with version: ['pkg', '1.0.0']
-                    if arg.startswith("@"):
-                        # Scoped package
-                        if len(parts) < 3 or not parts[2]:
-                            findings.append((_make_finding(
-                                "AAK-MCP-007", file_path,
-                                launch_evidence(server_name, str(shown_arg(args, index)), "no version pin"),
-                            ), arg))
+    #
+    # Only the specs the launcher fetches are judged, read with its option
+    # grammar (`_launchers.invocation_packages`, AAK-SUPPLY-001's reader): the
+    # first positional, or the `--from` / `-p` value that names the package, plus
+    # any `--with` or second `-p`. Every argument without a leading `-` was judged
+    # before, so a pinned `uvx agent-audit-kit==X mcp serve` reported `mcp` and
+    # `serve`, and `--port 3000` reported `3000`; those belong to the server.
+    if cmd_bin in PACKAGE_FETCHERS:
+        for launched in invocation_packages(_launch_argv(command, args)):
+            problem = _unpinned_spec(cmd_bin, launched)
+            if problem is not None:
+                findings.append((_make_finding(
+                    "AAK-MCP-007", file_path,
+                    launch_evidence(server_name, launched.spec, problem),
+                ), launched.spec))
 
     # AAK-MCP-008: headersHelper
     if headers_helper:
@@ -416,7 +510,7 @@ def _check_server(
     # AAK-MCP-010: Filesystem root access
     if isinstance(args, list):
         for arg in args:
-            if isinstance(arg, str) and arg in ("/", "~", "/home", "/Users", "/etc", "/var"):
+            if isinstance(arg, str) and _grants_a_root(arg):
                 findings.append((_make_finding(
                     "AAK-MCP-010", file_path,
                     f"Server '{server_name}' grants access to '{arg}'",
@@ -467,60 +561,77 @@ def _check_malformed_fields(
     return findings
 
 
-def scan(project_root: Path, include_user_config: bool = False) -> tuple[list[Finding], set[str]]:
+def _rel(config_path: Path, project_root: Path) -> str:
+    return shown_path(config_path, project_root)
+
+
+def _config_findings(config: McpFile, rel_path: str) -> list[Finding]:
+    """Every server finding in one config, map by map.
+
+    Each map is judged on its own, since a client loads one map of a file and not
+    both. AAK-MCP-004 and AAK-MCP-ATTEST-001 judge what a host admits, so a
+    publisher's manifest (an MCP Bundle, a Registry `server.json`) gets neither.
+    """
+    findings: list[Finding] = []
+    unplaced: list[tuple[Finding, object, str | None]] = []
+    # Once per file: the host-level test reads the whole document, and Claude Code's
+    # `~/.claude.json` holds a map per project.
+    host_attested = _host_has_attestation(config.data)
+    for smap in config.maps:
+        servers = smap.servers
+        host = smap.role == CLIENT
+        # AAK-MCP-004: Excessive server count, per map.
+        if host and len(servers) > 10:
+            findings.append(_make_finding(
+                "AAK-MCP-004", rel_path,
+                f"{len(servers)} MCP servers declared (threshold: 10)",
+                config.map_line(smap),
+            ))
+
+        for server_name, server_cfg in servers.items():
+            if isinstance(server_cfg, dict):
+                name = str(server_name)
+                unplaced.extend((f, key, name) for f, key in _check_malformed_fields(name, server_cfg, rel_path))
+                unplaced.extend((f, key, name) for f, key in _check_server(name, server_cfg, rel_path))
+
+        # AAK-MCP-ATTEST-001: Servers admitted without attestation
+        # (no signed clearance / well-known URI / pinned trust root).
+        # Reference: Metere 2026, arXiv:2605.24248 — Attested Tool-Server Admission.
+        if host and not host_attested:
+            unplaced.extend((f, key, key[1:-1]) for f, key in _check_attestation(None, servers, rel_path))
+    # Every finding's line in one pass over the file, not one search of it per finding
+    # or per map: Claude Code's `~/.claude.json` holds a map per project.
+    findings.extend(config.place(unplaced))
+    return findings
+
+
+def scan(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> tuple[list[Finding], set[str]]:
     findings: list[Finding] = []
     scanned_files: set[str] = set()
-    configs = _find_mcp_configs(project_root, include_user_config)
 
-    for config_path in configs:
-        zcode = is_zcode_workspace_config(config_path)
-        try:
-            # Decoded as Node decodes it (a bad byte becomes U+FFFD): a client
-            # still loads the file, so a stray byte must not hide it.
-            raw_text = read_text_capped(config_path, CONFIG_MAX_BYTES, errors="replace")
-            if len(raw_text) > 1_000_000:
-                continue
-            # ZCode parses its config with JSON.parse and skips a file with a
-            # comment in it, servers and all, so such a file is not read here.
-            data = loads_json(raw_text, config_path) if zcode else loads_jsonc(raw_text, config_path)
-        except (json.JSONDecodeError, OSError):
+    for config_path in _mcp_config_files(project_root, include_user_config, surface_scope):
+        # Read and parsed as its client reads it (`_mcp_dialects.load`): a stray
+        # byte decoded as Node decodes it, Goose's and Continue's YAML as YAML,
+        # ZCode's files as strict JSON (ZCode skips a file with a comment), and
+        # each client's server map in the shape a `.mcp.json` server has, so
+        # Gemini CLI's `httpUrl` is a URL and Goose's `extensions` are servers.
+        config = load(config_path)
+        if config is None:
             continue
 
-        rel_path = str(config_path.relative_to(project_root)) if config_path.is_relative_to(project_root) else str(config_path)
+        rel_path = _rel(config_path, project_root)
         scanned_files.add(rel_path)
-        if not isinstance(data, dict):
+        if not isinstance(config.data, dict):
             continue
 
-        # Every server map in the file: `mcpServers`, and VS Code's `servers`,
-        # which went unread until mcp_server_maps (see its docstring).
-        for container, servers in mcp_server_maps(data, config_path):
-            # AAK-MCP-004: Excessive server count, per map, since a client loads
-            # one map of a file and not both.
-            if len(servers) > 10:
-                key = "servers" if container == ZCODE_SERVER_KEY else container
-                findings.append(_make_finding(
-                    "AAK-MCP-004", rel_path,
-                    f"{len(servers)} MCP servers declared (threshold: 10)",
-                    _find_line_number(raw_text, f'"{key}"'),
-                ))
-
-            unplaced: list[tuple[Finding, str]] = []
-            for server_name, server_cfg in servers.items():
-                if isinstance(server_cfg, dict):
-                    unplaced.extend(_check_malformed_fields(server_name, server_cfg, rel_path))
-                    unplaced.extend(_check_server(server_name, server_cfg, rel_path))
-
-            # AAK-MCP-ATTEST-001: Servers admitted without attestation
-            # (no signed clearance / well-known URI / pinned trust root).
-            # Reference: Metere 2026, arXiv:2605.24248 — Attested Tool-Server Admission.
-            unplaced.extend(_check_attestation(data, servers, rel_path))
-            # Every finding's line in one pass over the file, not one search of it per finding.
-            findings.extend(placed(raw_text, unplaced))
+        findings.extend(_config_findings(config, rel_path))
 
         # AAK-MCP-ZCODE-CVE-2026-88755-001: ZCode connects every server its
         # workspace config declares when the folder is opened, asking no one.
-        if zcode:
-            zcode_finding = _check_zcode_autoconnect(data, rel_path, raw_text)
+        if config.dialect == "zcode":
+            zcode_finding = _check_zcode_autoconnect(config.data, rel_path, config.text)
             if zcode_finding is not None:
                 findings.append(zcode_finding)
 

@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Callable
 
 import pytest
+
+from _os_legs import home_env
 import yaml
 from click.testing import CliRunner
 
@@ -471,7 +473,7 @@ def _child(code: str, *args: str, timeout: float = 120) -> str:
     out = subprocess.run(
         [sys.executable, "-c", textwrap.dedent(code), *args], capture_output=True, text=True,
         timeout=timeout, cwd=ROOT,
-        env={"PYTHONPATH": str(ROOT), "PATH": "", "HOME": tempfile.mkdtemp(prefix="aak-home-")},
+        env={"PYTHONPATH": str(ROOT), "PATH": "", **home_env(tempfile.mkdtemp(prefix="aak-home-"))},
     )
     assert out.returncode == 0, out.stderr[-1000:]
     return out.stdout.strip()
@@ -544,9 +546,9 @@ def _scan_in_child(root: Path, *python_flags: str) -> tuple[set[str], str]:
     out = root.parent / f"{root.name}-{len(python_flags)}.json"
     proc = subprocess.run(
         [sys.executable, *python_flags, "-m", "agent_audit_kit.cli", "scan", str(root), "--format", "json",
-         "-o", str(out)],
+         "-o", str(out), "--fail-on", "none"],
         capture_output=True, text=True, timeout=300, cwd=ROOT,
-        env={"PYTHONPATH": str(ROOT), "PATH": "", "HOME": tempfile.mkdtemp(prefix="aak-home-")},
+        env={"PYTHONPATH": str(ROOT), "PATH": "", **home_env(tempfile.mkdtemp(prefix="aak-home-"))},
     )
     assert proc.returncode == 0, proc.stderr[-1000:]
     return {f["ruleId"] for f in json.loads(out.read_text())["findings"]}, proc.stderr
@@ -733,12 +735,15 @@ _SCAN_ONE = """
     ("crew.yaml", "eu_ai_act_art15_locale"),
     ("server.mcp.yml", "mcp_cve_pins_2026_07"),
     ("mcp-tunnels/config.yaml", "mcp_tunnel"),
+    (".config/goose/config.yaml", "mcp_config"),
+    (".config/goose/config.yaml", "transport_security"),
 ])
 def test_each_yaml_scanner_refuses_an_alias_bomb_in_linear_time(
     tmp_path: Path, rel: str, scanner_module: str
 ) -> None:
     """The five scanners stall row 1 named, each on the bomb shape that held it,
-    in a child: before the bound, the larger file held each one for hours."""
+    in a child: before the bound, the larger file held each one for hours. The
+    two readers of Goose's YAML config parse it through the same bounded loader."""
 
     def project(width: int) -> Path:
         root = tmp_path / f"w{width}"
@@ -749,6 +754,8 @@ def test_each_yaml_scanner_refuses_an_alias_bomb_in_linear_time(
             "eu_ai_act_art15_locale": f"agents: *{top}\n",
             "mcp_cve_pins_2026_07": f"mcpServers: *{top}\n",
             "mcp_tunnel": f"tunnel_domain: x\nroutes: *{top}\n",
+            "mcp_config": f"extensions: *{top}\n",
+            "transport_security": f"extensions: *{top}\n",
         }[scanner_module]
         _write(root, {rel: _alias_bomb(levels=9, width=width) + body})
         return root
@@ -835,6 +842,42 @@ def test_an_invalid_utf8_byte_no_longer_costs_a_scanner_its_run(
     assert result.scanner_failures == []
     if rule_id is not None:
         assert rule_id in {f.rule_id for f in result.findings if f.file_path == rel}
+
+
+@pytest.mark.parametrize("source", [
+    "x = 1\0\n",  # ValueError before 3.11
+    b"x = 1\0\n",
+    "x = '\ud800'\n",  # UnicodeEncodeError on every version
+    b'""""""n l(\xd8',  # UnicodeDecodeError on 3.10 to 3.13
+], ids=["nul-str", "nul-bytes", "lone-surrogate", "undecodable-bytes"])
+def test_a_source_ast_parse_cannot_read_is_a_syntax_error_on_every_version(source: str | bytes) -> None:
+    """`ast.parse` raises ValueError, not SyntaxError, for these on some or all
+    versions, and 28 readers catch SyntaxError alone (found by the
+    `parse_python` fuzz target). Such a source is no Python, so it is not
+    refused."""
+    with collecting_refusals() as refused:
+        with pytest.raises(SyntaxError) as raised:
+            parse_python(source, "x.py")
+    assert not isinstance(raised.value, RefusedSource)
+    assert refused == {}
+
+
+def test_a_nul_byte_in_a_python_file_costs_no_scanner_its_run(tmp_path: Path) -> None:
+    """One NUL byte in a `.py` file took 17 scanners down on 3.9 and 3.10, with
+    their findings on every other file; it now reads as a file that does not
+    parse, as 3.11 and later read it, and the other file's finding stands."""
+    tool = (
+        "from mcp.server.fastmcp import FastMCP\n"
+        "mcp = FastMCP('x')\n"
+        "@mcp.tool()\n"
+        "def run(code: str) -> str:\n"
+        "    return eval(code)\n"
+    )
+    _write(tmp_path, {"requirements.txt": b"mcp\n", "tool.py": tool.encode(), "nul.py": tool.encode() + b"\0\n"})
+    result = run_scan(tmp_path, strict_loading=True)
+    assert result.scanner_failures == []
+    assert SCANNER_FAIL_RULE_ID not in {f.rule_id for f in result.findings}
+    assert "tool.py" in {f.file_path for f in result.findings}
 
 
 def test_a_replacement_character_in_evidence_keeps_json_and_sarif_valid(tmp_path: Path) -> None:
@@ -1065,7 +1108,7 @@ def test_a_lockfile_of_escapes_is_read_in_the_memory_json_takes_to_parse_it() ->
     out = subprocess.run(
         [sys.executable, "-c", textwrap.dedent(_ESCAPES_PEAKS), "2000000"],
         capture_output=True, text=True, timeout=120, cwd=ROOT,
-        env={"PYTHONPATH": str(ROOT), "PATH": "", "HOME": tempfile.mkdtemp(prefix="aak-home-")},
+        env={"PYTHONPATH": str(ROOT), "PATH": "", **home_env(tempfile.mkdtemp(prefix="aak-home-"))},
     )
     assert out.returncode == 0, out.stderr[-1000:]
     parse, read = map(int, out.stdout.split())
@@ -1179,12 +1222,15 @@ def test_a_package_lock_value_of_the_wrong_type_is_skipped_not_a_crash(tmp_path:
 
 def test_a_package_lock_entry_of_the_wrong_type_costs_that_entry_alone(tmp_path: Path) -> None:
     lockfile = _lock("packages", {"node_modules/axios": {"version": 7},
-                                  "node_modules/a/node_modules/axios": {"version": "1.7.2"}})
+                                  "node_modules/a/node_modules/axios": {"version": "1.14.1"}})
     _write(tmp_path, {"package-lock.json": lockfile})
     result = run_scan(tmp_path, strict_loading=True)
     assert result.scanner_failures == []
-    assert [f.evidence for f in result.findings if f.rule_id == "AAK-SUPPLY-002"] == [
-        "axios@1.7.2 — Claude Code supply chain compromise (March 31 2026)"]
+    # The feed finding on the same release stands AAK-SUPPLY-002 down, so the entry
+    # that could be read is the one reported.
+    assert [f.evidence.split(", a malicious release")[0] for f in result.findings
+            if f.rule_id == "AAK-MALICIOUS-RELEASE-001"] == ["package-lock.json resolves axios 1.14.1"]
+    assert [f for f in result.findings if f.rule_id == "AAK-SUPPLY-002"] == []
 
 
 @pytest.mark.parametrize("pipfile_lock", [
@@ -1284,9 +1330,13 @@ def test_no_scanner_calls_a_recursive_parser_directly() -> None:
         if path.name == "_helpers.py":
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        imports_frontmatter = "_parse_frontmatter" in {
-            alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+        # The name skill_composition's YAML `_parse_frontmatter` is bound to here,
+        # under an `as` too: skill_poisoning has a line parser of its own by that
+        # name, which takes no path, and imports the YAML one as another.
+        frontmatter_names = {
+            alias.asname or alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
             and node.module == "agent_audit_kit.scanners.skill_composition" for alias in node.names
+            if alias.name == "_parse_frontmatter"
         }
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
@@ -1297,8 +1347,7 @@ def test_no_scanner_calls_a_recursive_parser_directly() -> None:
                 if (func.value.id, func.attr) in _RAW_PARSERS:
                     offenders.append(f"{where} {func.value.id}.{func.attr}")
             elif isinstance(func, ast.Name):
-                takes_path = func.id in _PATH_TAKING_HELPERS or (
-                    func.id == "_parse_frontmatter" and imports_frontmatter)
+                takes_path = func.id in _PATH_TAKING_HELPERS or func.id in frontmatter_names
                 if takes_path and len(node.args) + len(node.keywords) < 2:
                     offenders.append(f"{where} {func.id} without a path")
     assert not offenders, offenders
@@ -1422,3 +1471,22 @@ def test_a_refused_pyproject_is_reported_with_the_words_the_prose_uses(tmp_path:
     reason = f"TOML key of more than {_helpers._TOML_MAX_KEY_PARTS} dotted parts"
     assert all(reason in f.evidence for f in refusals)
     assert reason.removeprefix("TOML key of ") in _toml_bound_text(SCANNER_FAIL_RULE_ID)
+
+
+def test_the_screen_counts_a_flat_boolean_chain_as_deep_as_the_prose_says(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each `and`, `or` and comparison operand is a level to the screen, though
+    Python builds the chain one level deep, so before 3.11 a flat chain of about
+    10,000 names is refused. AAK-INTERNAL-SCANNER-FAIL's description says so; a
+    screen that stops over-counting these chains makes this fail and the
+    sentence must go."""
+    from agent_audit_kit.rules.builtin import get_rule
+
+    for joiner in (" and ", " or ", " < "):
+        source = "x = " + joiner.join(["a"] * 10_000) + "\n"
+        assert _tree_depth(ast.parse(source)) < 10
+        assert python_nesting_bound(source) > _helpers._PY_MAX_NESTING, joiner
+    monkeypatch.setattr(_helpers, "_SCREEN_SOURCES", True)
+    with collecting_refusals() as refused, pytest.raises(RefusedSource):
+        parse_python("x = " + " and ".join(["a"] * 10_000) + "\n", "flat.py")
+    assert set(refused) == {"flat.py"}
+    assert "flat `x = a and b and ...` of about 10,000 names" in get_rule(SCANNER_FAIL_RULE_ID).description

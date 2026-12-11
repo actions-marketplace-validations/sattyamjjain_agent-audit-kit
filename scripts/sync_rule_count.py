@@ -13,7 +13,7 @@ Exits 1 if the bundle can't be read or the regex anchor isn't found.
 
 Runs as:
     * pre-commit hook (blocks human drift)
-    * .github/workflows/sync-rule-count.yml (auto-commits after rules.json changes)
+    * .github/workflows/sync-rule-count.yml (opens a pull request after rules.json changes)
 
 Usage:
     python scripts/sync_rule_count.py                # uses ./rules.json
@@ -110,9 +110,13 @@ def report_headline_numbers() -> dict[str, str]:
         "rfc9728-n": _n(auth["rfc9728_prm_discovery"]["n"]),
         "noauth-pct": f"{auth['no_authentication']['pct']:g}",
         "noauth-n": _n(auth["no_authentication"]["n"]),
-        "inline-auth-pct": f"{auth['remote_auth_static_credential']['pct']:g}",
-        "inline-auth-n": _n(auth["remote_auth_static_credential"]["n"]),
-        "inline-auth-d": _n(auth["remote_auth_static_credential"]["denominator"]),
+        # Remote configs that set a credential field in the config, over all
+        # remote configs. Up to report v1.6 these keys read a "static credential"
+        # share of 424 of 424, which was 100% only because no config names RFC
+        # 9728 discovery; the report's v1.7 erratum explains the change.
+        "inline-auth-pct": f"{auth['remote_inline_credential']['pct']:g}",
+        "inline-auth-n": _n(auth["remote_inline_credential"]["n"]),
+        "inline-auth-d": _n(auth["remote_inline_credential"]["denominator"]),
         # The second headline. PREVALENCE.md and the distribution copy both lead
         # with it, and both sat at 1,217 after the AAK-MCP-001 fix moved it to
         # 1,215 -- the same drift as the no-auth figure, one metric over.
@@ -639,9 +643,9 @@ def _update_total_anchor_doc(rel: str, count: int, *, check: bool) -> bool:
     new = _README_ANCHOR_RE.sub(_sub, text)
 
     def _sub_frameworks(match: re.Match) -> str:
-        from agent_audit_kit.output import pdf_report
+        from agent_audit_kit.output.frameworks import FRAMEWORK_COUNT
 
-        return f"{match.group(1)}{len(pdf_report._FRAMEWORK_TITLES)}{match.group(3)}"
+        return f"{match.group(1)}{FRAMEWORK_COUNT}{match.group(3)}"
 
     new = _FRAMEWORK_ANCHOR_RE.sub(_sub_frameworks, new)
     if new == text:

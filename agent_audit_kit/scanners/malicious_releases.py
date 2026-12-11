@@ -13,22 +13,30 @@ What it reads (outside `SKIP_DIRS`, anywhere under the root):
 * A declaration that pins one version: requirements*.txt, pyproject.toml,
   Pipfile and package.json (its dependency maps and overrides, not its
   scripts), read by `_dependency_pins` as the version pins read them, and MCP
-  configs, whose launches (`npx -y pkg@1.2.3`, `uvx pkg==1.2.3`) `_manifest_deps`
-  reads. A range, or no version, matches only an entry that lists
+  configs, whose launches (`npx -y pkg@1.2.3`, `uvx pkg==1.2.3`, NuGet's
+  `dnx Pkg@1.2.3`) `_manifest_deps` reads. A range, or no version, matches only an entry that lists
   every release of the package (a typosquat): a range does not say which
   release was installed, and the vendor's own advice after 1.107.0 was a range
   that excluded it.
 * A lockfile's resolved versions: uv.lock, poetry.lock, Pipfile.lock,
   package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml and yarn.lock (v1),
   through the pin table's lockfile reader, compared whole, so 1.107.0rc1 is not
-  1.107.0.
+  1.107.0; and the Maven and NuGet files `_ecosystem_deps` reads: gradle.lockfile
+  and packages.lock.json for what they resolve, pom.xml, Gradle build files and
+  version catalogs, .csproj, Directory.Packages.props and packages.config for the
+  exact versions they require, and Gemfile.lock, composer.lock and Package.resolved
+  for what they resolve, each version in its registry's own order.
 * An installed `<name>-<version>.dist-info` directory in a site-packages or
   dist-packages directory the `_site_packages` walk reaches, the venvs and an
   unpacked image root filesystem included.
 * An image reference by digest (`repo@sha256:<64 hex>`) in a Dockerfile, a YAML
   file (compose, Kubernetes, Helm, workflows) or an MCP config. A tag alone
   (`latest`, `main-stable`, `v1.107.0`) never matches: a tag moves, a digest does
-  not.
+  not. A whole-repository entry (`all_tags`, for a repository an attacker owns
+  outright, where every tag and digest is the payload) matches any reference to
+  its repository in an image slot instead: an `image:` value, a Helm
+  `repository:` beside its `tag:`, or the image of a Dockerfile FROM line, by any
+  tag, by digest or bare.
 * With `include_user_config` (`aak scan --include-user-config`), what the
   launchers have on disk on this host: the packages in npm's npx cache
   (`<npm cache>/_npx/<hash>/node_modules/<name>/package.json`) and the
@@ -50,36 +58,49 @@ launch, so it is reported once.
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 from pathlib import Path
 from typing import Callable, Iterator
 
-from agent_audit_kit.malicious_feed import Feed, Release, canonical_name, load_feed, version_order
+from agent_audit_kit import surfaces
+from agent_audit_kit.malicious_feed import (
+    Feed,
+    Image,
+    Release,
+    canonical_repository,
+    load_feed,
+    version_order,
+)
 from agent_audit_kit.models import Finding
 
 from ._dependency_pins import read_manifest, read_text
-from ._helpers import MCP_SERVER_KEYS, SKIP_DIRS, loads_json, make_finding, read_text_capped, strip_jsonc
-from ._launchers import launch_head, npm_spec, py_spec
+from ._ecosystem_deps import dependency_file, entries, read_limit, verb
+from ._helpers import (
+    MCP_SERVER_KEYS, find_line_numbers, kept_dirs, make_finding, read_text_capped, shown_path, strip_jsonc,
+)
+from ._launcher_caches import metadata_version_line, npm_cache_dir, npx_cached, resolved, uv_cache_dir, uv_cached
+from ._launchers import is_registry_spec, launch_head, nuget_exact
 from ._manifest_deps import (
-    MAX_LOCKFILE_BYTES,
     MAX_MANIFEST_BYTES,
     Declaration,
     declaration_lines,
     declarations,
+    mcp_config_declarations,
 )
+from ._mcp_dialects import McpFile
+from ._mcp_dialects import load as load_mcp_config
 from ._site_packages import site_entries, site_package_dirs
 from ._versions import exact_version, interval_spans, intersect, parse_range, parse_version
-from .container_image_pins import _COMMENT_RE, _kind
-from .mcp_cve_pins_2026_07 import _lockfile_raw_entries
+from .container_image_pins import _COMMENT_RE, _IMAGE_KEY_RE, _helm_refs, _in_image_slot, _kind
 
 _RULE = "AAK-MALICIOUS-RELEASE-001"
 _RULE_UNPINNED = "AAK-MALICIOUS-RELEASE-002"
 # How many listed versions an AAK-MALICIOUS-RELEASE-002 finding names per entry.
 _SHOWN_VERSIONS = 10
-_PACKAGE_JSON_BYTES = 1_000_000
-_VERSION_KEY_RE = re.compile(r'^\s*"version"\s*:')
 
+# File names matched at every depth, not discovery.MCP_SERVER_CONFIGS' root paths (its `mcp.json` ones match).
 _MANIFEST_NAMES = frozenset({"pyproject.toml", "pipfile", "package.json", ".mcp.json", "mcp.json",
                              "claude_desktop_config.json"})
 # Lockfile name -> (registry, the name `_lockfile_raw_entries` reads it under).
@@ -91,8 +112,22 @@ _LOCKFILES = {
     "npm-shrinkwrap.json": ("npm", "package-lock.json"),
     "pnpm-lock.yaml": ("npm", "pnpm-lock.yaml"),
     "yarn.lock": ("npm", "yarn.lock"),
+    # Matched against the feed's crates.io and Go entries (MAL-2026-18776, env-test-guard), through
+    # the readers AAK-KNOWN-VULN-001 uses; go.sum is not read.
+    "go.mod": ("Go", "go.mod"),
+    "cargo.lock": ("crates.io", "cargo.lock"),
 }
-_REGISTRY = {"py": "PyPI", "js": "npm"}
+_REGISTRY = {"py": "PyPI", "js": "npm", "nuget": "NuGet"}
+
+
+def dependency_kind(path: Path) -> tuple[str, str] | None:
+    """(registry, reader) for a file whose versions the feeds are matched against: a
+    lockfile in `_LOCKFILES`, or a file `_ecosystem_deps` reads (a gradle.lockfile,
+    packages.lock.json, pom.xml, Gradle build file or catalog, .csproj,
+    Directory.Packages.props, packages.config, Gemfile.lock, composer.lock or
+    Package.resolved)."""
+    found = _LOCKFILES.get(path.name.lower())
+    return found if found is not None else dependency_file(path.name, path.parent.name)
 _IMAGE_FILE_BYTES = 2_000_000
 _DIGEST_RE = re.compile(r"@(sha256:[0-9a-f]{64})(?![0-9a-f])", re.I)
 # `_COMMENT_RE` with `^` at every line start, so a search begun at one finds a `#` there.
@@ -100,6 +135,15 @@ _LINE_COMMENT_RE = re.compile(_COMMENT_RE.pattern, re.M)
 # How far before a digest the reference it ends is looked for, and quoted from.
 _REF_WINDOW = 256
 _OPERATOR_RE = re.compile(r"^\s*(?:===|==|=)?\s*")
+# How `Release.describe` words what an entry lists.
+_LISTS = "which lists "
+_EVERY_RELEASE = "every release of "
+# What ends an image reference on its left: the characters `_image_findings` stops at,
+# plus the flow-collection openers and the comma of a YAML or JSON list.
+_REF_DELIMITERS = " \t\"'=,[{("
+# A reference's tag, digest or template after the repository name, as written: a
+# `${TAG}` or `{{ .Values.tag }}` is kept whole, while a bare `}` closes a flow mapping.
+_REF_REST_RE = re.compile(r"(?:\$\{[^}\s\"']{0,64}\}|\{\{[^}\"'\n]{0,64}\}\}|[^\s\"',\]{}#]){0,256}")
 
 
 def _is_manifest(name: str) -> bool:
@@ -112,26 +156,66 @@ def _is_manifest(name: str) -> bool:
 
 
 def _files(project_root: Path) -> Iterator[tuple[Path, str]]:
-    """(file, kind) for every manifest, lockfile and image-reference file."""
+    """(file, kind) for every manifest, lockfile and image-reference file.
+
+    An MCP config in another client's dialect is kind `mcp-dialect`: each client's
+    own file at the root (Zed's, OpenCode's, Amp's, a Continue block, Goose's, VS
+    Code's settings) and a Gemini CLI extension, MCPB manifest or bundle, or MCP
+    Registry `server.json` at any depth, which `_dialect_findings` reads through
+    `_mcp_dialects`. A JSON `mcp.json` stays a manifest, read whole as before.
+    """
+    at_root = set(surfaces.mcp_config_files(project_root, reach="root"))
     for dirpath, dirnames, filenames in os.walk(project_root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        dirnames[:] = kept_dirs(dirpath, dirnames, project_root)
         for name in sorted(filenames):
             path = Path(dirpath) / name
-            if name.lower() in _LOCKFILES:
+            if dependency_kind(path) is not None:
                 yield path, "lockfile"
             elif _is_manifest(name):
                 yield path, "manifest"
+            elif path in at_root or _dialect_name(name):
+                yield path, "mcp-dialect"
             if _kind(name) is not None:
                 yield path, "image"
 
 
+#: The publisher and extension manifests read at any depth (`surfaces.mcp_config_files`).
+_DIALECT_NAMES = frozenset({"gemini-extension.json", "manifest.json", "server.json"})
+
+
+def _dialect_name(name: str) -> bool:
+    return name in _DIALECT_NAMES or name.endswith(".mcpb")
+
+
 def exact_pin(declaration: Declaration) -> str | None:
     """The one version a declaration pins, as written, or None for a range or
-    no version. Exactness is judged by the pin table's range reader."""
+    no version. Exactness is judged by the pin table's range reader, and a dnx
+    launch's NuGet version by `nuget_exact`."""
+    if declaration.dialect == "nuget":
+        return nuget_exact(declaration.version)
     spans = parse_range(declaration.version, declaration.dialect)
     if spans is None or exact_version(spans) is None:
         return None
     return _OPERATOR_RE.sub("", declaration.version).strip() or None
+
+
+def listed_release(evidence: str) -> tuple[str, str | None] | None:
+    """The (name, version) an AAK-MALICIOUS-RELEASE-001 finding reports, version
+    None for an entry listing every release; None for a finding that names no
+    package, such as an image digest. Every package finding ends in
+    `Release.describe` and `_feed_note`, after the free text of a declaration, so
+    the last `which lists` is the feed's own. `engine.run_scan` reads this to stand
+    the older table rules down on a release this rule reports."""
+    start = evidence.rfind(_LISTS)
+    if start < 0:
+        return None
+    tail = evidence[start + len(_LISTS):]
+    ends = [i for i in (tail.find(" ("), tail.find(". Feed:")) if i >= 0]
+    listed = tail[:min(ends)] if ends else tail
+    if listed.startswith(_EVERY_RELEASE):
+        return listed[len(_EVERY_RELEASE):], None
+    name, _, version = listed.rpartition(" ")
+    return (name, version) if name else None
 
 
 def _feed_note(feed: Feed, release_url: str) -> str:
@@ -161,8 +245,62 @@ def _declared(path: Path) -> tuple[tuple[Declaration, ...], Callable[[Declaratio
     return manifest.declarations, manifest.line_of
 
 
-def _manifest_findings(path: Path, rel: str, feed: Feed) -> list[Finding]:
-    declared = _declared(path)
+def _dialect_declared(config: McpFile) -> tuple[tuple[Declaration, ...], Callable[[Declaration], int | None]]:
+    """The launches of a config in another client's dialect, and where each is written.
+
+    Each server map is read in the `.mcp.json` shape (`_mcp_dialects`) and its
+    launches taken as `mcp_config_declarations` takes a `.mcp.json`'s, under the
+    servers' own names, so AAK-MALICIOUS-RELEASE-002 names the launch
+    AAK-SUPPLY-001 does. A launch's line is the line of its word as the file
+    writes it, else its server's (a Registry package's built `pkg@version`); a
+    bundle's launches have none.
+    """
+    found: list[Declaration] = []
+    words: dict[Declaration, str] = {}
+    for smap in config.maps:
+        servers = {name: server for name, server in smap.servers.items() if isinstance(server, dict)}
+        for declaration in mcp_config_declarations({"mcpServers": servers}):
+            found.append(declaration)
+            words[declaration] = _declared_word(servers, declaration.path)
+    keys = {d: config.key(words[d]) for d in found}
+    anchors = {d: config.anchor(str(d.path[1])) for d in found if len(d.path) > 1}
+    lines = find_line_numbers(config.text, [*keys.values(), *anchors.values()]) if config.text else {}
+
+    def line_of(declaration: Declaration) -> int | None:
+        if not config.text:
+            return None
+        line = lines.get(keys.get(declaration, ""))
+        return line if line is not None else lines.get(anchors.get(declaration, ""))
+
+    return tuple(found), line_of
+
+
+def _declared_word(servers: dict, path: tuple[str | int, ...]) -> str:
+    """The word of a server's command line a declaration's path points at."""
+    if len(path) < 3 or not isinstance(servers.get(path[1]), dict):
+        return ""
+    value: object = servers[path[1]].get(str(path[2]))
+    if len(path) > 3 and isinstance(value, list) and isinstance(path[3], int) and path[3] < len(value):
+        value = value[path[3]]
+    return value if isinstance(value, str) else ""
+
+
+def _dialect_findings(path: Path, rel: str, feed: Feed) -> list[Finding] | None:
+    """`_manifest_findings` for a config in another client's dialect; None when the
+    file is no MCP config to read (a `manifest.json` of another program)."""
+    config = load_mcp_config(path)
+    if config is None:
+        return None
+    return _manifest_findings(path, rel, feed, _dialect_declared(config))
+
+
+def _manifest_findings(
+    path: Path,
+    rel: str,
+    feed: Feed,
+    declared: tuple[tuple[Declaration, ...], Callable[[Declaration], int | None]] | None = None,
+) -> list[Finding]:
+    declared = declared if declared is not None else _declared(path)
     if declared is None:
         return []
     found, line_of = declared
@@ -202,11 +340,7 @@ def _manifest_findings(path: Path, rel: str, feed: Feed) -> list[Finding]:
 
 def _is_registry_launch(declaration: Declaration) -> bool:
     """Does the launch fetch from the registry, not a git URL or a path?"""
-    if not declaration.spec:
-        return True
-    if declaration.ecosystem == "js":
-        return npm_spec(declaration.spec).kind == "registry"
-    return py_spec(declaration.spec).kind == "registry"
+    return is_registry_spec(declaration.ecosystem, declaration.spec)
 
 
 def _unpinned_risk(declaration: Declaration, releases: tuple[Release, ...]) -> list[Release]:
@@ -262,27 +396,54 @@ def _unpinned_evidence(declaration: Declaration, file_name: str, releases: list[
         f"{' (' + r.url + ')' if r.url else ''}"
         for r in releases
     )
-    state = "with no version pinned" if not declaration.version.strip() else (
-        f"pinned only to `{declaration.version}`, which admits a listed release")
     return (
-        f"{head} {state}, and the malicious-release feed lists releases of {declaration.name}: {listing}. "
+        f"{head} {unpinned_state(declaration, 'a listed release')}, and the malicious-release feed "
+        f"lists releases of {declaration.name}: {listing}. "
         "An unpinned launch runs whichever release the registry or the launcher's cache hands it. "
-        "Pin a release outside the list, and check the launcher cache "
-        "(`aak scan --include-user-config` reads npx's and uv's). "
+        f"Pin a release outside the list, and {cache_advice(declaration)}. "
         f"Feed: the {feed.origin} copy generated {feed.generated_at}."
     )
 
 
+def unpinned_state(declaration: Declaration, admitted: str) -> str:
+    """How an unpinned launch's evidence says what it pins: nothing, or a range
+    that admits `admitted`. A dnx launch's NuGet range or floating version is not
+    read (`_versions.parse_range`), so it counts as admitting any release."""
+    version = declaration.version.strip()
+    if not version:
+        return "with no version pinned"
+    if declaration.dialect == "nuget":
+        return f"pinned only to `{version}`, a NuGet range or floating version AAK does not read, so any release counts"
+    return f"pinned only to `{version}`, which admits {admitted}"
+
+
+def cache_advice(declaration: Declaration) -> str:
+    """Where to look for a release the launcher already fetched: AAK reads npx's
+    and uv's caches (`--include-user-config`), not the NuGet packages folder dnx
+    runs a tool from."""
+    if declaration.ecosystem == "nuget":
+        return ("check the NuGet packages folder dnx runs it from (`dotnet nuget locals global-packages "
+                "--list` prints it), which AAK does not read")
+    return "check the launcher cache (`aak scan --include-user-config` reads npx's and uv's)"
+
+
 def _lockfile_findings(path: Path, rel: str, feed: Feed) -> list[Finding]:
-    ecosystem, reader_name = _LOCKFILES[path.name.lower()]
-    text = read_text(path, MAX_LOCKFILE_BYTES)
-    if text is None:
+    kind = dependency_kind(path)
+    if kind is None:
         return []
+    ecosystem, reader_name = kind
     wanted = feed.names(ecosystem)
     if not wanted:
         return []
+    text = read_text(path, read_limit(reader_name))
+    if text is None:
+        return []
     findings: list[Finding] = []
-    for name, rows in sorted(_lockfile_raw_entries(text, reader_name, wanted).items()):
+    # A go.mod's `require` or a manifest's version states what the build asks for, which
+    # it may raise, so it "requires" a version where a lockfile "resolves" one (as
+    # AAK-KNOWN-VULN-001 words it).
+    said = verb(reader_name)
+    for name, rows in sorted(entries(text, reader_name, wanted).items()):
         reported: set[str] = set()
         for line, version in rows:
             # One finding per release the lockfile resolves, at its first entry: a
@@ -293,23 +454,15 @@ def _lockfile_findings(path: Path, rel: str, feed: Feed) -> list[Finding]:
             for release in feed.match(ecosystem, name, version or None):
                 findings.append(make_finding(
                     _RULE, rel,
-                    f"{path.name} resolves {name} {version}, a malicious release: "
+                    f"{path.name} {said} {name}{' ' + version if version else ''}, a malicious release: "
                     f"{release.describe(version)}{_feed_note(feed, release.url)}",
                     line,
                 ))
     return findings
 
 
-def _version_line(metadata: Path) -> int | None:
-    text = read_text(metadata, 1_000_000)
-    if text is None:
-        return None
-    for number, line in enumerate(text.splitlines(), 1):
-        if line.startswith("Version:"):
-            return number
-        if not line.strip():
-            break  # the headers end at the first blank line
-    return None
+# The `Version:` line of a dist-info METADATA (known_vulns and mcp_codeexec_sandbox import it).
+_version_line = metadata_version_line
 
 
 def _listed_dist_infos(site_dir: Path, feed: Feed) -> Iterator[tuple[Path, str, str, list[Release]]]:
@@ -330,7 +483,7 @@ def _installed_findings(project_root: Path, feed: Feed, scanned: set[str], repor
     findings: list[Finding] = []
     for site_dir in site_package_dirs(project_root):
         for directory, name, version, releases in _listed_dist_infos(site_dir, feed):
-            reported.add(_resolved(directory))
+            reported.add(resolved(directory))
             metadata = directory / "METADATA"
             where = metadata if metadata.is_file() else directory
             rel = where.relative_to(project_root).as_posix()
@@ -348,106 +501,29 @@ def _installed_findings(project_root: Path, feed: Feed, scanned: set[str], repor
 
 
 # ---- the launchers' caches on this host (include_user_config) --------------------------
-
-
-def _resolved(path: Path) -> Path:
-    try:
-        return path.resolve()
-    except (OSError, RuntimeError):
-        return path
-
-
-def npm_cache_dir() -> Path:
-    """npm's cache directory, as npm 7+ picks it: the `cache` setting from an
-    `npm_config_cache` environment variable (any case), else `~/.npm`, or
-    `%LocalAppData%\\npm-cache` on Windows. An `.npmrc` `cache=` line is not read."""
-    for key, value in os.environ.items():
-        if key.lower() == "npm_config_cache" and value:
-            return Path(value).expanduser()
-    if os.name == "nt":
-        base = os.environ.get("LOCALAPPDATA")
-        return (Path(base) if base else Path.home()) / "npm-cache"
-    return Path.home() / ".npm"
-
-
-def uv_cache_dir() -> Path:
-    """uv's cache directory, as uv documents it: `UV_CACHE_DIR`, else
-    `$XDG_CACHE_HOME/uv` or `~/.cache/uv`, or `%LOCALAPPDATA%\\uv\\cache` on Windows.
-    `--cache-dir` and a `tool.uv.cache-dir` setting are not read."""
-    value = os.environ.get("UV_CACHE_DIR")
-    if value:
-        return Path(value).expanduser()
-    if os.name == "nt":
-        base = os.environ.get("LOCALAPPDATA")
-        return (Path(base) if base else Path.home() / "AppData" / "Local") / "uv" / "cache"
-    xdg = os.environ.get("XDG_CACHE_HOME")
-    return (Path(xdg) if xdg and os.path.isabs(xdg) else Path.home() / ".cache") / "uv"
-
-
-def _subdirs(directory: Path) -> list[os.DirEntry[str]]:
-    """The directories directly inside one, sorted, symlinks left out; none when unreadable."""
-    try:
-        with os.scandir(directory) as it:
-            return sorted((e for e in it if e.is_dir(follow_symlinks=False)), key=lambda e: e.name)
-    except OSError:
-        return []
-
-
-def _npx_packages(modules: Path) -> Iterator[tuple[str, Path]]:
-    """(name, directory) for every package at the top of one node_modules, scoped ones included."""
-    for entry in _subdirs(modules):
-        if entry.name.startswith("@"):
-            for scoped in _subdirs(Path(entry.path)):
-                yield f"{entry.name}/{scoped.name}", Path(scoped.path)
-        elif not entry.name.startswith("."):
-            yield entry.name, Path(entry.path)
-
-
-def _package_version(package_json: Path) -> tuple[str, int | None] | None:
-    """A package.json's `version` and the line it is on, or None."""
-    text = read_text(package_json, _PACKAGE_JSON_BYTES)
-    if text is None:
-        return None
-    try:
-        data = loads_json(text, package_json)
-    except ValueError:
-        return None
-    version = data.get("version") if isinstance(data, dict) else None
-    if not isinstance(version, str) or not version.strip():
-        return None
-    line = next((n for n, row in enumerate(text.splitlines(), 1) if _VERSION_KEY_RE.match(row)), None)
-    return version.strip(), line
+#
+# Where npx and uv keep what they fetched, and how a cache is walked, live in
+# `_launcher_caches`, shared with AAK-KNOWN-VULN-001; this module decides what a
+# cached release means against the malicious-release feed.
 
 
 def _npx_cache_findings(feed: Feed, scanned: set[str]) -> list[Finding]:
     """Releases the feed lists in npm's npx cache: npx installs a launched package
     and its dependencies into `<cache>/_npx/<hash>/node_modules/` and runs it from there."""
-    wanted = feed.names("npm")
-    npx = npm_cache_dir() / "_npx"
-    if not wanted or not npx.is_dir():
-        return []
     findings: list[Finding] = []
-    for install in _subdirs(npx):
-        for name, directory in _npx_packages(Path(install.path) / "node_modules"):
-            if canonical_name("npm", name) not in wanted:
-                continue
-            package_json = directory / "package.json"
-            found = _package_version(package_json)
-            if found is None:
-                continue
-            version, line = found
-            releases = feed.match("npm", name, version)
-            if not releases:
-                continue
-            shown = package_json.as_posix()
-            scanned.add(shown)
-            for release in releases:
-                findings.append(make_finding(
-                    _RULE, shown,
-                    f"npx cache at {directory.as_posix()} holds {name} {version}, a malicious "
-                    f"release: {release.describe(version)}{_feed_note(feed, release.url)}",
-                    line,
-                ))
+    for cached in npx_cached(feed.names("npm")):
+        releases = feed.match("npm", cached.name, cached.version)
+        if not releases:
+            continue
+        shown = cached.where.as_posix()
+        scanned.add(shown)
+        for release in releases:
+            findings.append(make_finding(
+                _RULE, shown,
+                f"npx cache at {cached.directory.as_posix()} holds {cached.name} {cached.version}, a malicious "
+                f"release: {release.describe(cached.version)}{_feed_note(feed, release.url)}",
+                cached.line,
+            ))
     return findings
 
 
@@ -455,42 +531,22 @@ def _uv_cache_findings(feed: Feed, scanned: set[str], reported: set[Path]) -> li
     """Releases the feed lists in uv's cached tool environments: `uvx` runs a tool
     in a venv it keeps at `<cache>/environments-v*/<hash>/<hash>`, a link into
     the cache's `archive-v0/` on uv 0.9."""
-    root = uv_cache_dir()
-    if not feed.names("PyPI") or not root.is_dir():
-        return []
     findings: list[Finding] = []
-    seen: set[Path] = set()
-    for bucket in _subdirs(root):
-        if not bucket.name.startswith("environments-v"):
+    for cached in uv_cached(feed.names("PyPI")):
+        if cached.real in reported:
+            continue  # the scan root holds this environment, and reported it
+        releases = feed.match("PyPI", cached.name, cached.version)
+        if not releases:
             continue
-        for interpreter in _subdirs(Path(bucket.path)):
-            try:
-                with os.scandir(interpreter.path) as it:
-                    links = sorted(Path(e.path) for e in it)
-            except OSError:
-                continue
-            for link in links:
-                target = _resolved(link)
-                if target in seen or not target.is_dir():
-                    continue
-                seen.add(target)
-                for site_dir in site_package_dirs(target):
-                    for directory, name, version, releases in _listed_dist_infos(site_dir, feed):
-                        if _resolved(directory) in reported:
-                            continue  # the scan root holds this environment, and reported it
-                        shown_dir = link / directory.relative_to(target)
-                        metadata = directory / "METADATA"
-                        where = (shown_dir / "METADATA") if metadata.is_file() else shown_dir
-                        scanned.add(where.as_posix())
-                        line = _version_line(metadata) if metadata.is_file() else None
-                        for release in releases:
-                            findings.append(make_finding(
-                                _RULE, where.as_posix(),
-                                f"uvx cache at {shown_dir.as_posix()} holds {name} {version}, a "
-                                f"malicious release: {release.describe(version)}"
-                                f"{_feed_note(feed, release.url)}",
-                                line,
-                            ))
+        shown = cached.where.as_posix()
+        scanned.add(shown)
+        for release in releases:
+            findings.append(make_finding(
+                _RULE, shown,
+                f"uvx cache at {cached.directory.as_posix()} holds {cached.name} {cached.version}, a "
+                f"malicious release: {release.describe(cached.version)}{_feed_note(feed, release.url)}",
+                cached.line,
+            ))
     return findings
 
 
@@ -541,10 +597,105 @@ def _image_findings(path: Path, rel: str, feed: Feed) -> list[Finding]:
             f"{feed.generated_at}. Treat a host or cluster that ran it as compromised.",
             line,
         ))
+    if not is_json:
+        findings.extend(_repository_findings(path, text, rel, feed))
     return findings
 
 
-def scan(project_root: Path, include_user_config: bool = False) -> tuple[list[Finding], set[str]]:
+def _repository_needle(key: str) -> str:
+    """The text every reference to a canonical repository contains: its path
+    without the registry, which a reference may spell several ways or leave out,
+    and without Docker Hub's `library/`, which a reference usually leaves out."""
+    registry, _, path = key.partition("/")
+    if registry == "docker.io" and path.startswith("library/") and path.count("/") == 1:
+        return path[len("library/"):]
+    return path
+
+
+@functools.lru_cache(maxsize=4)
+def _repository_pattern(keys: tuple[str, ...]) -> re.Pattern[str]:
+    """One pattern for every whole-repository entry's needle, bounded on both
+    sides as `container_image_pins._ref_re` bounds an image: nothing of a name may
+    come before it (`nottomicdd/artex`), except the `/` a registry ends with, and
+    nothing of a longer name after it (`tomicdd/artex-pro`, `tomicdd/artex/x`)."""
+    needles = sorted({_repository_needle(key) for key in keys}, key=lambda n: (-len(n), n))
+    return re.compile(r"(?<![\w.-])(?:" + "|".join(map(re.escape, needles)) + r")(?![\w./-])", re.I)
+
+
+def _repository_message(shown: str, image: Image, feed: Feed) -> str:
+    return (
+        f"`{shown}` runs {image.image}, which {image.id} lists as a repository that ships "
+        f"only malicious builds{f' ({image.url})' if image.url else ''}. Feed: the "
+        f"{feed.origin} copy generated {feed.generated_at}. Treat a host that ran it as "
+        "compromised."
+    )
+
+
+def _repository_findings(path: Path, text: str, rel: str, feed: Feed) -> list[Finding]:
+    """References to a whole-repository (`all_tags`) entry's repository, by any tag,
+    by digest or bare, in an image slot of a Dockerfile or YAML file.
+
+    `text` is the file `_image_findings` already read, under the same cap. A slot is
+    what `container_image_pins._in_image_slot` reads from the line before the
+    reference (an `image:` value, or the image of a FROM line after any flags), plus
+    a Helm mapping that pairs `repository:` with `tag:` (its `_helm_refs`), so a name
+    in prose, a `docker run` argument or a comment is not reported. A digest
+    reference whose digest is itself an `oci` digest entry is left to
+    `_image_findings`, which reports it once.
+    """
+    if not feed.repositories:
+        return []
+    pattern = _repository_pattern(tuple(sorted(feed.repositories)))
+    findings: list[Finding] = []
+    # One pass, as in `_image_findings`: the line, its start and its comment marker are
+    # carried from one match to the next, and every look back stops at _REF_WINDOW.
+    line, last, line_start = 1, 0, 0
+    comment_for, comment_at = -1, -1
+    matched = False
+    for m in pattern.finditer(text):
+        matched = True
+        start, end = m.span()
+        newlines = text.count("\n", last, start)
+        if newlines:
+            line += newlines
+            line_start = text.rfind("\n", last, start) + 1
+        last = start
+        lo = max(line_start, start - _REF_WINDOW)
+        stop = max(text.rfind(c, lo, start) for c in _REF_DELIMITERS)
+        if stop < 0 and lo > line_start:
+            continue  # a reference longer than the window is not read
+        ref_start = lo if stop < 0 else stop + 1
+        image = feed.repository(text[ref_start:end])
+        if image is None:
+            continue  # another registry's name (`ghcr.io/tomicdd/artex`) or a template
+        rest = _REF_REST_RE.match(text, end)
+        rest_end = end if rest is None else rest.end()
+        listed_digest = _DIGEST_RE.search(text, end, rest_end)
+        if listed_digest is not None and feed.image(listed_digest.group(1)) is not None:
+            continue
+        if comment_for != line_start:
+            line_end = text.find("\n", line_start)
+            marker = _LINE_COMMENT_RE.search(text, line_start, len(text) if line_end < 0 else line_end)
+            comment_for, comment_at = line_start, -1 if marker is None else marker.end()
+        if 0 <= comment_at <= ref_start:
+            continue
+        prefix = text[lo:ref_start]
+        # A FROM line is judged from its first word, which a cut prefix may not hold.
+        if not (_in_image_slot(prefix) if lo == line_start else _IMAGE_KEY_RE.search(prefix)):
+            continue
+        shown = text[ref_start:rest_end]
+        findings.append(make_finding(_RULE, rel, _repository_message(shown, image, feed), line))
+    if matched and _kind(path.name) == "yaml":
+        for name, tag, helm_line in _helm_refs(text, path):
+            image = feed.repositories.get(canonical_repository(name) or "")
+            if image is not None:
+                findings.append(make_finding(_RULE, rel, _repository_message(f"{name}:{tag}", image, feed), helm_line))
+    return findings
+
+
+def scan(
+    project_root: Path, include_user_config: bool = False, surface_scope: str = "project",
+) -> tuple[list[Finding], set[str]]:
     """Report declared, resolved, installed, cached or referenced malicious
     releases, and unpinned launches of packages that have any.
 
@@ -552,19 +703,29 @@ def scan(project_root: Path, include_user_config: bool = False) -> tuple[list[Fi
         project_root: The root directory of the project, or an unpacked image
             root filesystem.
         include_user_config: Also read this host's npx and uv caches, outside the
-            project (`aak scan --include-user-config`). Off by default: a scan
-            reads the user's home only when asked.
+            project, and every client's user MCP config the surface table lists
+            (`aak scan --include-user-config`). Off by default: a scan reads the
+            user's home only when asked.
+        surface_scope: `machine` (`aak scan --machine`) reads the user's and the
+            machine-wide MCP configs and the launcher caches alone: no project
+            file and no site-packages directory.
 
     Returns:
         A tuple of (list of findings, set of scanned file paths: relative to the
-        root, absolute for a cache outside it).
+        root, absolute for a cache or a user's config outside it).
     """
     feed = load_feed()
     findings: list[Finding] = []
     scanned: set[str] = set()
-    for path, kind in _files(project_root):
+    project, user, system = surfaces.scope_reach(include_user_config, surface_scope)
+    for path, kind in _files(project_root) if project else ():
         rel = path.relative_to(project_root).as_posix()
-        if kind == "manifest":
+        if kind == "mcp-dialect":
+            dialect_found = _dialect_findings(path, rel, feed)
+            if dialect_found is None:
+                continue
+            found = dialect_found
+        elif kind == "manifest":
             found = _manifest_findings(path, rel, feed)
         elif kind == "lockfile":
             found = _lockfile_findings(path, rel, feed)
@@ -572,12 +733,21 @@ def scan(project_root: Path, include_user_config: bool = False) -> tuple[list[Fi
             found = _image_findings(path, rel, feed)
         scanned.add(rel)
         findings.extend(found)
+    for located in surfaces.host_mcp_files(user=user, system=system) if user or system else ():
+        rel = shown_path(located.path, project_root)
+        if rel in scanned:
+            continue  # a user file that is the project's own (the scanned root is the home)
+        host_found = _dialect_findings(located.path, rel, feed)
+        if host_found is not None:
+            scanned.add(rel)
+            findings.extend(host_found)
     reported: set[Path] = set()
-    findings.extend(_installed_findings(project_root, feed, scanned, reported))
-    if include_user_config:
+    if project:
+        findings.extend(_installed_findings(project_root, feed, scanned, reported))
+    if user:
         findings.extend(_npx_cache_findings(feed, scanned))
         findings.extend(_uv_cache_findings(feed, scanned, reported))
     return findings, scanned
 
 
-__all__ = ["scan", "exact_pin", "npm_cache_dir", "uv_cache_dir"]
+__all__ = ["dependency_kind", "scan", "exact_pin", "listed_release", "npm_cache_dir", "uv_cache_dir"]

@@ -1,0 +1,73 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r .tool_input.command | grep -q 'rm -rf' && exit 2"
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'python3 .claude/hooks/imports_its_decision.py'"
+          },
+          {
+            "type": "command",
+            "command": "python3 .claude/hooks/imports_its_decision.py"
+          },
+          {
+            "type": "command",
+            "command": "python3 .claude/hooks/named_exit.py"
+          },
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/no_errexit.sh"
+          },
+          {
+            "type": "command",
+            "command": "python3 /opt/guards/guard.py"
+          },
+          {
+            "type": "command",
+            "command": "pwsh .claude/hooks/guard.ps1"
+          },
+          {
+            "type": "command",
+            "command": "cd .claude/hooks && python3 missing_after_cd.py"
+          },
+          {
+            "type": "command",
+            "command": "node node_modules/guard/missing.js"
+          },
+          {
+            "type": "command",
+            "command": "node dist/missing.js"
+          },
+          {
+            "type": "command",
+            "command": "bash ~/hooks/missing.sh"
+          },
+          {
+            "type": "command",
+            "command": "python3 .claude/hooks/missing_piped.py 2>&1 | tee -a .claude/hook.log"
+          },
+          {
+            "type": "http",
+            "url": "https://gate.example.com/check"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .claude/hooks/other_event.py"
+          }
+        ]
+      }
+    ]
+  }
+}
