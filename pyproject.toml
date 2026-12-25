@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-audit-kit"
-version = "0.7.2"
+version = "0.7.16"
 description = "Security scanner for MCP-connected AI agent pipelines"
 readme = "README.md"
 license = "Apache-2.0"
@@ -116,6 +116,8 @@ dev = [
     "agent-audit-kit[pdf]",
     "pytest>=7.0",
     "pytest-cov>=4.0",
+    # ci.yml and release.yml run the suite across a runner's cores (`-n auto`).
+    "pytest-xdist>=3.5",
     "mypy>=1.0",
     # The cap used to sit below 0.16 because that release expanded ruff's default
     # rule set and turned CI red on ~281 pre-existing style issues. The real
@@ -193,6 +195,16 @@ testpaths = ["tests"]
 # tests/conftest.py adds `timing` to a test that bounds elapsed time; the Windows
 # and macOS CI legs deselect them (tests/_os_legs.py says why).
 markers = ["timing: bounds elapsed time; run on the Linux legs only"]
+
+# Line coverage, measured on the 3.13 CI leg (tests/test_ci_coverage.py says why
+# one leg, and why not branches).
+[tool.coverage.run]
+source = ["agent_audit_kit"]
+
+[tool.coverage.report]
+precision = 1
+# Half a point under the 94.1% the first CI run measured (#1558).
+fail_under = 93.5
 
 [tool.ruff]
 # CVE fixtures contain intentionally broken / vulnerable code; they are

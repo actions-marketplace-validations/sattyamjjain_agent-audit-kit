@@ -44,6 +44,7 @@ nav:
       - Suppress, waive and baseline: how-to/suppress-and-baseline.md
       - Gate PRs on new findings only: how-to/new-findings-only.md
       - Fix findings: fix.md
+      - Start an agent-airlock policy from a scan: how-to/airlock-starter-policy.md
       - Pin and verify MCP tools: how-to/pin-and-verify.md
       - "Scan your machine's AI clients": discover.md
       - Apply an org policy: how-to/org-policy.md
@@ -97,7 +98,7 @@ nav:
       - Agent clients and files read: coverage/clients.md
       - Taint analysis sources: reference/taint.md
       - Tool-handler data flow: taint.md
-      - Launch, sandbox and runtime checks: launch-and-runtime-scanners.md
+      - Install, launch, sandbox and runtime checks: launch-and-runtime-scanners.md
       - Models, gateways, vector stores, templates, guardrails and memory: adjacent-surfaces.md
       - Rule schema: rule-schema.md
       - Per-rule pages: rules/index.md
@@ -113,6 +114,7 @@ nav:
           - CSA MAESTRO: coverage/csa-maestro.md
           - CSA AI Controls Matrix: coverage/csa-aicm.md
           - MCP specification features: coverage/mcp-spec-features.md
+          - 'MCP release of 30 March 2027: tracking': spec/mcp-2027-03-30.md
           - What AAK does not do: coverage/out-of-scope.md
           - OWASP mapping: owasp-mapping.md
           - OWASP Agentic coverage: owasp-agentic-coverage.md
@@ -121,7 +123,9 @@ nav:
   - Explanation:
       - Architecture and data flow: trust/architecture.md
       - How the score works: explanation/scoring.md
+      - How the MCP Security Index grades: explanation/index-method.md
       - 'Precision: what has been measured': explanation/precision.md
+      - 'Accuracy: every figure in one table': explanation/accuracy.md
       - Third-party grading: benchmarks/third-party-grading.md
       - Why it works this way: why.md
       - Post-quantum readiness: post-quantum.md
@@ -129,11 +133,14 @@ nav:
       - Developers: for/developers.md
       - MCP server authors: for/mcp-server-authors.md
       - Platform teams: for/platform-teams.md
-      - Security reviewers and auditors: for/security-reviewers.md
+      - Security reviewers: for/security-reviewers.md
+      - Auditors: for/auditors.md
+      - Federal contractors: for/federal-contractors.md
       - Procurement and vendor review: for/procurement.md
   - Trust & security:
       - Overview: trust/index.md
       - Data handling: trust/data-handling.md
+      - What a scan runs: trust/what-runs.md
       - Threat model: trust/threat-model.md
       - Support: trust/support.md
       - Versioning and deprecation: trust/versioning.md

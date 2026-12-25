@@ -5,6 +5,18 @@ The atomic claims-vs-code chain is enforced by `scripts/sync_*.py` (run
 by `.github/workflows/sync-rule-count.yml` and the local pre-commit
 hook). Most surfaces are anchor-pinned. **One surface is not** — see §3.
 
+## When to cut a release
+
+One planned release a month, in the first week of the month; the first is on or
+after 5 January 2027. Between planned cuts, a patch release goes out only for a
+security fix in AgentAuditKit itself, a CVE or advisory disposition whose record is
+KEV-listed or CRITICAL, or a bug that breaks `aak scan`, the GitHub Action or
+installation. Name which of the three in the release PR, with the record or
+issue; for a security fix, name only the case, and let the advisory describe
+the issue once the release is on PyPI (`SECURITY.md`). Everything else, disposition batches included, waits on `main` for the
+next planned cut. The policy users read is in
+[the versioning page](trust/versioning.md#release-cadence).
+
 ## 1. Pre-tag
 
 - Bump `pyproject.toml` `version`.
@@ -14,15 +26,23 @@ hook). Most surfaces are anchor-pinned. **One surface is not** — see §3.
   it derives from `pyproject.toml`. It used to be a hardcoded literal, so every
   release hand-edited a test file — and the assertion could only disagree with a
   bump that had already happened, never catch a missed one.
-- Run `make bundled-feeds` (network: about 300 MB from OSV plus NVD's last 120
-  days; the advisory half took 14 minutes without `NVD_API_KEY` on 2026-12-06) and commit both
+- Run `make bundled-feeds` (network: CISA's KEV catalog, about 2 MB, then about
+  300 MB from OSV plus NVD's last 120 days; the advisory half took 14 minutes
+  without `NVD_API_KEY` on 2026-12-06) and commit `agent_audit_kit/data/kev.json`,
   `agent_audit_kit/data/malicious_releases.json` and
   `agent_audit_kit/data/advisories.json`. A fresh install scans against these
-  copies; 0.6.39 shipped an advisory feed nearly 22 days older than its tag. If the
+  copies; 0.6.39 shipped an advisory feed nearly 22 days older than its tag. The
+  KEV catalog goes first: the advisory refresh reads it to keep every KEV-listed
+  record, and prints how many entries and bytes that adds. Run it with
+  `GITHUB_TOKEN` set (`GITHUB_TOKEN=$(gh auth token) make bundled-feeds`): the
+  advisory refresh then reads the security advisories the repositories in
+  `agent_audit_kit/data/repo_advisory_sources.json` publish, the file's
+  `repo_advisories` list; without a token it keeps the list the file has and
+  says so. If the
   malicious-feed step prints a `REVIEW` line (its lane cap held packages back),
   run it again until it does not, or `checked_at` stays where it was. Then
-  `make bundled-feeds-check`: it fails when either file is more than 2 days
-  older than HEAD's commit, as the Bundled feeds fresh at tag job will on the
+  `make bundled-feeds-check`: it fails when any of the three files is more than 2
+  days older than HEAD's commit, as the Bundled feeds fresh at tag job will on the
   tag, so merge and tag within 2 days of the refresh. The benchmarks read the
   committed snapshot in `benchmarks/feed_snapshot`, so the refresh moves no
   published figure.
@@ -48,12 +68,14 @@ hook). Most surfaces are anchor-pinned. **One surface is not** — see §3.
 
 - `git tag vX.Y.Z <merge-commit>` after the PR is squash-merged.
 - `git push origin vX.Y.Z` triggers `release.yml`.
-- Watch the 21 release jobs, named as `release.yml` names them. Six start at once:
-  Test suite (tagged commit), CVE-response gate, Bundled feeds fresh at tag,
-  Repo description liveness, Repo-wide count liveness and CVE-to-rule latency
-  doc. Build and attest the wheel, image and binaries and Feed bundle (Sigstore)
-  wait for the test suite, the CVE gate and the bundled-feeds gate. Build and
-  attest the wheel, image and binaries calls
+- Watch the 22 release jobs, named as `release.yml` names them. Seven start at once:
+  Test suite (tagged commit), Test suite (macOS), CVE-response gate, Bundled
+  feeds fresh at tag, Repo description liveness, Repo-wide count liveness and
+  CVE-to-rule latency doc. Test suite (macOS) calls `.github/workflows/macos.yml`,
+  the suite on macOS that pull requests do not run. Build and attest the wheel,
+  image and binaries waits for both test suites, the CVE gate and the
+  bundled-feeds gate; Feed bundle (Sigstore) waits for the tagged-commit test
+  suite and the same two gates. Build and attest the wheel, image and binaries calls
   `.github/workflows/build-and-attest.yml`, whose jobs the run shows under it:
   Release version, Build and attest the wheel and sdist, Build, smoke-test and
   attest the image, which pushes the image to GHCR, Render and attest the CI

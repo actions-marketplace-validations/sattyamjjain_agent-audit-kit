@@ -56,6 +56,7 @@ __all__ = [
     "HOOK_COMMANDS_SENTENCE",
     "HOOK_DIALECT_GAPS_SENTENCE",
     "HOOK_FILES_SENTENCE",
+    "HOOK_PLUGIN_COMMANDS_SENTENCE",
     "HOOK_PRECISION_HELD",
     "HOST_GLOB_MAX_DEPTH",
     "HOST_GLOB_MAX_FILES",
@@ -144,6 +145,8 @@ DIALECTS: dict[str, str] = {
     "claude-user-json": "Claude Code's `~/.claude.json`: top-level and per-project `mcpServers`",
     "claude-settings": "Claude Code's settings JSON (permissions, hooks, env, helpers)",
     "claude-plugin-hooks": "a Claude Code plugin's `hooks/hooks.json`",
+    "claude-plugin-lsp": "a Claude Code plugin's `.lsp.json`: each language server's name and the command it starts",
+    "claude-plugin-monitors": "a Claude Code plugin's `monitors/monitors.json`: the commands it runs in the background",
     "hook-script": "a script a hook runs",
     "skill": "an Agent Skills `SKILL.md`, frontmatter and body",
     "plugin-manifest": "a plugin manifest",
@@ -173,6 +176,7 @@ DIALECTS: dict[str, str] = {
     "windsurf-hooks": "Windsurf `hooks.json`",
     "kiro-hooks": "a Kiro hook file in JSON",
     "kiro-hook-legacy": "a Kiro `.kiro.hook` file",
+    "kiro-agent": "a Kiro CLI agent file in JSON: `allowedTools`, `toolsSettings` and `permissions`",
     "cline-hook-script": "a Cline hook script",
     "kilo": "Kilo Code `kilo.jsonc`",
     "continue-yaml": "a Continue YAML config or MCP server block",
@@ -359,6 +363,7 @@ _CLAUDE_HOOKS_URL = "https://code.claude.com/docs/en/hooks"
 _CLAUDE_MEMORY = "https://code.claude.com/docs/en/memory"
 _CLAUDE_PLUGINS = "https://code.claude.com/docs/en/plugins"
 _CLAUDE_MARKETPLACES = "https://code.claude.com/docs/en/plugin-marketplaces"
+_CLAUDE_PLUGIN_COMPONENTS = "https://code.claude.com/docs/en/plugins/components"
 _CLAUDE_DESKTOP = "https://modelcontextprotocol.io/docs/develop/connect-local-servers"
 _CODEX_CONFIG = "https://learn.chatgpt.com/docs/config-file/config-reference"
 _CODEX_HOOKS = "https://learn.chatgpt.com/docs/hooks"
@@ -415,6 +420,7 @@ _GEMINI_SUBAGENTS = "https://geminicli.com/docs/core/subagents/"
 _DEVIN_RULES = "https://docs.devin.ai/desktop/cascade/memories"
 _DEVIN_WORKFLOWS = "https://docs.devin.ai/desktop/cascade/workflows"
 _KIRO_PROMPTS = "https://kiro.dev/docs/cli/chat/manage-prompts/"
+_KIRO_AGENTS = "https://kiro.dev/docs/custom-agents/configuration-reference/"
 _CLINE_RULES = "https://docs.cline.bot/features/cline-rules"
 _ROO_RULES = "https://roocodeinc.github.io/Roo-Code/features/custom-instructions"
 _KILO_RULES = "https://kilo.ai/docs/customize/custom-rules"
@@ -474,11 +480,19 @@ CLIENTS: tuple[Client, ...] = (
            note="scripts ending in .sh, .bash, .py, .js, .ts or .mjs"),
         _p("hooks", "**/hooks/hooks.json", "claude-plugin-hooks", ("hook_injection",), source="P",
            source_url=_CLAUDE_PLUGINS, note="at a plugin's root: a `.claude-plugin/` beside it or a marketplace above it"),
+        _p("hooks", "**/.lsp.json", "claude-plugin-lsp", ("hook_injection",), source="P",
+           source_url=_CLAUDE_PLUGIN_COMPONENTS,
+           note="at a plugin's root; a server starts the first time Claude edits a file it maps"),
+        _p("hooks", "**/monitors/monitors.json", "claude-plugin-monitors", ("hook_injection",), source="P",
+           source_url=_CLAUDE_PLUGIN_COMPONENTS,
+           note="at a plugin's root; a monitor starts with the session, or when the skill its `when` names first runs"),
         _p("skills", ".claude/skills/*/SKILL.md", "skill", _SKILL, source="P", source_url=_CLAUDE_PLUGINS),
-        _p("plugins", ".claude-plugin/plugin.json", "plugin-manifest", source="P", source_url=_CLAUDE_PLUGINS,
-           not_read_reason="not read yet: the manifest's own fields have no reader; its presence marks a plugin root"),
-        _p("plugins", ".claude-plugin/marketplace.json", "marketplace", ("marketplace_manifest",), source="P",
-           source_url=_CLAUDE_MARKETPLACES),
+        _p("plugins", ".claude-plugin/plugin.json", "plugin-manifest", ("hook_injection",), source="P",
+           source_url=_CLAUDE_PLUGINS,
+           note="read for `lspServers`, `experimental.monitors` and `monitors`; its presence marks a plugin root"),
+        _p("plugins", ".claude-plugin/marketplace.json", "marketplace", ("marketplace_manifest", "hook_injection"),
+           source="P", source_url=_CLAUDE_MARKETPLACES,
+           note="hook_injection reads an entry's `lspServers` and monitors where the entry is the plugin's manifest"),
         _p("mcp", ".claude/mcp.json", "mcp-json", _MCP_GLOB, loaded="no", status="unverified",
            note="no client loads it; read as any `*mcp*.json` below the root"),
         _u("mcp", "~/.claude.json", "claude-user-json", _MCP_HOST, source="P", source_url=_CLAUDE_MCP,
@@ -737,6 +751,11 @@ CLIENTS: tuple[Client, ...] = (
            "disagree on them"),
         _scoped("commands", ".kiro/prompts/*.md", source="P", source_url=_KIRO_PROMPTS,
                 note="the page names the folder, not the files' extension"),
+        _p("settings", ".kiro/agents/*.json", "kiro-agent", ("agent_permissions",), source="P",
+           source_url=_KIRO_AGENTS, loaded="after-trust", discover=True,
+           note="a workspace agent, loaded once the workspace is trusted: its `allowedTools`, the shell tool's "
+           "`toolsSettings` `allowedCommands` (CLI 2.x) and its `permissions` rules (CLI V3); a Markdown agent "
+           "file and the per-user `permissions.yaml` files are not read"),
         _u("mcp", "~/.kiro/settings/mcp.json", "mcp-json", _MCP_HOST, source="P", source_url=_KIRO_MCP),
         _u("hooks", "~/.kiro/hooks/*.json", "kiro-hooks", _HOOKS, source="P", source_url=_KIRO_HOOKS),
     ),
@@ -1255,6 +1274,22 @@ HOOK_COMMANDS_SENTENCE = (
 )
 
 
+#: Where the command rules read a Claude Code plugin's language servers and monitors
+#: (`hook_injection._component_findings`), and what they leave out.
+HOOK_PLUGIN_COMMANDS_SENTENCE = (
+    "The command a Claude Code plugin's language server or monitor starts is judged the same way, at a plugin's "
+    "root as above: each server in `.lsp.json`, then in the manifest's `lspServers` (an inline map, a `./` path "
+    "to a JSON file inside the plugin, or an array of either), a server named again replacing the earlier one, "
+    "its command line being `command` followed by the strings in `args`; and each monitor in "
+    "`monitors/monitors.json`, or instead in the manifest's `experimental.monitors` or top-level `monitors` (inline "
+    "or a `./` path). Where a plugin has no `.claude-plugin/plugin.json`, the `.claude-plugin/marketplace.json` "
+    "entry that names it is read as its manifest, and an entry whose plugin is not in the scanned tree is read for "
+    "its inline servers and monitors alone. A `.lsp.json` or `monitors/monitors.json` outside a plugin root is not "
+    "read, and neither is a declared path that is absolute, holds `..` or resolves outside the plugin root, nor a "
+    "plugin installed under `~/.claude/plugins/`. A language server or monitor is never reported by AAK-HOOK-004."
+)
+
+
 # ---- Scoped rule, command and agent files ------------------------------------------
 
 
@@ -1420,6 +1455,11 @@ def _permission_key_rows() -> dict[tuple[str, str, str], KeyScope]:
         "legacy", "the legacy Cursor CLI (`cursor-agent`) reads it; Grok Build's terminal reads `~/.grok/config.toml`",
         _CURSOR_CLI_PERMISSIONS)
     rows[("kiro", "autoApprove", "project")] = KeyScope("after-trust", "", _KIRO_MCP)
+    kiro_2x = "Kiro CLI 2.x reads it; CLI V3 reads the agent's `permissions` rules instead"
+    for key in ("allowedTools", "toolsSettings.shell.allowedCommands", "toolsSettings.execute_bash.allowedCommands",
+                "toolsSettings.execute_cmd.allowedCommands"):
+        rows[("kiro", key, "project")] = KeyScope("legacy", kiro_2x, _KIRO_AGENTS)
+    rows[("kiro", "permissions.rules", "project")] = KeyScope("after-trust", "", _KIRO_AGENTS)
     rows[("roo-code", "alwaysAllow", "project")] = KeyScope(
         "yes", "Roo Code was archived in May 2026; installed copies still read it", _ROO_MCP)
     rows[("cline", "autoApprove", "user")] = KeyScope("yes", "", _CLINE_MCP)

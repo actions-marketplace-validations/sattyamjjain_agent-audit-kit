@@ -13,7 +13,7 @@ MANIFEST := $(RESEARCH)/corpus/registry-manifest.json
 RESULTS  := $(RESEARCH)/results.json
 
 .PHONY: report corpus report-check report-pdf report-pdf-check report-figures-check count-check crosswalk crosswalk-check test lint typecheck repo-description \
-        cli-reference cli-reference-check reference reference-check trust-pages trust-pages-check reviewed-dates-check surfaces surfaces-check editor-surfaces editor-surfaces-check plugin-files plugin-files-check osquery-pack osquery-pack-check \
+        cli-reference cli-reference-check reference reference-check trust-pages trust-pages-check runs-nothing-page runs-nothing-page-check reviewed-dates-check surfaces surfaces-check editor-surfaces editor-surfaces-check plugin-files plugin-files-check osquery-pack osquery-pack-check \
         cve-latency cve-latency-check cve-latency-queue-check cve-latency-refresh \
         remediation-corpus remediation-corpus-check osv-ignores osv-ignores-check \
         fp fp-check \
@@ -22,6 +22,9 @@ RESULTS  := $(RESEARCH)/results.json
         large-repo-bench large-repo-bench-check \
         bundled-feeds bundled-feeds-check \
         registry-parity cve-deferral-check
+.PHONY: neutral-shootout neutral-shootout-check neutral-shootout-fetch
+.PHONY: neutral-msb neutral-msb-check neutral-msb-fetch
+.PHONY: accuracy-page accuracy-page-check neutral-fudan-cve-check neutral-real-configs-check neutral-real-configs-fetch
 
 ## report: regenerate results.json from the corpus + manifest (offline, deterministic)
 ## Also re-renders the human PDF, because the docs site serves it at a stable URL
@@ -43,9 +46,10 @@ report-pdf:
 report-pdf-check:
 	@python scripts/render_report_pdf.py --check
 
-## corpus: refresh the MCP Registry corpus manifest (the one network step)
+## corpus: refresh the MCP Registry corpus manifest (the one network step). The walk
+## runs until the registry returns no cursor: every page, no cap.
 corpus:
-	python $(RESEARCH)/fetch_registry.py --target 5000
+	python $(RESEARCH)/fetch_registry.py
 
 ## report-figures-check: fail if a governed report figure is stated outside a
 ## `report:` marker. report-check guards results.json against the corpus; this
@@ -144,6 +148,35 @@ mcptox-check:
 	@python scripts/check_mcptox_results_page.py
 	@python benchmarks/mcptox/run.py --check
 
+## neutral-fudan-cve-check: the Fudan CVE corpus (W4 part c) waits for its server list, so there
+## is no run to compare; its RESULTS.md and results.json must agree on status, date and the CVE
+## table, and the pre-registered analysis plan must still hash to what results.json recorded.
+neutral-fudan-cve-check:
+	@PYTHONPATH=. python benchmarks/neutral/fudan_cve/check.py
+
+## neutral-real-configs-check: the real-config precision sample (W4 part d), AI-rated;
+## results.json, RESULTS.md's sample and result blocks, sample.json and verdicts.json must agree,
+## and the pre-registered decision rule must still hash to what results.json recorded. Re-deriving
+## sample.json and the clustering needs the private manifest and the cache; without them it says
+## NOT CHECKED.
+neutral-real-configs-check:
+	@PYTHONPATH=. python benchmarks/neutral/real_configs/run.py check
+
+## neutral-real-configs-fetch: (network) refill the cache from the private manifest in the user
+## cache, verifying every SHA-256. Third-party files live only there, never in a commit.
+neutral-real-configs-fetch:
+	PYTHONPATH=. python benchmarks/neutral/real_configs/run.py fetch
+
+## accuracy-page: write docs/explanation/accuracy.md, the one table of every published accuracy
+## figure, from the results files (the FP benchmark, MCPTox and every benchmarks/neutral/*/results.json).
+accuracy-page:
+	PYTHONPATH=. python scripts/gen_accuracy_page.py
+
+## accuracy-page-check: fail if the page is not what the results files give, or a neutral
+## results.json breaks the summary-row schema in scripts/gen_accuracy_page.py.
+accuracy-page-check:
+	@PYTHONPATH=. python scripts/gen_accuracy_page.py --check
+
 ## large-repo-bench: time `aak scan` over the synthetic 200-package monorepo of
 ## benchmarks/large_repo/generate.py (offline; three runs with the [taint] grammars and three
 ## without, plus one traced run each for peak memory; about 15 minutes) and rewrite
@@ -161,6 +194,51 @@ large-repo-bench-check:
 ## outside the repo ($XDG_CACHE_HOME/agent-audit-kit/mcptox, or AAK_MCPTOX_CACHE).
 mcptox-fetch:
 	python benchmarks/mcptox/fetch.py
+
+## neutral-shootout-fetch: (network, once) clone mcp-scanner-shootout at the commit AAK's flag
+## rules name into a user cache outside the repo ($XDG_CACHE_HOME/agent-audit-kit/shootout, or
+## AAK_SHOOTOUT_CACHE), with no hook, filter or submodule, and verify it against
+## benchmarks/neutral/shootout/manifest.json. Refuses on any mismatch. Nothing in the tree is run.
+neutral-shootout-fetch:
+	python -I benchmarks/neutral/shootout/fetch.py
+
+## neutral-shootout: the pre-registered run of benchmarks/neutral/shootout/RESULTS.md: AAK 0.7.0
+## (AAK070, the `aak` of a 0.7.0 wheel in its own virtual environment), both frozen corpora, 3 runs
+## each, network off (NEUTRAL_NETWORK_OFF), an empty HOME per scan. SHOOTOUT_RAW is a new directory
+## outside the repo for the raw logs. run.py refuses if the network is up, the pre-registration
+## changed, the cache or AAK is not the pinned one, or a result is already recorded.
+NEUTRAL_NETWORK_OFF ?= $(if $(filter Darwin,$(shell uname -s 2>/dev/null)),sandbox-exec -p '(version 1)(allow default)(deny network*)',unshare --map-root-user --net)
+neutral-shootout:
+	$(NEUTRAL_NETWORK_OFF) python -I benchmarks/neutral/shootout/run.py --run \
+	  --aak "$(AAK070)" --raw-out "$(SHOOTOUT_RAW)" --network-off "$(NEUTRAL_NETWORK_OFF)"
+
+## neutral-shootout-check: offline, no corpus needed. The pre-registered part of RESULTS.md still
+## hashes to preregistration.lock, results.json agrees with itself (every Wilson interval
+## recomputed), and RESULTS.md's Results section is the block results.json renders.
+neutral-shootout-check:
+	@python -I benchmarks/neutral/shootout/run.py --check
+
+## neutral-msb: the one run of AAK's rules (no model) on MaliciousSkillBench's held-out split
+## (benchmarks/neutral/msb). Offline once the cache is filled, a few minutes; reading the
+## Parquet file needs pyarrow, a benchmark-only dependency. It refuses unless the
+## pre-registration lock holds, the measured code is committed and no results.json exists:
+## a re-measure is a new, separately recorded run. Run it with the network denied.
+neutral-msb:
+	python benchmarks/neutral/msb/run.py --write
+
+## neutral-msb-check: the pre-registration is still the locked text, results.json is
+## consistent, and RESULTS.md's Results section is what it renders (offline, always runs);
+## then a fresh run compared with results.json. Without the cache or pyarrow that part says
+## NOT CHECKED, and once agent_audit_kit/ has changed it says NOT COMPARED. Neither is a pass.
+neutral-msb-check:
+	@python benchmarks/neutral/msb/run.py --check
+
+## neutral-msb-fetch: (network, once) download the files manifest.json pins from the Hugging
+## Face dataset at its pinned revision and verify each SHA-256. The skill texts keep their
+## upstream terms and live only in a user cache outside the repo
+## ($XDG_CACHE_HOME/agent-audit-kit/msb, or AAK_MSB_CACHE).
+neutral-msb-fetch:
+	python benchmarks/neutral/msb/fetch.py
 
 ## count-check: fail if ANY rendered count is stale. Two guards, because they cover
 ## different halves and each one alone gives a false all-clear:
@@ -226,6 +304,18 @@ trust-pages:
 
 trust-pages-check:
 	@PYTHONPATH=. python scripts/gen_trust_pages.py --check
+
+## runs-nothing-page: regenerate the tables on docs/trust/what-runs.md from scripts/runs_nothing.py
+## (the command lines tests/test_runs_nothing.py runs over a hostile repository, what it plants,
+## the one git command line they may start, and what each command starts by design) and from
+## scripts/network_surfaces.py (when each command connects; offline, deterministic).
+## runs-nothing-page-check fails when the page differs; the counts job runs it and
+## tests/test_runs_nothing.py asserts the same.
+runs-nothing-page:
+	@PYTHONPATH=. python scripts/gen_runs_nothing_page.py
+
+runs-nothing-page-check:
+	@PYTHONPATH=. python scripts/gen_runs_nothing_page.py --check
 
 ## surfaces: regenerate docs/coverage/clients.md from the per-client surface table
 ## (agent_audit_kit/surfaces.py; offline, deterministic). surfaces-check fails when the
@@ -304,19 +394,22 @@ remediation-corpus:
 remediation-corpus-check:
 	@python scripts/gen_remediation_key_corpus.py --check
 
-## bundled-feeds: (network, the release cut's step) refresh both feeds the wheel ships:
-## the malicious-release feed from GitHub's malware advisories since it was last checked,
-## then the advisory feed from OSV's four exports and NVD's last 120 days, kept to the
-## agent lane (about 280 MB plus the NVD read; set NVD_API_KEY to shorten it). Commit both
-## data files in the release PR. Never run by a test or a CI job: tests read a frozen feed
-## and the benchmarks a committed snapshot (benchmarks/feed_snapshot).
+## bundled-feeds: (network, the release cut's step) refresh the feeds the wheel ships:
+## CISA's KEV catalog first (one GET, about 2 MB), which the advisory refresh reads to keep
+## every KEV-listed record; the malicious-release feed from GitHub's malware advisories
+## since it was last checked; then the advisory feed from OSV's exports and NVD's last 120
+## days, kept to the agent lane and the KEV-listed records (about 300 MB plus the NVD read;
+## set NVD_API_KEY to shorten it). Commit the three data files in the release PR. Never run
+## by a test or a CI job: tests read frozen copies and the benchmarks a committed snapshot
+## (benchmarks/feed_snapshot).
 bundled-feeds:
+	python scripts/refresh_bundled_kev.py
 	python scripts/refresh_bundled_malicious.py --since-checked
 	python scripts/refresh_bundled_advisories.py
 
-## bundled-feeds-check: (offline) fail when either bundled feed is more than 2 days older
-## than HEAD's commit, the check release.yml's bundled-feeds job runs on the tagged commit
-## before anything publishes. Passes on the release PR head right after bundled-feeds.
+## bundled-feeds-check: (offline) fail when a bundled feed or the KEV catalog is more than
+## 2 days older than HEAD's commit, the check release.yml's bundled-feeds job runs on the
+## tagged commit before anything publishes. Passes on the release PR head right after bundled-feeds.
 bundled-feeds-check:
 	@python scripts/check_bundled_feeds.py --release-time "$$(git log -1 --format=%cI)" --max-lag-days 2
 

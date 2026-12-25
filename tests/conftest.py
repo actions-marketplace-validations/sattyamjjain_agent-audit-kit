@@ -11,6 +11,8 @@ import pytest
 from click.testing import CliRunner
 
 from _os_legs import reads_a_clock, refuse_symlinks
+from _shards import SHARD_ENV, parse_shard, part_of
+from _trashable import make_trashable
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -71,6 +73,25 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             f"{len(long_ids)} test id(s) are longer than {_MAX_NODEID} characters: {shown}. "
             "Give the parametrize case a short id (pytest.param(..., id=...))."
         )
+    _keep_this_shard(config, items)
+
+
+def _keep_this_shard(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """With ``AAK_TEST_SHARD=<part>/<parts>`` set, keep only that part's tests
+    (`_shards.part_of`) and report the rest as deselected; unset, keep all.
+    CI's timing jobs set it, one part per runner (`.github/workflows/ci.yml`)."""
+    raw = os.environ.get(SHARD_ENV)
+    if not raw:
+        return
+    try:
+        part, parts = parse_shard(raw)
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from None
+    kept = [item for item in items if part_of(item.nodeid, parts) == part]
+    dropped = [item for item in items if part_of(item.nodeid, parts) != part]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = kept
 
 
 @pytest.fixture(autouse=True)
@@ -123,6 +144,20 @@ def _isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest
     return home
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _temp_folders_left_trashable(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """When the session ends, remove the pipes and sockets tests left in this worker's temp folders.
+
+    Those tests prove a reader refuses a pipe or a socket, and pytest keeps a run's
+    folders after it ends; Finder stops on each such entry when the folder is moved
+    to the Trash. Folders a test locked get their owner's access back too.
+    `tests/_trashable.py` says what it changes and what it leaves.
+    """
+    base = tmp_path_factory.getbasetemp()
+    yield
+    make_trashable(base)
+
+
 @pytest.fixture(autouse=True)
 def _no_symlinks_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     """On Windows, skip a test at the point it creates a symlink (`_os_legs.refuse_symlinks`).
@@ -141,8 +176,12 @@ def _no_nvd_reads(monkeypatch: pytest.MonkeyPatch) -> None:
     `aak update` reads NVD's CNA records (`nvd_feed.fetch`, about 20 minutes and
     200 MB for its default 120 days) unless it is given `--nvd-days 0`. A test
     that reaches NVD without passing its own opener fails here instead, and the
-    pause NVD asks for between requests is skipped.
+    pause NVD asks for between requests is skipped. The clock a top-up reads
+    (`nvd_feed._default_clock`) stands before any window's end, so a test reads
+    no top-up unless it passes `fetch` a clock.
     """
+    from datetime import datetime, timezone
+
     from agent_audit_kit import nvd_feed
 
     def refuse(*_args: object, **_kwargs: object) -> object:
@@ -150,6 +189,25 @@ def _no_nvd_reads(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(nvd_feed, "_default_opener", lambda: refuse)
     monkeypatch.setattr(nvd_feed, "_default_sleep", lambda _seconds: None)
+    monkeypatch.setattr(nvd_feed, "_default_clock", lambda: datetime(1970, 1, 1, tzinfo=timezone.utc))
+
+
+@pytest.fixture(autouse=True)
+def _kev_read_from_the_frozen_slice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Serve `aak update`'s one GET of CISA's KEV catalog from the frozen slice.
+
+    `aak update` reads the catalog every run, before the OSV exports; a test that
+    stubs the exports and NVD would otherwise reach cisa.gov. A test about the read
+    itself passes its own opener to `advisory_feed.fetch_kev`, or replaces this one.
+    """
+    import io
+
+    from agent_audit_kit import advisory_feed
+
+    def frozen(_request: object, timeout: float | None = None) -> io.BytesIO:
+        return io.BytesIO(FROZEN_KEV.read_bytes())
+
+    monkeypatch.setattr(advisory_feed, "_default_kev_opener", lambda: frozen)
 
 
 @pytest.fixture
@@ -266,12 +324,35 @@ def _feed_age_unchecked(monkeypatch: pytest.MonkeyPatch) -> None:
 FROZEN_ADVISORY_FEED = FIXTURES_DIR / "feeds" / "advisories-frozen.json"
 #: The advisory feed this checkout ships, which each release cut rebuilds.
 SHIPPED_ADVISORY_FEED = Path(__file__).resolve().parent.parent / "agent_audit_kit" / "data" / "advisories.json"
+#: CISA's KEV catalog every test reads as the bundled copy: one entry of the 2026.12.11 catalog,
+#: Vite's CVE-2026-140097, unedited in the slim form. CISA adds entries every week, and each one
+#: turns an advisory some test reads CRITICAL; the batches before 2026-12-12 measured without
+#: any catalog (tests/test_cve_batch_2026_12_02.py's LiteLLM stand-down among them).
+FROZEN_KEV = FIXTURES_DIR / "feeds" / "kev-frozen.json"
+#: The catalog this checkout ships, which each release cut rebuilds (scripts/refresh_bundled_kev.py).
+SHIPPED_KEV = Path(__file__).resolve().parent.parent / "agent_audit_kit" / "data" / "kev.json"
+#: The advisory feed 0.7.2 shipped (generated 2026-12-09T10:07:52Z), gzipped. The CVE batches
+#: of 2026-12-10 to 2026-12-12 measured that file, and their tests read it here: read from the
+#: shipped path, they failed at 0.7.3's refresh for a reason no code change made.
+FEED_SHIPPED_IN_0_7_2 = FIXTURES_DIR / "feeds" / "advisories-shipped-0.7.2.json.gz"
+#: SHA-256 of the uncompressed file, the bytes of agent_audit_kit/data/advisories.json at v0.7.2.
+FEED_SHIPPED_IN_0_7_2_SHA256 = "b271a87e164b47b7cf332a0ce37519c0bb640b51c5ed5f3ed2185a7da414f493"
+#: The advisory feed 0.7.7 shipped (generated 2026-12-14T17:54:15Z; 0.7.8 shipped the same bytes),
+#: gzipped. The CVE batches of 2026-12-15 measured it; 0.7.9's refresh brought their records in.
+FEED_SHIPPED_IN_0_7_7 = FIXTURES_DIR / "feeds" / "advisories-shipped-0.7.7.json.gz"
+#: SHA-256 of the uncompressed file, the bytes of agent_audit_kit/data/advisories.json at v0.7.7.
+FEED_SHIPPED_IN_0_7_7_SHA256 = "d76e18eb35fad65d09b8082c8ffeb0b88fe64329d91a6f5d24765034c30bb1c0"
+#: The advisory feed `main` bundled from #1578 (generated 2026-12-22T05:03:27Z) until 0.7.15's
+#: refresh, gzipped; no release shipped these bytes. The CVE batch of 2026-12-22 (b) measured it.
+FEED_BUNDLED_ON_2026_12_22 = FIXTURES_DIR / "feeds" / "advisories-bundled-2026-12-22.json.gz"
+#: SHA-256 of the uncompressed file, the bytes of agent_audit_kit/data/advisories.json at eee293420.
+FEED_BUNDLED_ON_2026_12_22_SHA256 = "d6dc21ce9929268fdff402d312805893a443d26cd89a5786fd0634976fbb6d8f"
 
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
-        "shipped_feeds: read the advisory feed shipped in agent_audit_kit/data, not the frozen test copy",
+        "shipped_feeds: read the advisory feed and KEV catalog shipped in agent_audit_kit/data, not the frozen test copies",
     )
 
 
@@ -293,18 +374,91 @@ def _frozen_advisory_bundle_for_the_session() -> Iterator[None]:
     """
     from agent_audit_kit import advisory_feed
 
-    shipped = advisory_feed.BUNDLED_FEED
-    advisory_feed.BUNDLED_FEED = FROZEN_ADVISORY_FEED
+    shipped, shipped_kev = advisory_feed.BUNDLED_FEED, advisory_feed.BUNDLED_KEV
+    advisory_feed.BUNDLED_FEED, advisory_feed.BUNDLED_KEV = FROZEN_ADVISORY_FEED, FROZEN_KEV
     try:
         yield
     finally:
-        advisory_feed.BUNDLED_FEED = shipped
+        advisory_feed.BUNDLED_FEED, advisory_feed.BUNDLED_KEV = shipped, shipped_kev
 
 
 @pytest.fixture(autouse=True)
 def _frozen_advisory_bundle(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The shipped advisory feed for a test marked `shipped_feeds`, else the frozen one."""
+    """The shipped advisory feed and KEV catalog for a test marked `shipped_feeds`, else
+    the frozen ones."""
     from agent_audit_kit import advisory_feed
 
     marked = request.node.get_closest_marker("shipped_feeds") is not None
     monkeypatch.setattr(advisory_feed, "BUNDLED_FEED", SHIPPED_ADVISORY_FEED if marked else FROZEN_ADVISORY_FEED)
+    monkeypatch.setattr(advisory_feed, "BUNDLED_KEV", SHIPPED_KEV if marked else FROZEN_KEV)
+
+
+@pytest.fixture(scope="session")
+def _feed_shipped_in_0_7_2_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The feed 0.7.2 shipped, unpacked once per session after its digest is checked."""
+    import gzip
+
+    data = gzip.decompress(FEED_SHIPPED_IN_0_7_2.read_bytes())
+    assert hashlib.sha256(data).hexdigest() == FEED_SHIPPED_IN_0_7_2_SHA256
+    path = tmp_path_factory.mktemp("feed-0.7.2") / "advisories.json"
+    path.write_bytes(data)
+    return path
+
+
+@pytest.fixture(scope="session")
+def _feed_shipped_in_0_7_7_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The feed 0.7.7 shipped, unpacked once per session after its digest is checked."""
+    import gzip
+
+    data = gzip.decompress(FEED_SHIPPED_IN_0_7_7.read_bytes())
+    assert hashlib.sha256(data).hexdigest() == FEED_SHIPPED_IN_0_7_7_SHA256
+    path = tmp_path_factory.mktemp("feed-0.7.7") / "advisories.json"
+    path.write_bytes(data)
+    return path
+
+
+@pytest.fixture(scope="session")
+def _feed_bundled_on_2026_12_22_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The feed `main` bundled on 2026-12-22, unpacked once per session after its digest is checked."""
+    import gzip
+
+    data = gzip.decompress(FEED_BUNDLED_ON_2026_12_22.read_bytes())
+    assert hashlib.sha256(data).hexdigest() == FEED_BUNDLED_ON_2026_12_22_SHA256
+    path = tmp_path_factory.mktemp("feed-2026-12-22") / "advisories.json"
+    path.write_bytes(data)
+    return path
+
+
+@pytest.fixture
+def feed_as_bundled_on_2026_12_22(_frozen_advisory_bundle: None, _feed_bundled_on_2026_12_22_file: Path,
+                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read the advisory feed `main` bundled on 2026-12-22 as the bundled copy, as
+    `feed_as_shipped_in_0_7_2` does for 0.7.2's."""
+    from agent_audit_kit import advisory_feed
+
+    monkeypatch.setattr(advisory_feed, "BUNDLED_FEED", _feed_bundled_on_2026_12_22_file)
+
+
+@pytest.fixture
+def feed_as_shipped_in_0_7_7(_frozen_advisory_bundle: None, _feed_shipped_in_0_7_7_file: Path,
+                             monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read the advisory feed 0.7.7 shipped as the bundled copy, as `feed_as_shipped_in_0_7_2`
+    does for 0.7.2's."""
+    from agent_audit_kit import advisory_feed
+
+    monkeypatch.setattr(advisory_feed, "BUNDLED_FEED", _feed_shipped_in_0_7_7_file)
+
+
+@pytest.fixture
+def feed_as_shipped_in_0_7_2(_frozen_advisory_bundle: None, _feed_shipped_in_0_7_2_file: Path,
+                             monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read the advisory feed 0.7.2 shipped as the bundled copy, for a test that measures it.
+
+    A test that states which advisories the bundled feed held when its CVE batch was written
+    takes this through `usefixtures`, not the `shipped_feeds` marker, so a later release's
+    refresh does not change the fact it records. It requests `_frozen_advisory_bundle` so that
+    fixture has set the frozen path before this one replaces it.
+    """
+    from agent_audit_kit import advisory_feed
+
+    monkeypatch.setattr(advisory_feed, "BUNDLED_FEED", _feed_shipped_in_0_7_2_file)

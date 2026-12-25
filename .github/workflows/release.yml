@@ -13,8 +13,7 @@ permissions:
 jobs:
   # --------------------------------------------------------------------------
   # 0. Gate: refuse to release while any cve-response issue is UNTRIAGED.
-  #    Implements CLAUDE_PROMPT.md §5(1) — "blocks release until the issue
-  #    is closed". (C14). Keys off the `cve-response` label; the old `sla-48h`
+  #    Blocks release until the issue is closed (C14). Keys off the `cve-response` label; the old `sla-48h`
   #    label was retired with the 48h SLA (PR #432). Issues carrying
   #    `cve-deferred` have been read and dispositioned and do not block — see
   #    the step body for why that distinction had to exist.
@@ -54,10 +53,12 @@ jobs:
       # 3.12-specific when they were not.
       fail-fast: false
       matrix:
-        # A subset of ci.yml's matrix that must hold the requires-python floor
-        # and the version the Docker image runs (the Dockerfile's FROM line);
-        # tests/test_python_versions.py checks both.
-        python-version: ["3.9", "3.12", "3.13"]
+        # ci.yml's whole matrix: its pull requests run the timing tests on 3.9
+        # and 3.13 only, so this is where every version's run gates a release.
+        # It must hold the requires-python floor and the version the Docker
+        # image runs (the Dockerfile's FROM line); tests/test_python_versions.py
+        # checks both, and that it is the whole matrix.
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,16 +94,30 @@ jobs:
         # mistake as writing the rule in prose in RELEASING.md and calling it
         # enforced. They skip (never fail) when the API is unreachable, so an
         # outage or a fork with no issue access degrades to "not checked"
-        # rather than to a red build.
+        # rather than to a red build. Across the runner's cores (pytest-xdist),
+        # then the tests that bound elapsed time on their own, as ci.yml runs them.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pytest -v --tb=short
+        run: pytest -v --tb=short -n auto -m "not timing"
+
+      - name: Run the timing tests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pytest -v --tb=short -m timing
 
       - name: Repo-wide count check
         run: python scripts/check_counts.py
 
       - name: Self-scan (verify CLI works)
         run: agent-audit-kit scan . --format json --score --fail-on none --ignore-paths tests/fixtures,benchmarks/sample_configs
+
+  # The suite on macOS, which pull requests do not run (macos.yml says why).
+  # build waits for it, so nothing publishes until it passes.
+  test-macos:
+    name: Test suite (macOS)
+    uses: ./.github/workflows/macos.yml
+    permissions:
+      contents: read
 
   cve-response-gate:
     name: CVE-response gate
@@ -333,7 +348,7 @@ jobs:
   # --------------------------------------------------------------------------
   build:
     name: Build and attest the wheel, image and binaries
-    needs: [bundled-feeds, cve-response-gate, test]
+    needs: [bundled-feeds, cve-response-gate, test, test-macos]
     uses: ./.github/workflows/build-and-attest.yml
     with:
       version: ${{ github.ref_name }}
@@ -544,7 +559,7 @@ jobs:
             --target codex-directory --zip "agent-audit-kit-codex-${VERSION}.zip"
 
       - name: Create release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           generate_release_notes: true
           files: |

@@ -93,6 +93,7 @@ _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
     ("state_privacy", "US state consumer privacy", []),
     ("admt_documentation", "Colorado SB 26-189 ADMT developer documentation", []),
     ("eu_ai_act_art50", "EU AI Act Art. 50 transparency (in force 2026-08-02)", []),
+    ("customer_ai", "Customer-facing AI: stated limitations and a way to reach a person", []),
     ("stdio_injection", "Ox MCP STDIO command-injection", []),
     ("neo4j_cve", "mcp-neo4j-cypher CVE-2026-35402", []),
     ("log_injection", "MCP tool log-injection (CVE-2026-6494)", []),
@@ -176,6 +177,7 @@ _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
     ("mcp_authz_code", "MCP authorization on caller input, across handlers, and the token audience", []),
     ("mcp_server_code", "MCP server code: env dumps, leaked exception text, false annotations, trusted requestState", []),
     ("mcp_toolbox_hosts", "MCP Toolbox launches with an open Host or Origin check (CVE-2026-11624)", []),
+    ("mcp_toolbox_authreq", "MCP Toolbox tools whose authRequired the server ignores (CVE-2026-115487)", []),
     ("mcp_cve_pins_2026_07", "MCP/agent CVE version-pins — 2026-07 disclosure wave", []),
     ("container_image_pins", "Container image tag pins for image-only MCP platforms (Obot, MetaMCP, heym, mcp-filesystem-server, Dify, mcp-k6)", []),
     ("mcp_gateway_deploy", "MCP gateway deployments: Docker MCP Gateway release, open port, Docker socket (CVE-2026-76092/76099)", []),
@@ -192,6 +194,8 @@ _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
      _HOST_KWARGS),
     ("malicious_extensions", "Installed editor extensions the malicious-release feed lists (Cursor, VS Code)",
      _HOST_KWARGS),
+    ("host_versions", "Installed MCP host releases against host advisories (LM Studio; --machine and --include-user-config only)",
+     _HOST_KWARGS),
     ("known_vulns", "Locked, pinned, installed and launched packages against OSV advisories (offline feed)",
      _HOST_KWARGS),
     ("known_vulns_launch", "Launched MCP servers, binaries and images against NVD advisories (offline feed)", _HOST_KWARGS),
@@ -201,6 +205,8 @@ _OPTIONAL_SCANNERS: list[tuple[str, str, list[str]]] = [
     ("model_artifacts", "Model artifacts: pickle-based model files, pickle model loads and trust_remote_code", []),
     ("llm_gateway_config", "LLM gateway configs: LiteLLM proxy keys, weak master key, forwarded-for allow-list", []),
     ("vector_store_deploy", "Vector stores a compose file runs with no authentication on a published port", []),
+    ("database_default_creds", "Databases a compose file publishes beyond loopback with a password anyone can guess", []),
+    ("placeholder_key", "Server keys that fall back to a placeholder anyone can read (CVE-2026-155908)", []),
     ("guardrail_config", "NeMo Guardrails configurations with no input or output rail", []),
     # Reads nothing unless `run_scan` is given an org policy with allow or deny lists.
     ("org_policy", ORG_POLICY_SCANNER, ["org_policy", *_HOST_KWARGS]),
@@ -213,6 +219,7 @@ _CORE_SCANNERS: list[tuple[str, str, list[str]]] = [
     ("mcp_config", "MCP configuration", _HOST_KWARGS),
     ("hook_injection", "Hook injection", _HOST_KWARGS),
     ("trust_boundary", "Trust boundary", _HOST_KWARGS),
+    ("git_config", "Git config", []),
     ("secret_exposure", "Secret exposure", ["ignore_paths"]),
     ("supply_chain", "Supply chain", _HOST_KWARGS),
 ]
@@ -649,11 +656,17 @@ def _scan(
             continue
         kept.append(finding)
 
+    # A secret or personal number in a test or fixture file is reported one level
+    # lower, after the stand-down passes, which compare severities and evidence.
+    from agent_audit_kit.scanners._test_paths import lower_in_tests
+
     result.findings.extend(
-        _drop_env_literals_mcp_003_reports(
-            _drop_known_vulns_a_rule_reports(
-                _drop_table_findings_the_feed_reports(
-                    _drop_launches_supply_chain_reports(_drop_covered_composition_findings(kept))
+        lower_in_tests(
+            _drop_env_literals_mcp_003_reports(
+                _drop_known_vulns_a_rule_reports(
+                    _drop_table_findings_the_feed_reports(
+                        _drop_launches_supply_chain_reports(_drop_covered_composition_findings(kept))
+                    )
                 )
             )
         )
@@ -711,6 +724,45 @@ def _data_feeds(max_age_days: int | None = None) -> dict[str, dict[str, str]]:
     return feeds
 
 
+class _Cover:
+    """The highest severity covering each key, as the stand-down passes below count it.
+
+    A pass drops a finding when another rule's finding covers it at or above its
+    severity. A rule held out of the gate (`rules/gating.py`, or a custom rule
+    with `gating: false`) still reports, but its finding fails no build, so it
+    may stand down only a finding that fails no build either: AAK-MCP-003 held
+    must not take AAK-SECRET-007's gate on the same literal with it. Each key
+    therefore keeps two levels, one from every covering finding and one from the
+    gating ones alone, and a gating finding is measured against the second.
+    """
+
+    def __init__(self) -> None:
+        self._every: dict[Any, int] = {}
+        self._gating: dict[Any, int] = {}
+        self._gates: dict[str, bool] = {}
+
+    def gates(self, rule_id: str) -> bool:
+        if rule_id not in self._gates:
+            from agent_audit_kit.rules.gating import gates_build
+
+            self._gates[rule_id] = gates_build(rule_id)
+        return self._gates[rule_id]
+
+    def add(self, key: Any, finding: Finding, rank: int | None = None) -> None:
+        level = finding.severity.numeric() if rank is None else rank
+        if level > self._every.get(key, 0):
+            self._every[key] = level
+        if self.gates(finding.rule_id) and level > self._gating.get(key, 0):
+            self._gating[key] = level
+
+    def level(self, key: Any, finding: Finding) -> int:
+        """How high `key` is covered for `finding`: by gating findings alone when it gates."""
+        return (self._gating if self.gates(finding.rule_id) else self._every).get(key, 0)
+
+    def __bool__(self) -> bool:
+        return bool(self._every)
+
+
 def _drop_covered_composition_findings(findings: list[Finding]) -> list[Finding]:
     """Stand a composition finding down when another rule already covers a component.
 
@@ -746,22 +798,20 @@ def _drop_covered_composition_findings(findings: list[Finding]) -> list[Finding]
     except ImportError:  # pragma: no cover - scanner is optional
         return findings
 
-    # key -> highest severity any non-composition rule reported on it
-    covered: dict[str, int] = {}
+    # key -> highest severity any non-composition rule reported on it (`_Cover`)
+    covered = _Cover()
     for f in findings:
         if f.category is Category.COMPOSITION:
             continue
-        rank = f.severity.numeric()
         for key in covering_keys(f.file_path or "", f.line_number):
-            if rank > covered.get(key, 0):
-                covered[key] = rank
+            covered.add(key, f)
 
     if not covered:
         return findings
 
     def _is_covered(finding: Finding) -> bool:
         own = finding.severity.numeric()
-        return any(covered.get(k, 0) >= own for k in suppression_keys(finding))
+        return any(covered.level(k, finding) >= own for k in suppression_keys(finding))
 
     return [
         f for f in findings
@@ -789,7 +839,10 @@ def _drop_known_vulns_a_rule_reports(findings: list[Finding]) -> list[Finding]:
     at or above its own severity, which as in the passes above keeps a
     `--severity` floor from hiding the flaw. It runs after the `--rules`,
     `--exclude-rules` and `ignore_paths` filter, so it stands down only for a
-    finding that is going to be reported. An advisory without a CVE id, a range
+    finding that is going to be reported. An advisory without a CVE id is matched
+    by its GHSA id instead (`known_vulns.evidence_ids`), which a pin names in its
+    `incident_references`: LiteLLM published its advisories of 16 to 18 Dec 2026
+    on its own repository, none with a CVE id. A range
     that names several advisories of which only some are pinned, a range that
     counts advisories it does not name, and a finding whose CVE a rule cites for a
     finding on another line (a configuration check says nothing about the version
@@ -802,28 +855,58 @@ def _drop_known_vulns_a_rule_reports(findings: list[Finding]) -> list[Finding]:
     with an advisory, name their advisory's CVE ids the same way and stand down the
     same way. No feed rule counts as another here: two findings that only the feed
     made would stand each other down, and the flaw would go unreported.
+
+    The feed has no LOW level, so a record CVSS 3.x scores below 4.0 comes back
+    MEDIUM, and a LOW pin on its CVE reported the flaw a second time beside it. A
+    MEDIUM feed finding whose every advisory scores below 4.0 and none is KEV-listed
+    (`known_vulns.evidence_scores_low`) therefore counts as LOW here, so the pin's
+    LOW finding stands it down and the flaw reports once, at the level its score
+    gives. A `--severity medium` floor then hides it, as it hides every LOW
+    finding. A record with no score keeps its MEDIUM: the feed's guess, not a LOW
+    score.
+
+    An AAK-KNOWN-VULN-001 or -003 finding names every advisory that lists one
+    release in one place (`known_vulns`, "One finding per release and place"), so
+    the comparison is made advisory by advisory on the finding's `FeedGroup`
+    (`known_vulns.feed_group`): an advisory a pin reports leaves the finding, which
+    is written again from the rest at their highest level, and dropped when none is
+    left. Judged as one, a finding naming a pinned CRITICAL and an unpinned MEDIUM
+    advisory would report the CRITICAL a second time, beside its pin. A finding
+    without a group (one rebuilt by `dataclasses.replace`, or -002's) is judged by
+    its evidence, as one.
     """
     try:
-        from agent_audit_kit.scanners.known_vulns import RULE, evidence_cves
+        from agent_audit_kit.scanners.known_vulns import RULE, evidence_ids, evidence_scores_low, feed_group
     except ImportError:
         return findings
     feed_rules = {RULE, "AAK-KNOWN-VULN-002", "AAK-KNOWN-VULN-003"}
 
-    reported: dict[tuple[str, int, str], int] = {}
+    reported = _Cover()
     for f in findings:
         if f.rule_id in feed_rules or f.line_number is None:
             continue
-        for cve in f.cve_references:
-            key = (f.file_path, f.line_number, cve)
-            reported[key] = max(reported.get(key, 0), f.severity.numeric())
+        for ident in (*f.cve_references, *(i for i in f.incident_references if i.startswith("GHSA-"))):
+            reported.add((f.file_path, f.line_number, ident), f)
     if not reported:
         return findings
+
+    def _covered(f: Finding, ids: frozenset[str], level: int) -> bool:
+        return bool(ids) and all(reported.level((f.file_path, f.line_number, ident), f) >= level for ident in ids)
+
     kept: list[Finding] = []
     for f in findings:
         if f.rule_id in feed_rules and f.line_number is not None:
-            cves = evidence_cves(f.evidence)
+            group = feed_group(f)
+            if group is not None:
+                # One finding names every advisory of a release: each leaves it on its own terms.
+                narrowed = group.without(f, lambda part: _covered(f, part.ids, part.rank))
+                if narrowed is not None:
+                    kept.append(narrowed)
+                continue
             level = f.severity.numeric()
-            if cves and all(reported.get((f.file_path, f.line_number, cve), 0) >= level for cve in cves):
+            if f.severity is Severity.MEDIUM and evidence_scores_low(f.evidence):
+                level = Severity.LOW.numeric()
+            if _covered(f, evidence_ids(f.evidence), level):
                 continue
         kept.append(f)
     return kept
@@ -856,16 +939,15 @@ def _drop_env_literals_mcp_003_reports(findings: list[Finding]) -> list[Finding]
     def _file(finding: Finding) -> str:
         return (finding.file_path or "").replace("\\", "/")
 
-    reported: dict[tuple[str, str], int] = {}
+    reported = _Cover()
     for f in findings:
         if f.rule_id == "AAK-MCP-003":
-            key = (_file(f), f.evidence)
-            reported[key] = max(reported.get(key, 0), f.severity.numeric())
+            reported.add((_file(f), f.evidence), f)
     if not reported:
         return findings
     return [
         f for f in findings
-        if f.rule_id != "AAK-SECRET-007" or reported.get((_file(f), f.evidence), 0) < f.severity.numeric()
+        if f.rule_id != "AAK-SECRET-007" or reported.level((_file(f), f.evidence), f) < f.severity.numeric()
     ]
 
 
@@ -884,7 +966,11 @@ def _drop_table_findings_the_feed_reports(findings: list[Finding]) -> list[Findi
     no key: AAK-SUPPLY-002 points at the first line naming the package and the feed
     finding at the resolved entry. It runs after the `--rules`, `--exclude-rules` and
     `ignore_paths` filter, so it stands down only for a finding that is going to be
-    reported. A typosquat finding names no release and stays.
+    reported. A typosquat finding names no release and stays. A finding on a git
+    reference to a listed commit names the dependency it installs, with no version
+    (`listed_release`): whatever version the lockfile records for it, the dependency
+    is the listed commit, so a table finding on that dependency in the file stands
+    down as for a package match.
     """
     tabled = {"AAK-SUPPLY-002", "AAK-SUPPLY-006"}
     if not any(f.rule_id in tabled for f in findings):
@@ -895,12 +981,11 @@ def _drop_table_findings_the_feed_reports(findings: list[Finding]) -> list[Findi
         return findings
     from agent_audit_kit.scanners.supply_chain import table_release
 
-    reported: dict[tuple[str, str, str | None], int] = {}
+    reported = _Cover()
     for f in findings:
         listed = listed_release(f.evidence) if f.rule_id == "AAK-MALICIOUS-RELEASE-001" else None
         if listed is not None:
-            key = (f.file_path, listed[0].lower(), listed[1])
-            reported[key] = max(reported.get(key, 0), f.severity.numeric())
+            reported.add((f.file_path, listed[0].lower(), listed[1]), f)
     if not reported:
         return findings
 
@@ -909,7 +994,8 @@ def _drop_table_findings_the_feed_reports(findings: list[Finding]) -> list[Findi
         if release is None:
             return False
         name, own = release[0].lower(), finding.severity.numeric()
-        return any(reported.get((finding.file_path, name, version), 0) >= own for version in (release[1], None))
+        return any(reported.level((finding.file_path, name, version), finding) >= own
+                   for version in (release[1], None))
 
     return [f for f in findings if f.rule_id not in tabled or not _reported(f)]
 
@@ -968,16 +1054,15 @@ def _drop_launches_supply_chain_reports(findings: list[Finding]) -> list[Finding
     def _file(finding: Finding) -> str:
         return (finding.file_path or "").replace("\\", "/")
 
-    reported: dict[tuple[str, str], int] = {}
-    unpinned: dict[str, list[tuple[str, int]]] = {}
+    reported = _Cover()
+    unpinned: dict[str, list[tuple[str, int, bool]]] = {}
     for f in findings:
         if f.rule_id in _UNPINNED_LAUNCH_RULES:
-            unpinned.setdefault(_file(f), []).append((f.evidence, f.severity.numeric()))
+            unpinned.setdefault(_file(f), []).append((f.evidence, f.severity.numeric(), reported.gates(f.rule_id)))
         elif f.rule_id == "AAK-SUPPLY-001":
             subject = launch_subject(f.evidence)
             if subject is not None:
-                key = (_file(f), subject)
-                reported[key] = max(reported.get(key, 0), f.severity.numeric())
+                reported.add((_file(f), subject), f)
     if not reported and not unpinned:
         return findings
 
@@ -986,10 +1071,11 @@ def _drop_launches_supply_chain_reports(findings: list[Finding]) -> list[Finding
         if subject is None:
             return False
         own = finding.severity.numeric()
-        if finding.rule_id == "AAK-MCP-007" and reported.get((_file(finding), subject), 0) >= own:
+        if finding.rule_id == "AAK-MCP-007" and reported.level((_file(finding), subject), finding) >= own:
             return True
-        return any(rank >= own and names_launch(evidence, subject)
-                   for evidence, rank in unpinned.get(_file(finding), ()))
+        gating = reported.gates(finding.rule_id)
+        return any(rank >= own and (gates or not gating) and names_launch(evidence, subject)
+                   for evidence, rank, gates in unpinned.get(_file(finding), ()))
 
     return [f for f in findings if f.rule_id not in _LAUNCH_DUPLICATES or not _reported(f)]
 

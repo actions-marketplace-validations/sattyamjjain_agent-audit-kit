@@ -60,6 +60,12 @@ def test_ruleset_step_a_refuses_no_push() -> None:
     assert not _REFUSE_A_PUSH & {rule["type"] for rule in _ruleset()["rules"]}
 
 
+# The job conditions that still report on every pull request: test-os skips pushes to
+# main, and "Timing tests" runs after its parts whatever they concluded, unless a newer
+# push cancelled the run, which then needs no check.
+_ON_PULL_REQUESTS = {"github.event_name == 'pull_request'", "${{ !cancelled() }}"}
+
+
 def _pull_request_check_names() -> set[str]:
     """The check-run names ci.yml reports on a pull request, as GitHub forms them:
     the job's name, or its key, then the matrix values in parentheses."""
@@ -68,7 +74,7 @@ def _pull_request_check_names() -> set[str]:
     assert "pull_request" in triggers, "ci.yml no longer runs on pull requests"
     names = set()
     for key, job in ci["jobs"].items():
-        if "if" in job:
+        if "if" in job and job["if"] not in _ON_PULL_REQUESTS:
             continue  # may be skipped on a pull request, so it cannot be required
         matrix = (job.get("strategy") or {}).get("matrix") or {}
         assert not {"include", "exclude"} & set(matrix), (
@@ -110,7 +116,8 @@ def test_ruleset_step_b_requires_only_checks_ci_reports_on_a_pull_request() -> N
         jobs["test-os"]["name"].replace("${{ matrix.os }}", os_label)
         for os_label in jobs["test-os"]["strategy"]["matrix"]["os"]
     }
-    assert legs | os_legs | {jobs["counts"]["name"]} <= required, "every test leg and the counts job gate"
+    gates = {jobs[key]["name"] for key in ("counts", "timing-result", "reports")}
+    assert legs | os_legs | gates <= required, "every test leg, the timing result, reports and counts gate"
 
 
 def test_issue_chooser_sends_security_reports_to_the_private_form() -> None:
@@ -129,6 +136,22 @@ def test_security_policy_names_the_same_route() -> None:
     assert "Do not open a public GitHub issue" in policy
     bug_template = (REPO / ".github" / "ISSUE_TEMPLATE" / "bug_report.md").read_text(encoding="utf-8")
     assert ADVISORY_FORM in bug_template
+
+
+def test_security_policy_states_the_evidence_a_report_needs() -> None:
+    """A report names what it was tested on, gives an input that reproduces it and was
+    checked by a person; AI help is welcome on those terms. A stated limitation is not a
+    vulnerability, and a false negative needs a file that should fire (LFD126, C20)."""
+    policy = (REPO / "SECURITY.md").read_text(encoding="utf-8")
+    for phrase in (
+        "commit",
+        "the exact command",
+        "A person must have run",
+        "written with AI help are welcome",
+        "stated limitation",
+        "should fire",
+    ):
+        assert phrase in policy, f"SECURITY.md no longer says {phrase!r}"
 
 
 def test_readme_has_the_scorecard_badge_where_the_badge_script_finds_it() -> None:

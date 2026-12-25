@@ -1,6 +1,6 @@
 {
   "_comment": "count = scanner modules the engine registers and runs. unregistered_shims are back-compat re-exports kept so old import paths resolve; they run no detection of their own. count + len(unregistered_shims) == non-private *.py files in agent_audit_kit/scanners/, asserted by scripts/check_counts.py.",
-  "count": 150,
+  "count": 156,
   "scanners": [
     {
       "module": "a2a_code",
@@ -71,6 +71,14 @@
       "name": "C# tool-handler data flow (MCP C# SDK, Semantic Kernel)"
     },
     {
+      "module": "customer_ai",
+      "name": "Customer-facing AI: stated limitations and a way to reach a person"
+    },
+    {
+      "module": "database_default_creds",
+      "name": "Databases a compose file publishes beyond loopback with a password anyone can guess"
+    },
+    {
       "module": "deepseek_v4_tool_injection",
       "name": "DeepSeek V4 MoE-routed tool injection"
     },
@@ -99,6 +107,10 @@
       "name": "GitHub Actions SHA-pin, secret-dump and publish-gate (AAK-GHA-PUBLISH-GATE-001) policy"
     },
     {
+      "module": "git_config",
+      "name": "Git config"
+    },
+    {
       "module": "go_taint",
       "name": "Go MCP tool-handler data flow (mcp-go, go-sdk)"
     },
@@ -121,6 +133,10 @@
     {
       "module": "hook_rce",
       "name": "Hook RCE"
+    },
+    {
+      "module": "host_versions",
+      "name": "Installed MCP host releases against host advisories (LM Studio; --machine and --include-user-config only)"
     },
     {
       "module": "ide_task_rce",
@@ -375,6 +391,10 @@
       "name": "Unsafe eval/exec inside @mcp.tool handler (CVE-2026-44717 class)"
     },
     {
+      "module": "mcp_toolbox_authreq",
+      "name": "MCP Toolbox tools whose authRequired the server ignores (CVE-2026-115487)"
+    },
+    {
       "module": "mcp_toolbox_hosts",
       "name": "MCP Toolbox launches with an open Host or Origin check (CVE-2026-11624)"
     },
@@ -425,6 +445,10 @@
     {
       "module": "pin_drift",
       "name": "Pin drift"
+    },
+    {
+      "module": "placeholder_key",
+      "name": "Server keys that fall back to a placeholder anyone can read (CVE-2026-155908)"
     },
     {
       "module": "policy_failopen",

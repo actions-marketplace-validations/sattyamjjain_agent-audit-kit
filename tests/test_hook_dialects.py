@@ -78,7 +78,10 @@ def test_a_formatter_hook_in_each_clients_file_is_read_and_clean(case: str) -> N
 
 def test_the_fixtures_cover_every_dialect_the_reader_reads() -> None:
     read = {s.dialect for s in surfaces.rows(scope="project", kinds=("hooks",), readers="hook_injection")}
-    assert read - {"claude-settings"} <= set(_hook_dialects.SENSITIVE_EVENTS)
+    # A plugin's language servers and monitors are not hook files: they hold no events,
+    # and `hook_injection` reads the commands they start (tests/test_plugin_lsp_monitors.py).
+    components = {"claude-plugin-lsp", "claude-plugin-monitors"}
+    assert read - {"claude-settings"} - components <= set(_hook_dialects.SENSITIVE_EVENTS)
     assert _hook_dialects.DIALECTS <= read
     assert len(CASES) == 15
 
@@ -216,7 +219,9 @@ def test_a_cline_payload_on_line_3_is_reported_on_line_3() -> None:
 
 def test_a_cline_script_is_listed_once_for_hook_004_and_never_counted_for_007(tmp_path: Path) -> None:
     _write(tmp_path, ".clinerules/hooks/TaskStart", "#!/bin/sh\n" + "".join(f"./step{i}.sh\n" for i in range(40)))
-    assert _ids(tmp_path)[".clinerules/hooks/TaskStart"] == [("AAK-HOOK-004", 2)]
+    # A TaskStart script that runs scripts of the repository is listed once by
+    # AAK-HOOK-REPO-SCRIPT-001 too (2026-12-16), on the first such line.
+    assert sorted(_ids(tmp_path)[".clinerules/hooks/TaskStart"]) == [("AAK-HOOK-004", 2), ("AAK-HOOK-REPO-SCRIPT-001", 2)]
 
 
 @pytest.mark.parametrize("name", ["PreToolUse.sh", "README.md", ".gitkeep", "hooks.json"])

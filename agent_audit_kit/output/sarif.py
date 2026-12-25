@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from agent_audit_kit.output.notices import (
 )
 from agent_audit_kit.rules.links import HELP_URI_BASE, help_uri, rule_help_uri
 from agent_audit_kit.rules.lookup import lookup
+from agent_audit_kit.rules.precision import sarif_precision
 from agent_audit_kit.sarif.fingerprints import (
     LineCache,
     full_fingerprint,
@@ -124,11 +126,8 @@ def _rule_to_sarif(rule_id: str, index: int) -> dict:  # noqa: ARG001
     """
     rule = lookup(rule_id)
     if not rule:
-        return {
-            "id": rule_id,
-            "shortDescription": {"text": rule_id},
-            "properties": {"precision": "high"},
-        }
+        # Nothing is known about it, so no precision is claimed either.
+        return {"id": rule_id, "shortDescription": {"text": rule_id}}
 
     custom = getattr(rule, "origin", "") == "custom"
     tags = _rule_tags(rule)
@@ -136,9 +135,14 @@ def _rule_to_sarif(rule_id: str, index: int) -> dict:  # noqa: ARG001
         # A team's own rule, from a rule file: the tag says so in the Security tab.
         tags = tags[: SARIF_MAX_TAGS - 1] + ["custom"]
 
-    # Build help text with remediation and references
+    # Help: the remediation, what the rule does not catch (its documented
+    # limitations, which only its page carried before), then the references.
     help_text = rule.remediation
     help_markdown = f"**Remediation:** {rule.remediation}"
+    limitations = (getattr(rule, "limitations", "") or "").strip()
+    if limitations:
+        help_text += f"\n\nLimitations: {limitations}"
+        help_markdown += f"\n\n**Limitations:** {limitations}"
 
     references: list[str] = []
     if rule.cve_references:
@@ -170,10 +174,13 @@ def _rule_to_sarif(rule_id: str, index: int) -> dict:  # noqa: ARG001
         "defaultConfiguration": {"level": SEVERITY_TO_LEVEL[rule.severity]},
         "properties": {
             "security-severity": SEVERITY_TO_SCORE[rule.severity],
-            "precision": "high",
             "tags": tags,
         },
     }
+    # Only a level a benchmark measured for this rule; most rules claim none.
+    level = sarif_precision(rule.rule_id)
+    if level:
+        descriptor["properties"]["precision"] = level
     if descriptor["helpUri"] is None:
         # A custom rule without `help-uri` has no page, and a SARIF helpUri must be a URI.
         del descriptor["helpUri"]
@@ -318,6 +325,10 @@ def format_results(
     line_cache: LineCache | None = None,
     include_suppressed: bool = True,
     split_by_config: bool = False,
+    started: datetime | None = None,
+    finished: datetime | None = None,
+    exit_code: int | None = None,
+    version_control: dict[str, Any] | None = None,
 ) -> str:
     """Format scan results as SARIF 2.1.0 JSON for GitHub Code Scanning.
 
@@ -354,6 +365,15 @@ def format_results(
             category; the root's run keeps the notifications and properties. A
             run is written for every config, with or without results, so fixing a
             package's last finding closes its alerts.
+        started, finished: when the scan started and finished, written as each
+            invocation's `startTimeUtc` and `endTimeUtc` (SARIF 2.1.0 3.20.7,
+            3.20.8); left out when None.
+        exit_code: the code the command exits with (`exitCode`, 3.20.9), which
+            `aak scan` decides before it writes any report; left out when None,
+            as for a one-file check that is not a process of its own.
+        version_control: the checkout the scan read (`vcs.version_control`),
+            written as the run's `versionControlProvenance` (3.23); left out when
+            None.
     """
     if fingerprint_strategy not in FINGERPRINT_STRATEGIES:
         raise ValueError(
@@ -369,6 +389,13 @@ def format_results(
         _run(scope, findings, result, project_root, fingerprint_strategy, cache, min_severity)
         for scope, findings in groups.items()
     ]
+    # One process ran every run, so each run's invocation carries its times and exit
+    # code, and each run names the checkout.
+    invocation = _invocation_record(started, finished, exit_code)
+    for run in runs:
+        run["invocations"][0].update(invocation)
+        if version_control:
+            run["versionControlProvenance"] = [version_control]
     sarif_doc: dict[str, Any] = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
@@ -404,6 +431,23 @@ def format_results(
         ]
 
     return json.dumps(sarif_doc, indent=2)
+
+
+def _invocation_record(started: datetime | None, finished: datetime | None, exit_code: int | None) -> dict[str, Any]:
+    """`exitCode`, `startTimeUtc` and `endTimeUtc`, each only when known."""
+    record: dict[str, Any] = {}
+    if exit_code is not None:
+        record["exitCode"] = exit_code
+    if started is not None:
+        record["startTimeUtc"] = _utc(started)
+    if finished is not None:
+        record["endTimeUtc"] = _utc(finished)
+    return record
+
+
+def _utc(when: datetime) -> str:
+    """SARIF's date-time form (3.9): UTC, to the millisecond, with a `Z`."""
+    return when.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _by_config(findings: list[Finding], scopes: list[str]) -> dict[str, list[Finding]]:

@@ -41,6 +41,7 @@ from agent_audit_kit.rules.builtin import RULES
 from agent_audit_kit.rules.fixable import PIN_TABLE_FIXABLE
 from agent_audit_kit.scanners import container_image_pins, mcp_cve_pins_2026_07
 from agent_audit_kit.scanners.known_vulns import evidence_cves
+from _feed_parts import advisories
 
 HERE = Path(__file__).parent
 REPO = HERE.parent
@@ -71,6 +72,9 @@ CTX_JOINED: dict[str, str] = {
 CTX_BEFORE: dict[str, str] = {
     CTX_SSRF: "1.0.103", CTX_BUNDLE: "1.0.126", CTX_BUILD: "0.9.22", CTX_SESSION: "0.9.22", CTX_READ: "1.0.163"}
 CTX_ALL = (CONTEXTMODE, CTX_SSRF, CTX_BUNDLE, CTX_BUILD, CTX_SESSION, CTX_READ)
+# Two records of 2026-12-16 joined the rule from 0.9.18 (tests/test_cve_batch_2026_12_16.py
+# checks them); this batch's tests read past them.
+CTX_LATER = ("CVE-2026-150231", "CVE-2026-150232")
 
 MOBILE_PIN = "AAK-MCP-MOBILEMCP-CVE-2026-108391-001"
 AUTHFETCH_PIN = "AAK-MCP-AUTHFETCH-CVE-2026-77625-001"
@@ -150,7 +154,8 @@ def _update() -> None:
 
 
 def _feed(findings: list[Finding]) -> dict[str, Severity]:
-    return {cve: f.severity for f in findings if f.rule_id == KNOWN for cve in evidence_cves(f.evidence)}
+    return {cve: level for f in findings if f.rule_id == KNOWN
+            for text, level in advisories(f) for cve in evidence_cves(text)}
 
 
 # ---- the saved records ----------------------------------------------------------------------
@@ -228,7 +233,7 @@ def test_rule_metadata(rule_id: str, cve: str, severity: Severity) -> None:
 def test_the_context_mode_rule_carries_six_records_at_the_highest_level() -> None:
     """One fix (2.0.0), one row: the rule takes HIGH from CVE-2026-147797 (8.2), the highest."""
     rule = RULES[CONTEXTMODE_PIN]
-    assert rule.cve_references == list(CTX_ALL) and rule.severity is Severity.HIGH
+    assert rule.cve_references == [*CTX_ALL, *CTX_LATER] and rule.severity is Severity.HIGH
     assert "<" not in rule.title and "below 2.0.0" in rule.title
     limitations = " ".join(rule.limitations.split())
     assert ("CVE-2026-147798 and CVE-2026-147800 from 1.0.0, CVE-2026-147797 from 1.0.104, CVE-2026-147795 "
@@ -276,9 +281,11 @@ def test_the_siyuan_rule_names_the_joined_record() -> None:
 
 
 def test_the_metamcp_rule_names_the_joined_record() -> None:
-    """CVE-2026-149103 joined it later the same day (tests/test_cve_batch_2026_12_10_b.py)."""
+    """CVE-2026-149103 joined it later the same day (tests/test_cve_batch_2026_12_10_b.py), and
+    CVE-2026-149104 on 2026-12-12 (tests/test_cve_batch_2026_12_12.py)."""
     rule = RULES[METAMCP_PIN]
-    assert rule.cve_references == ["CVE-2026-79538", "CVE-2026-79537", METAMCP, "CVE-2026-149103"]
+    assert rule.cve_references == ["CVE-2026-79538", "CVE-2026-79537", METAMCP, "CVE-2026-149103",
+                                   "CVE-2026-149104"]
     assert rule.severity is Severity.CRITICAL and METAMCP in rule.description
     assert "API keys made for other users" in rule.title
 
@@ -305,9 +312,10 @@ def test_pin_rows(rule_id: str, names: tuple[str, ...], floor: tuple[int, ...],
 
 
 def test_the_context_mode_row_starts_each_record_at_its_own_release() -> None:
-    starts = {cve: ".".join(map(str, lo)) for cve, lo in _pin_row(CONTEXTMODE_PIN).records}
+    records = [(cve, lo) for cve, lo in _pin_row(CONTEXTMODE_PIN).records if cve not in CTX_LATER]
+    starts = {cve: ".".join(map(str, lo)) for cve, lo in records}
     assert starts == {CONTEXTMODE: "0.9.18", **CTX_JOINED}
-    assert [cve for cve, _ in _pin_row(CONTEXTMODE_PIN).records] == [
+    assert [cve for cve, _ in records] == [
         CONTEXTMODE, CTX_BUILD, CTX_SESSION, CTX_SSRF, CTX_BUNDLE, CTX_READ]
 
 
@@ -338,7 +346,8 @@ def test_the_metamcp_rows_split_at_2_2_0() -> None:
     rows = _image_rows(METAMCP_PIN)
     assert [(r.introduced, r.floor, r.floating_affected, r.cves) for r in rows] == [
         (None, (2, 2, 0), False, ("CVE-2026-79538", "CVE-2026-79537")),
-        ((2, 2, 0), (2, 4, 23), True, ("CVE-2026-79538", "CVE-2026-79537", METAMCP, "CVE-2026-149103")),
+        ((2, 2, 0), (2, 4, 23), True, ("CVE-2026-79538", "CVE-2026-79537", METAMCP, "CVE-2026-149103",
+                                       "CVE-2026-149104")),
     ]
 
 
@@ -414,7 +423,7 @@ def test_context_mode_versions(tmp_path: Path, version: str, reported: bool) -> 
 
 def _named(findings: list[Finding]) -> list[str]:
     (finding,) = [f for f in findings if f.rule_id == CONTEXTMODE_PIN]
-    return sorted(evidence_cves(finding.evidence))
+    return sorted(set(evidence_cves(finding.evidence)) - set(CTX_LATER))
 
 
 @pytest.mark.parametrize(("version", "named"), [
@@ -452,8 +461,10 @@ def test_a_launch_names_the_records_of_its_release(tmp_path: Path) -> None:
 
 
 def test_other_pins_name_no_record(tmp_path: Path) -> None:
-    """`records` is empty on every other row, so their evidence is what it was."""
-    assert [p.rule_id for p in mcp_cve_pins_2026_07._PINS if p.records] == [CONTEXTMODE_PIN]
+    """`records` is empty on a row that carries one record, so its evidence is what it was.
+    (mcp-atlassian's rows took `records` on 2026-12-16.)"""
+    assert CONTEXTMODE_PIN in [p.rule_id for p in mcp_cve_pins_2026_07._PINS if p.records]
+    assert not _pin_row(AUTHFETCH_PIN).records
     (finding,) = [f for f in mcp_cve_pins_2026_07.scan(_package_json(tmp_path, "auth-fetch-mcp", "3.0.2"))[0]
                   if f.rule_id == AUTHFETCH_PIN]
     assert "Affected by:" not in finding.evidence
@@ -592,14 +603,14 @@ def test_what_nvd_names(cve: str, packages: list[tuple[str, str, str]]) -> None:
     assert nvd_feed.record_packages(_nvd(cve), nvd_feed.load_package_map()) == packages
 
 
-@pytest.mark.shipped_feeds
+@pytest.mark.usefixtures("feed_as_shipped_in_0_7_2")
 def test_the_bundled_feed_holds_two_of_them() -> None:
     data = json.loads(advisory_feed.BUNDLED_FEED.read_text(encoding="utf-8"))
     held = {cve for e in [*data["entries"], *data.get("nvd", [])] for cve in [e["id"], *e.get("aliases", [])]}
     assert {cve for cve in ISSUES if cve in held} == {MOBILE, COUNCIL}
 
 
-@pytest.mark.shipped_feeds
+@pytest.mark.usefixtures("feed_as_shipped_in_0_7_2")
 @pytest.mark.parametrize(("version", "reported"), [
     ("0.21.0", False), ("0.22.0", True), ("0.38.2", True), ("0.39.0", False)])
 def test_llm_council_from_the_bundled_feed(tmp_path: Path, version: str, reported: bool) -> None:
@@ -607,7 +618,7 @@ def test_llm_council_from_the_bundled_feed(tmp_path: Path, version: str, reporte
     assert _feed(run_scan(root).findings).get(COUNCIL) == (Severity.MEDIUM if reported else None)
 
 
-@pytest.mark.shipped_feeds
+@pytest.mark.usefixtures("feed_as_shipped_in_0_7_2")
 @pytest.mark.parametrize(("version", "feed", "pin"), [
     ("0.0.17", True, False), ("0.0.18", False, True), ("0.0.50", False, True), ("0.0.51", False, False)])
 def test_mobile_mcp_from_the_bundled_feed(tmp_path: Path, version: str, feed: bool, pin: bool) -> None:
@@ -617,7 +628,7 @@ def test_mobile_mcp_from_the_bundled_feed(tmp_path: Path, version: str, feed: bo
     assert (MOBILE_PIN in {f.rule_id for f in findings}) is pin
 
 
-@pytest.mark.shipped_feeds
+@pytest.mark.usefixtures("feed_as_shipped_in_0_7_2")
 @pytest.mark.parametrize("version", ["3.0.2", "3.0.3"])
 def test_auth_fetch_feed_is_quiet_past_3_0_1(tmp_path: Path, version: str) -> None:
     findings = run_scan(_package_json(tmp_path, "auth-fetch-mcp", version)).findings

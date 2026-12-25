@@ -69,6 +69,8 @@ mypy agent_audit_kit
 2. Assign a unique rule ID following the pattern `AAK-<CATEGORY>-<NNN>`.
 3. Include `severity`, `message`, `remediation`, and `owasp_ref` fields.
 4. Add tests in `tests/` that cover both detection and non-detection cases.
+   `tests/test_every_rule_is_tested.py` fails on a new rule that no test names, or that
+   no test function names beside an assertion that it stays quiet (`not in`, `== []`).
 5. Regenerate the docs, do not hand-edit them: `python scripts/sync_rule_count.py`
    rewrites the rule table in `docs/rules.md` between its `BEGIN/END rules-summary`
    markers, and the counts in `README.md` and `__init__.py`. Editing that table by
@@ -102,6 +104,12 @@ mypy agent_audit_kit
 - Includes tests that prove the change works.
 - Updates documentation if user-facing behavior changes.
 - Does not introduce secret values, `.env` files, or credentials.
+
+## Knowledge base
+
+The maintainer's rulings, the reasons behind them and who decided live in [`kb/`](kb/INDEX.md), next to
+the code. Read the page for the area you are changing before you start, and update it in the same PR
+when your change makes it wrong. [`kb/README.md`](kb/README.md) says what goes where.
 
 ## Path to maintainer
 

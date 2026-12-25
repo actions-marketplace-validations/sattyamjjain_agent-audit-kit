@@ -5,8 +5,9 @@ config and hands every report it already writes elsewhere to this module: the
 scan's JSON, SARIF and HTML, the SBOM, AI-BOM and CBOM `aak sbom` writes, the OpenVEX
 document `aak vex` writes, the framework reports `aak scan --compliance` prints,
 the rule bundle `aak export-rules` writes, the pins `aak verify` compares, and the
-feed provenance a scan records. Nothing here writes a report of its own; this
-module adds the manifest, the zip and the check.
+feed provenance a scan records, and `output/auditor_index.py`'s index of them by
+the five records an auditor asks for. Nothing here writes a report of its own;
+this module adds the manifest, the zip and the check.
 
 The archive
 -----------
@@ -52,6 +53,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from agent_audit_kit import __version__
+from agent_audit_kit._safe_git import safe_git_argv, safe_git_env
 
 __all__ = [
     "MANIFEST_NAME",
@@ -195,6 +197,8 @@ and, when manifest.json.sigstore.json is present, who signed it with:
 
 Files
 -----
+auditor-index.md            Start here: the bundle sorted by the five records auditors
+                            ask for, what each file shows and what no file can show
 scan.json, scan.sarif,      The scan: findings at every severity, suppressed ones
 scan.html                   marked; scanDurationMs is 0 so two bundles of one tree match
 sbom.cdx.json               CycloneDX SBOM of the MCP server packages (aak sbom)
@@ -217,13 +221,13 @@ Docs: https://sattyamjjain.github.io/agent-audit-kit/docs/evidence/
 def _git(project_root: Path, *args: str) -> str | None:
     """git's stdout, or None when git is missing, fails or takes too long.
 
-    `core.fsmonitor` is turned off: a repository's own `.git/config` can name a
-    program for it to run, and a scanned tree is not trusted to choose one.
+    The repository's configuration chooses no program for git to run: `core.fsmonitor`
+    is off and every filter driver emptied (`_safe_git`), since a scanned tree is not
+    trusted to choose one.
     """
-    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
     try:
         proc = subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", *args], cwd=str(project_root), env=env,
+            safe_git_argv(project_root, *args), cwd=str(project_root), env=safe_git_env(),
             capture_output=True, text=True, timeout=_GIT_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.SubprocessError):

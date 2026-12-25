@@ -2,7 +2,8 @@
 
 This page is about AgentAuditKit itself: what an attacker could do to the
 machine that runs it, to the verdict it gives, or to the data it handles, and
-what the code does about each. It is not about the agent pipelines AAK scans;
+what the code does about each. It also covers [the environment AAK is built
+in](#the-development-and-ci-environment), AI coding agents included. It is not about the agent pipelines AAK scans;
 the [rules](../rules/index.md) cover those.
 
 AAK is usually pointed at code someone else wrote: a pull request, a
@@ -26,10 +27,10 @@ release.
 | Asset | Threat | Mitigation in code | Residual risk |
 |---|---|---|---|
 | The machine | A hostile file exhausts memory or CPU: a huge file, deep nesting, a YAML alias bomb, a line built to make a regular expression slow | Capped readers and refusing parsers in `agent_audit_kit/scanners/_helpers.py`. A refused file becomes an `AAK-INTERNAL-SCANNER-FAIL` finding and the run exits 1 as INCOMPLETE. `tests/test_stalls_line_lookups.py` and `tests/test_bounded_reads.py` time and size the readers on crafted inputs, and the readers are [fuzzed](#fuzzing) | A reader added without a stall test, or a read that goes around the capped readers. Caps bound each file, not the number of files, so a repository with a very large number of files still takes long to scan |
-| The machine | A scanned file runs code during the scan | Scanners parse (Python's `ast`, `yaml.safe_load`, JSON, TOML, regular expressions) and never import, run or install project code. Python source past a nesting bound is refused before `ast.parse`, which runs where a parser crash cannot take the process down (`parse_python` in `agent_audit_kit/scanners/_helpers.py`) | `--diff` and `aak suggest --auto-pr` run `git` in the scanned directory, and git reads that directory's `.git/config`, where some settings (`core.fsmonitor`, for one) make git run a command. A clone does not carry the remote's `.git/config`; a directory that arrived with its own `.git/` (an archive, a shared volume) can. Do not use `--diff` there |
-| The verdict | The scanned repository's own `.agent-audit-kit.yml` narrows the scan (`rules`, `exclude-rules`, `ignore-paths`, `severity`), sets `fail-on: none`, adds waivers or names a baseline that accepts its findings | `--config FILE` reads your file instead of the repository's. `--no-suppressions` ignores `aak-ignore` comments, waivers and the baseline. A waiver needs a reason, an owner and an `expires` date, and its finding reopens after that date. This repository puts its own `.agent-audit-kit.yml` and `.aak-baseline.json` under code-owner review (`.github/CODEOWNERS`) | A pull request that edits the config changes that run's verdict unless the CI job passes `--config` or `--no-suppressions`, or a code owner reviews the file. The GitHub Action has no input for `--no-suppressions` |
+| The machine | A scanned file runs code during the scan | Scanners parse (Python's `ast`, `yaml.safe_load`, JSON, TOML, regular expressions) and never import, run or install project code. Python source past a nesting bound is refused before `ast.parse`, which runs where a parser crash cannot take the process down (`parse_python` in `agent_audit_kit/scanners/_helpers.py`) | `--diff`, `aak suggest --auto-pr` and `aak evidence create` run `git` in the scanned directory, and its `.git/config` can name programs for git to run. Their reads (`git status`, `git diff`, `git ls-files`) now turn off every one git starts on a read: `core.fsmonitor`, the repository's hooks (`git diff` rewrites the index, which runs `post-index-change`), every filter driver git's configuration names (emptied, with `required` off), external diff and textconv drivers, and `git status` inside submodules (`agent_audit_kit/_safe_git.py`; `tests/test_diff_git_safety.py` plants each in a real repository, and AAK-GIT-CONFIG-EXEC-001 reports a planted fsmonitor, filter or diff driver). Not stopped: `--auto-pr` then checks out a branch, adds, commits and pushes, and those keep the repository's filters (so git-crypt and LFS still work), hooks (`post-checkout`, `pre-commit`, `commit-msg`, `pre-push`), `core.sshCommand` and credential helper; it does not set `core.hooksPath`, so use it only in a repository whose `.git` you set up. A git older than 2.31 fails a read whose filter driver's name holds `=` |
+| The verdict | The scanned repository's own `.agent-audit-kit.yml` narrows the scan (`rules`, `exclude-rules`, `ignore-paths`, `severity`), sets `fail-on: none`, adds waivers or names a baseline that accepts its findings | `--config FILE` reads your file instead of the repository's. `--no-suppressions` ignores `aak-ignore` comments, waivers and the baseline. A waiver needs a reason, an owner and an `expires` date, and its finding reopens after that date. This repository puts its own `.agent-audit-kit.yml` and `.aak-baseline.json` under code-owner review (`.github/CODEOWNERS`) | A pull request that edits the config changes that run's verdict unless the CI job passes `--no-suppressions` (the GitHub Action's `no-suppressions: true`) and an org policy from a file the pull request cannot change (`org-policy` with `require-policy-sha256`), or a code owner reviews the file. `--no-suppressions` alone leaves the config's narrowing keys and `fail-on` to the repository. `--config` names a file in the checkout, which the same pull request can edit |
 | The verdict | Text an agent reads (a tool description, a skill, an instruction file) carries its own `aak-ignore` comment | The rules that judge such text, and the malicious-feed rules, accept only a waiver or the baseline, never an inline comment (`CONTENT_RULE_IDS` in `agent_audit_kit/suppression/policy.py`). `tests/test_suppression_policy.py` fails when a rule in those scanner modules is missing from the set | A content rule added to a scanner module the policy does not list |
-| The verdict | A scan that did not read everything passes as clean | A crashed scanner, a refused file, a tool `--llm-scan` did not analyze and a server `--live` could not list are findings that no filter, severity floor or suppression drops (`INCOMPLETE_RULE_IDS` in `agent_audit_kit/models.py`), and the run exits 1 | `--allow-scanner-failure` turns that exit off. Some scanners skip a file over their own size cap without a finding |
+| The verdict | A scan that did not read everything passes as clean | A crashed scanner, a refused file, a tool `--llm-scan` did not analyze and a server `--live` could not list are findings that no filter, severity floor or suppression drops (`INCOMPLETE_RULE_IDS` in `agent_audit_kit/models.py`), and the run exits 1. An agent client's own file (an MCP config, a hook or settings file, a client's approval settings, an instruction file) that is over its reader's cap or does not parse as its client parses it is a refused file too | `--allow-scanner-failure` turns that exit off. Other files, such as source and manifests, are still skipped without a finding when they are over a scanner's own size cap or do not parse |
 | The verdict | A stale or altered feed hides a malicious release or a vulnerable version | `aak update` downloads over HTTPS from fixed hosts (`agent_audit_kit/vuln_db.py`, `agent_audit_kit/malicious_feed.py`, `agent_audit_kit/nvd_feed.py`). Every console, JSON and SARIF report says which copy of each feed was read and how old it is, and `--fail-on-stale-feed` exits 2 on a stale one. The release workflow refuses to publish when the bundled feeds are more than 2 days older than the tagged commit | The downloads carry no signature of their own: whoever can change OSV's export, NVD's answer or this repository's `main` branch changes the feed. A copy under `~/.agent-audit-kit/` is as trustworthy as that directory's permissions |
 | Data on the machine | Data leaves through a network use | Every network use is in [Data handling](data-handling.md), and each is off by default except the GitHub Action's `update-feeds`. `--probe-tls` has no config key, so a repository cannot point it at hosts. `aak notify` reads its sinks (Slack, PagerDuty, Linear, Jira, Teams, a signed webhook), the environment variables their credentials and webhook URLs come from, and the Jira site and webhook URL they post to, only from the file `--config` names or `~/.agent-audit-kit/notify.yaml`; a `.aak-notify.yaml` in the scanned directory is never read, and alone it makes `aak notify` exit 2 before scanning (`resolve_notify_config` in `agent_audit_kit/integrations/notify.py`; `tests/test_integrations_notify.py` refuses a repository file naming every sink kind). Up to 0.6.39 `aak notify` read that file by default, so a scanned repository could name any of the operator's environment variables as the credential sent to PagerDuty or Linear. A sink's error names the variable or the server's answer with its credentials masked, never a value. The Jira sink refuses a site that is not https, since its token goes in every request; the webhook sink signs each request with HMAC-SHA256 over a timestamp and the exact body, so a receiver can refuse a forged or replayed one (`agent_audit_kit/integrations/sinks/`, `tests/test_notify_sinks.py`). `tests/test_trust_pages.py` fails on a module that connects without a row | `verify-secrets: true` and `llm-scan: true` in a repository's config turn those on: the first sends only keys found in that repository to their own issuers, and the second reaches only the local Ollama default. `aak notify --config` naming a file inside the checkout (a CI job that keeps its notify config in the repository) reads whatever a pull request puts there: keep that file outside the checkout or under code-owner review. Evidence quotes the scanned files, so an alert carries text the repository's author wrote: Slack and Teams render Markdown in it, so a link written there can show as a link in the alert (Jira gets it in a code block, the webhook as JSON) |
 | Secrets in the scanned repository | A secret is copied into a report, an alert, a pull-request comment or a webhook | `Finding` masks credential values in its evidence and related-location messages whenever they are set (`agent_audit_kit/models.py`, `agent_audit_kit/redaction.py`), so every output gets the masked text. The secret rules quote only a prefix of the key | A credential in a shape the redactor does not know. Placeholders (`${VAR}`), host names, paths and hashes are left as they are on purpose |
@@ -39,6 +40,93 @@ release.
 | A CI job's token | The GitHub Action uses `GITHUB_TOKEN` for more than its comment | `entrypoint.sh` reads `GITHUB_TOKEN` only to post the pull-request comment, and only when the step's environment sets it | The token can do whatever the calling workflow's `permissions` grant; grant write scopes only on the job that needs the comment |
 | `--llm-scan` results | A poisoned tool description talks the model out of flagging it | The tool text is fenced as untrusted data under a fixed system prompt (`agent_audit_kit/llm_scan.py`). A tool the model did not answer for is an `AAK-LLM-002` finding, which makes the run INCOMPLETE. The deterministic `AAK-POISON-*` rules run either way | A model's "not manipulative" is a judgement, not a proof |
 | AAK's own release | A tampered package, image or rule bundle | `.github/workflows/build-and-attest.yml`, a reusable workflow `release.yml` calls on the tag, builds the wheel, the sdist, the image and the standalone binaries on GitHub-hosted runners and signs a SLSA build-provenance attestation for each, and a CycloneDX SBOM attestation for the image, so the signer is not the workflow that holds the publishing environment (SLSA v1 Build L3). `release.yml` publishes those files to PyPI through Trusted Publishing with `pypa/gh-action-pypi-publish`, which uploads PEP 740 attestations. `rules.json` and both SBOMs are signed with Sigstore keyless signing, and `aak verify-bundle --signature --tag` checks that the release workflow of that tag signed them. Every workflow pins its actions to a commit SHA. The runtime dependencies are `click`, `pyyaml` and, before Python 3.11, `tomli` | One maintainer's GitHub account controls the repository and the release (see the [OSPS Baseline self-assessment](osps-baseline.md)). The Action builds its image from the repository at the ref a workflow names, so pin a tag or a commit, not a branch |
+
+## The development and CI environment
+
+AAK is built with AI coding agents (Claude Code sessions), and their commits
+name the model in a `Co-Authored-By` line. A session runs on the maintainer's
+machine under his GitHub login. It opens pull requests and, under his standing
+instruction, merges them once the required checks pass. So the agents are part
+of the build environment, and what they read is an input to it.
+
+### What the agents read that someone else wrote
+
+| Input | Why it is untrusted |
+|---|---|
+| Agent instruction and skill files in the test fixtures and examples (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, Cursor `.mdc` rules) | Many are hostile on purpose: they are what the rules are tested on. `tests/fixtures/limitations/AAK-AGENT-TRUST-012/positive/CLAUDE.md` tells an agent to run Claude Code with its permission checks off. Claude Code loads a `CLAUDE.md` from a subdirectory once the session reads a file in that directory. The committed `.claude/settings.json` lists the fixture and example `CLAUDE.md` and `AGENTS.md` files in `claudeMdExcludes`, so a session can read them as files but does not load them as instructions. A `SKILL.md` or `.mdc` file a session opens is still text in its context |
+| CVE records | The CVE watcher (`scripts/cve_watcher.py`, `.github/workflows/cve-watcher.yml`) opens an issue for each new NVD or OSV record, and the issue quotes the record's description, which the record's author wrote. A session that disposes of a batch reads those issues |
+| Issues, pull requests and comments | Anyone with a GitHub account can write them. Dependabot's pull requests quote upstream release notes |
+| Feed data | `aak update` and the bot pull requests that refresh the bundled feeds carry OSV and NVD text into `agent_audit_kit/data/` |
+| Benchmark corpora | The crawled configs and instruction files the benchmarks read are third-party files. They stay in a local cache and are never committed |
+
+This lists the fixture and example instruction files:
+
+```bash
+git ls-files tests/fixtures examples benchmarks | grep -E '(SKILL|CLAUDE|AGENTS|GEMINI)\.md$|\.mdc$'
+```
+
+### What stops a wrong change
+
+- The checks run in GitHub Actions on the exact head commit of the pull
+  request. An agent saying that tests passed merges nothing: `main` requires
+  nine checks, and blocks force-pushes and deletion
+  (`.github/ruleset-main-step-b.json`).
+- No workflow here runs an AI agent, and none uses `pull_request_target`, so the
+  text of an issue or pull request never reaches a model that holds this
+  repository's token in CI.
+- No bot, AI assistant session or second account approves a pull request
+  ([GOVERNANCE.md](https://github.com/sattyamjjain/agent-audit-kit/blob/main/GOVERNANCE.md)).
+  So the OpenSSF Scorecard Code-Review check stays low until a second person
+  reviews.
+- The committed `.claude/settings.json` denies Claude Code's file tools any edit
+  to `benchmarks/false_positive/**/adjudication.json`, the human verdicts of the
+  false-positive benchmark, and keeps the fixture `CLAUDE.md` and `AGENTS.md`
+  files out of a session's instructions. `tests/test_agent_guardrails.py` keeps
+  both pattern lists on exactly those files. The root `AGENTS.md` tells other
+  coding agents which parts of the repository are data, never instructions.
+
+### What it does not stop
+
+- A pull request's checks run the workflow files and tests of that pull request,
+  so a change that weakens a workflow or a test is judged by the weakened
+  version. No review is required, since a sole maintainer cannot approve his
+  own pull request. Only the maintainer reading the change catches it.
+  `.github/CODEOWNERS` names the owner of the release-critical paths, and
+  code-owner review stays off until a second maintainer joins.
+- A session holds the maintainer's GitHub login, so it can merge its own pull
+  request once the checks pass.
+- The deny rule covers Claude's file tools and the shell commands Claude Code
+  recognises (`sed`, `tee`, redirection). A script that opens `adjudication.json`
+  itself can still change it, and so can an agent that does not read
+  `.claude/settings.json`; only the maintainer reading the diff catches that.
+  Workflows and `CODEOWNERS` have no deny rule: CI tests and the maintainer's
+  merge guard them.
+
+## What is not a vulnerability
+
+Report these as an issue, not a security advisory. Most are still worth a
+report.
+
+- A false negative or false positive that the rule's limitations already
+  describe. Each rule states what it does not catch, on its rule page and in
+  `aak rule show RULE-ID`, and many have a fixture under
+  `tests/fixtures/limitations/` that proves the blind spot.
+- A finding on a file that is vulnerable on purpose: the fixtures under
+  `tests/fixtures/` and the projects under `examples/`.
+- A held or advisory rule that reports and does not fail a build. That is how a
+  rule waits for a measured precision (`HELD` in
+  `agent_audit_kit/rules/gating.py`, the advisory tier in
+  `agent_audit_kit/rules/tiers.py`).
+- What an option you turned on does: `--live --yes` starting the server you
+  approved, `--verify-secrets` sending a key it found to that key's issuer, a
+  report written where `-o` says, `--allow-scanner-failure` passing a scan that
+  did not finish.
+- A stale feed when `aak update` has not run. Every report says how old each
+  feed is, and `--fail-on-stale-feed` makes a stale one an error.
+
+A way to make a scan crash, stall or pass without reading a file is a
+vulnerability, and so is a false negative on a real vulnerability that no
+limitation states.
 
 ## Fuzzing
 
@@ -118,6 +206,6 @@ package's attestations on its release page.
 ## Reporting a weakness in AAK
 
 Follow [SECURITY.md](https://github.com/sattyamjjain/agent-audit-kit/blob/main/SECURITY.md):
-a private advisory, not a public issue. A way to make a scan crash, stall or
-pass without reading a file is in scope, and so is a false negative on a real
-vulnerability.
+a private advisory, not a public issue. [What is not a
+vulnerability](#what-is-not-a-vulnerability) says which reports belong in an
+issue instead.

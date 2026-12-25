@@ -172,7 +172,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: sattyamjjain/agent-audit-kit@v0.7.2
+      - uses: sattyamjjain/agent-audit-kit@v0.7.16
         id: scan
         with:
           fail-on: high
@@ -181,7 +181,7 @@ jobs:
         with:
           sarif_file: ${{ steps.scan.outputs.sarif-file }}
       - name: Compare MCP configs with their pins
-        run: docker run --rm -v "$PWD:/project" ghcr.io/sattyamjjain/agent-audit-kit:0.7.2 verify /project
+        run: docker run --rm -v "$PWD:/project" ghcr.io/sattyamjjain/agent-audit-kit:0.7.16 verify /project
 ```
 
 AAK reports a third-party Action pinned by a tag, its own included
@@ -301,7 +301,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: sattyamjjain/agent-audit-kit@v0.7.2
+      - uses: sattyamjjain/agent-audit-kit@v0.7.16
         with:
           fail-on: none
           badge-json: .aak/badge.json
@@ -395,3 +395,6 @@ The Index publishes a server's rule ids only 90 days after its maintainer was
 told in private, or once a fix is recorded; until then its card shows the
 severity totals. The [disclosure policy](../disclosure-policy.md) has the
 timeline.
+
+[How the MCP Security Index grades](../explanation/index-method.md) has the
+whole method, what a grade does and does not mean, and how to dispute one.

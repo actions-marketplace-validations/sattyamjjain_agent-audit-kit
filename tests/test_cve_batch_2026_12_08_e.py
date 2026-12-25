@@ -30,6 +30,7 @@ from agent_audit_kit.models import Finding, Severity
 from agent_audit_kit.rules.builtin import RULES
 from agent_audit_kit.scanners import container_image_pins
 from agent_audit_kit.scanners.known_vulns import evidence_cves
+from _feed_parts import advisories
 
 HERE = Path(__file__).parent
 REPO = HERE.parent
@@ -98,7 +99,8 @@ def _gomod(root: Path, version: str) -> Path:
 
 
 def _feed(findings: list[Finding]) -> dict[str, Severity]:
-    return {cve: f.severity for f in findings if f.rule_id == KNOWN for cve in evidence_cves(f.evidence)}
+    return {cve: level for f in findings if f.rule_id == KNOWN
+            for text, level in advisories(f) for cve in evidence_cves(text)}
 
 
 # ---- the saved records ----------------------------------------------------------------------
@@ -422,6 +424,19 @@ _LATER_1210 = re.compile(r"\n## 2026-12-10 \((?:unreleased|v\d+\.\d+\.\d+)\): 5 
 # And the 2026-12-10 (b) section (tests/test_cve_batch_2026_12_10_b.py).
 _LATER_1210_B = re.compile(r"\n## 2026-12-10 \(b, (?:unreleased|v\d+\.\d+\.\d+)\): 19 records the watcher has "
                            r"not filed")
+# And the 2026-12-11 LM Studio section (tests/test_host_versions.py).
+_LATER_1211 = re.compile(r"\n## 2026-12-11 \((?:unreleased|v\d+\.\d+\.\d+)\): LM Studio's two records")
+# And the 2026-12-11 CVE batch section (tests/test_cve_batch_2026_12_11.py).
+_LATER_1211_B = re.compile(r"\n## 2026-12-11 \((?:unreleased|v\d+\.\d+\.\d+)\): 3 records filed as #1404 "
+                           r"to #1406")
+# And the 2026-12-12 section, five issues filed after the 2026-12-11 rulings (tests/test_cve_batch_2026_12_12.py).
+_LATER_1212 = re.compile(r"\n## 2026-12-12 \((?:unreleased|v\d+\.\d+\.\d+)\): 9 records")
+# Every later 2026-12-12 section, whatever it holds (the KEV one, tests/test_known_vulns_kev.py).
+_LATER_1212_ANY = re.compile(r"\n## 2026-12-12 \((?:unreleased|v\d+\.\d+\.\d+)\): ")
+_LATER_1213 = re.compile(r"\n## 2026-12-13 \((?:unreleased|v\d+\.\d+\.\d+)\): ")
+_LATER_1214 = re.compile(r"\n## 2026-12-14 \((?:unreleased|v\d+\.\d+\.\d+)\): ")
+# Every section dated 2026-12-15 or later, so a later day's batch needs no new pattern here.
+_LATER_1215 = re.compile(r"\n## (?:2026-12-(?:1[5-9]|2\d|3[01])|20(?:2[7-9]|[3-9]\d)-\d{2}-\d{2}) \(")
 
 
 def test_the_section_sits_at_the_top_of_the_ledger() -> None:
@@ -431,7 +446,8 @@ def test_the_section_sits_at_the_top_of_the_ledger() -> None:
     starts = [m.start() for m in re.finditer(r"\n## \d{4}-\d{2}-\d{2} ", text)
               if not any(later.match(text, m.start())
                          for later in (_GROUP_F, _LATER_1209, _LATER_1209_B, _LATER_1209_A, _LATER_1210,
-                                       _LATER_1210_B))]
+                                       _LATER_1210_B, _LATER_1211, _LATER_1211_B, _LATER_1212, _LATER_1212_ANY, _LATER_1213,
+                                       _LATER_1214, _LATER_1215))]
     assert match and starts and match.start() == starts[0]
 
 

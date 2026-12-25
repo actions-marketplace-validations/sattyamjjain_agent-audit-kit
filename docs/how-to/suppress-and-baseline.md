@@ -48,7 +48,7 @@ The config's path is read relative to the scanned directory. In the GitHub
 Action, set the `baseline` input (or the config key):
 
 ```yaml
-- uses: sattyamjjain/agent-audit-kit@v0.7.2
+- uses: sattyamjjain/agent-audit-kit@v0.7.16
   with:
     baseline: .aak-baseline.json
     fail-on: high
@@ -67,6 +67,15 @@ How findings are matched:
 - When entries no longer match anything (the code was fixed or removed), the
   scan prints a note; re-run `--create-baseline` to prune them, and `-v` lists
   them.
+- Give each entry a `reason`, by hand, when you review it: why the finding was
+  accepted. The reports give it as the suppression's justification, in place of
+  "accepted in the baseline FILE". Findings the baseline accepted from entries
+  without one draw a single note on every scan, never a failure. Re-creating
+  the baseline over the same file keeps the reason of every entry still found.
+
+```json
+{"ruleId": "AAK-MCP-001", "path": "01-no-auth-remote/.mcp.json", "fingerprint": "...", "count": 1, "severity": "critical", "line": 4, "title": "...", "reason": "internal network only; SEC-142"}
+```
 - `--baseline` also takes a SARIF report from an earlier `aak scan --format
   sarif` run, as long as it was not written with `--fingerprint-strategy
   disabled`.
@@ -185,7 +194,8 @@ poisoning and rug-pull rules (`AAK-POISON-*`, `AAK-RUGPULL-*`,
 `AAK-AST02-001`, `AAK-AST04-001`, `AAK-AST10-001`,
 `AAK-SKILL-INSTALL-MALICIOUS-001`, `AAK-SKILL-INSTALL-UNPINNED-002`), the
 malware-feed rules (`AAK-MALICIOUS-RELEASE-001`, `AAK-MALICIOUS-RELEASE-002`,
-`AAK-MALICIOUS-EXTENSION-001`) and `--llm-scan`'s `AAK-LLM-001`. Each rule's page
+`AAK-MALICIOUS-EXTENSION-001`), the customer-facing AI rules (`AAK-CUSTOMER-AI-001`,
+`AAK-CUSTOMER-AI-002`) and `--llm-scan`'s `AAK-LLM-001`. Each rule's page
 says whether a comment can suppress it.
 
 ## Which one wins
@@ -210,6 +220,20 @@ A repository's own comments, waivers and baseline are its author's claims.
 
 ```bash
 aak scan ./vendored-server --no-suppressions
+```
+
+The same holds for a pull request against your own repository: it can add a
+waiver, a baseline entry or a comment that accepts the finding it introduces.
+In the GitHub Action, `no-suppressions: true` passes the flag. The input was
+added in v0.7.14: `@v0.7.13` and earlier ignore it with an "Unexpected input"
+warning and keep the repository's suppressions. Pair it with an `org-policy`
+floor, which holds the config's other keys (`rules`, `exclude-rules`,
+`ignore-paths`, `severity`, `fail-on`):
+
+```yaml
+- uses: sattyamjjain/agent-audit-kit@v0.7.16
+  with:
+    no-suppressions: true
 ```
 
 `inline-suppressions: false` in your own `.agent-audit-kit.yml` turns comments

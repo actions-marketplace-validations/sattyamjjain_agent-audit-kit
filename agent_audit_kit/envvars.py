@@ -81,6 +81,7 @@ _SURFACES = ("agent_audit_kit.surfaces",)
 _LLM = ("agent_audit_kit.llm_scan",)
 _PROBE = ("agent_audit_kit.pq_probe",)
 _PLAYGROUND = ("agent_audit_kit.playground",)
+_VCS = ("agent_audit_kit.vcs",)
 _BITBUCKET = ("agent_audit_kit.commands.bitbucket_insights",)
 _ON_WORDS = "`1`, `true`, `yes` or `on`"
 
@@ -232,6 +233,33 @@ ENV_VARS: tuple[EnvVar, ...] = (
         ("agent_audit_kit.commands._suppress",), since=UNRELEASED,
     ),
     EnvVar(
+        "GITHUB_REF",
+        "Inside GitHub Actions, for a scan of a directory inside `GITHUB_WORKSPACE` whose checkout is "
+        "`GITHUB_SHA`'s commit or names none, and names no branch: a branch ref (`refs/heads/...`) is the SARIF "
+        "`versionControlProvenance` branch.",
+        _VCS, since="0.7.14",
+    ),
+    EnvVar(
+        "GITHUB_REPOSITORY",
+        "Inside GitHub Actions, for a scan of a directory inside `GITHUB_WORKSPACE` whose checkout is "
+        "`GITHUB_SHA`'s commit or names none, and names no `origin` URL: `owner/name`, joined to "
+        "`GITHUB_SERVER_URL`, is the SARIF `versionControlProvenance` repository URI.",
+        _VCS, since="0.7.14",
+    ),
+    EnvVar(
+        "GITHUB_SERVER_URL",
+        "The server `GITHUB_REPOSITORY` is joined to for the SARIF repository URI; `https://github.com` when "
+        "unset.",
+        _VCS, since="0.7.14",
+    ),
+    EnvVar(
+        "GITHUB_SHA",
+        "Inside GitHub Actions, for a scan of a directory inside `GITHUB_WORKSPACE` whose checkout names no "
+        "commit: the SARIF `versionControlProvenance` revision, when it is a commit id. The other `GITHUB_*` "
+        "variables describe this commit, so they fill nothing for a checkout of another one.",
+        _VCS, since="0.7.14",
+    ),
+    EnvVar(
         "GITHUB_STEP_SUMMARY",
         "The file `aak scan` appends a Markdown findings table to inside GitHub Actions (`--no-step-summary` "
         "turns it off).",
@@ -241,6 +269,13 @@ ENV_VARS: tuple[EnvVar, ...] = (
         "GITHUB_TOKEN",
         "`aak update --github-malware` pages GitHub's advisory database with this token.",
         ("agent_audit_kit.commands.update",), network=True, secret=True, since="0.3.81",
+    ),
+    EnvVar(
+        "GITHUB_WORKSPACE",
+        "The directory GitHub Actions checks out into. The other `GITHUB_*` variables fill the SARIF "
+        "`versionControlProvenance` only for a scanned directory inside it: another directory is not the "
+        "workflow's commit.",
+        _VCS, since="0.7.14",
     ),
     EnvVar(
         "HOME",
@@ -300,6 +335,18 @@ ENV_VARS: tuple[EnvVar, ...] = (
         _LLM, network=True, secret=True, since="0.3.2",
     ),
     EnvVar(
+        "PATH",
+        "Where AAK finds git, gh and a `--live` server's program. Only its absolute directories are "
+        "searched; an empty or relative entry is skipped.",
+        ("agent_audit_kit._programs",),
+    ),
+    EnvVar(
+        "PATHEXT",
+        "On Windows, the extensions a `--live` server's program may carry, as the shell reads them; git "
+        "and gh are looked up as `.exe` only.",
+        ("agent_audit_kit._programs",),
+    ),
+    EnvVar(
         "PD_ROUTING_KEY",
         "The routing key of the `pagerduty` notify sink, when the sink's `routing_key_env` names no other "
         "variable.",
@@ -331,8 +378,16 @@ ENV_VARS: tuple[EnvVar, ...] = (
     EnvVar(
         "SOURCE_DATE_EPOCH",
         "A whole number of seconds: the timestamp `aak sbom --format cbom`, `aak discover --format json` and "
-        "`aak evidence create` write, so a rebuild gives the same bytes.",
-        ("agent_audit_kit.discovery", "agent_audit_kit.evidence", "agent_audit_kit.output.cbom"), since="0.6.39",
+        "`aak evidence create` write, and from 0.7.14 the start and end time `aak scan` writes into its SARIF, "
+        "JUnit, GitLab SAST and HTML reports, so a rebuild gives the same bytes.",
+        ("agent_audit_kit.commands.scan", "agent_audit_kit.discovery", "agent_audit_kit.evidence",
+         "agent_audit_kit.output.cbom"), since="0.6.39",
+    ),
+    EnvVar(
+        "SystemRoot",
+        "On Windows, the folder `taskkill.exe` is started from (its `System32`) when AAK stops a server's "
+        "process tree; `windir` is the fallback.",
+        ("agent_audit_kit.mcp_wire.process",),
     ),
     EnvVar(
         "TEAMS_WEBHOOK_URL",
@@ -350,6 +405,11 @@ ENV_VARS: tuple[EnvVar, ...] = (
         "UV_CACHE_DIR",
         "uv's cache directory, where `--include-user-config` reads the packages uvx keeps.",
         ("agent_audit_kit.scanners._launcher_caches",), since="0.6.31",
+    ),
+    EnvVar(
+        "windir",
+        "On Windows, the fallback for `SystemRoot` when AAK finds `taskkill.exe`.",
+        ("agent_audit_kit.mcp_wire.process",),
     ),
     EnvVar(
         "XDG_CACHE_HOME",

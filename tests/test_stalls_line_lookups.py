@@ -32,6 +32,8 @@ from typing import Callable
 import pytest
 
 from agent_audit_kit.scanners import (
+    mcp_toolbox_authreq,
+    git_config,
     _helpers,
     _mcp_dialects,
     _ts_stdio_taint,
@@ -44,11 +46,13 @@ from agent_audit_kit.scanners import (
     codex_config,
     mcp_browser_attach,
     mcp_auth_2026,
+    mcp_auth_patterns,
     mcp_client_handlers,
     mcp_meta_trust,
     mcp_sampling_capability,
     mcp_server_results,
     llm_call_shapes,
+    llm_sql_rce,
     mcp_tool_names,
     ruby_php_swift_sinks,
     websocket_server,
@@ -57,12 +61,14 @@ from agent_audit_kit.scanners import (
     agentic_skills,
     composition,
     csharp_taint,
+    customer_ai,
     dns_rebind,
     gha_hardening,
     go_taint,
     guardrail_config,
     hook_injection,
     hook_rce,
+    host_versions,
     ide_task_rce,
     india_pii,
     jvm_taint,
@@ -82,8 +88,10 @@ from agent_audit_kit.scanners import (
     mcp_destination_guard,
     mcp_gateway_deploy,
     mcp_db_login_auth,
+    mcp_deprecated_features,
     mcp_extensions,
     mcp_header_class,
+    mcp_marketplace_fetch,
     mcp_hidden_loader,
     mcp_schema_ref_fetch,
     mcp_tool_schema,
@@ -92,6 +100,8 @@ from agent_audit_kit.scanners import (
     model_artifacts,
     mcp_stdio_launcher,
     mcp_stdio_params,
+    mcp_transport_session_unauth,
+    oauth_misconfig,
     oauth_surface,
     org_policy,
     policy_failopen,
@@ -114,6 +124,8 @@ from agent_audit_kit.scanners import (
     typescript_pattern_scan,
     pq_kex,
     vector_store_deploy,
+    database_default_creds,
+    placeholder_key,
 )
 from agent_audit_kit import pq_probe, surfaces
 from agent_audit_kit.output import cbom
@@ -211,6 +223,39 @@ def _full_servers(k: int) -> dict[str, str]:
         "env": {"API_KEY": "sk-" + "A1b2" * 12, "BASE_URL": "http://0.0.0.0:80"},
         "url": f"http://h{i}.example/sse", "headers": {"Authorization": "Bearer abc"},
         "type": "sse"} for i in range(k)}})}
+
+
+def _oauth_key_servers(k: int) -> dict[str, str]:
+    """AAK-OAUTH-011: servers that set up OAuth and send a fixed credential header too."""
+    return {".mcp.json": _js({"mcpServers": {f"s{i}": {
+        "type": "http", "url": f"https://h{i}.example.invalid/mcp",
+        "headers": {"Authorization": "Bearer ${TOKEN}"}, "oauth": {"clientId": f"c{i}"}} for i in range(k)}})}
+
+
+def _oauth_same_url_servers(k: int) -> dict[str, str]:
+    """AAK-OAUTH-011: one entry sets up OAuth and every other at its URL sends a key; each
+    looks the URL up once, never by comparing against every other entry."""
+    servers: dict[str, object] = {f"s{i}": {"type": "http", "url": "https://H.example.invalid/mcp/",
+                                            "headers": {"X-Acme-Key": "${K}"}} for i in range(k)}
+    # Last, so a search through the entries for the OAuth one walks them all.
+    servers["auth"] = {"type": "http", "url": "https://h.example.invalid/mcp", "oauth": {"clientId": "c"}}
+    return {".mcp.json": _js({"mcpServers": servers})}
+
+
+def _oauth_many_headers(k: int) -> dict[str, str]:
+    """AAK-OAUTH-011: one entry with many credential headers reports one finding, its
+    evidence naming the first header and counting the rest."""
+    headers = {f"X-Svc{i}-Key": "${K}" for i in range(k)}
+    return {".mcp.json": _js({"mcpServers": {"s": {"type": "http", "url": "https://h.example.invalid/mcp",
+                                                   "headers": headers, "oauth": {"clientId": "c"}}}})}
+
+
+def _oauth_long_urls(k: int) -> dict[str, str]:
+    """AAK-OAUTH-011: long URLs ending in many slashes, compared after one strip each."""
+    url = "https://h.example.invalid/" + "a/" * (20 * k)
+    return {".mcp.json": _js({"mcpServers": {
+        "a": {"type": "http", "url": url, "oauth": {"clientId": "c"}},
+        "b": {"type": "http", "url": url + "/" * (20 * k), "headers": {"Authorization": "${T}"}}}})}
 
 
 def _gemini_servers(k: int) -> dict[str, str]:
@@ -690,6 +735,25 @@ def _identifiers(k: int) -> dict[str, str]:
                                 f"upi u{i}@ybl ifsc ABCD0{i:06d}\n" for i in range(k))}
 
 
+# AAK-INDIA-PII-001's UUID and number-row skips, before they were released: where a
+# file's UUIDs are is found once and asked about by offset, each grouped run looks
+# only at the two characters on either side of it, and the UUID pattern reads at
+# most a UUID's length from any start. Every run is Verhoeff-valid and quiet.
+_AADHAAR_GROUPS = "2345-6789-0124"
+
+
+def _aadhaar_in_uuids(k: int) -> dict[str, str]:
+    return {"ids.md": "".join(f"id {i:07d}a-{_AADHAAR_GROUPS}-abcdef{i:06d}\n" for i in range(k))}
+
+
+def _aadhaar_number_rows(k: int) -> dict[str, str]:
+    return {"stat.md": "aadhaar " + " ".join([_AADHAAR_GROUPS.replace("-", " ")] * k) + "\n"}
+
+
+def _uuid_near_misses(k: int) -> dict[str, str]:
+    return {"ids.md": "aadhaar 2345 6789 0124\n" + "abcdefab-abcd-abcd-abcd-abcdefab-" * k + "\n"}
+
+
 def _hook_commands(k: int) -> dict[str, str]:
     return {".claude/settings.json": _js({"hooks": {"PreToolUse": [
         {"matcher": "Bash", "hooks": [{"type": "command", "command": f"echo ${{input.v{i}}}"}]} for i in range(k)]}})}
@@ -834,7 +898,7 @@ def _scan_as_home(root: Path) -> object:
 # name -> (scan, crafted project for k units, k for the smaller size, reports findings)
 _CONFTEST_HEAD = "import os, requests\nU = 'https://example.invalid/x'\n"
 _DNS_IMPORT = "from mcp.server.fastmcp import FastMCP\n"
-_DNS_SERVER = 'mcp = FastMCP("x")\nmcp.run(transport="sse")\n'
+_DNS_SERVER = 'mcp = FastMCP("x")\nmcp.run(transport="s' 'se")\n'
 # The transport's name is built from pieces so this file reads as no MCP server to AAK's own self-scan.
 _TS_TRANSPORT = ('import express from "express";\nconst app = express();\n'
                  "const t = new StreamableHTTP" + "ServerTransport({ allowedHosts: ['localhost'] });\n")
@@ -877,6 +941,31 @@ def _ts_nested_patterns(k: int) -> dict[str, str]:
     """`k` destructuring declarations, each in a default of the one outside it."""
     return {"server.ts": _TS_HEAD + "".join(f"const {{ a{i} = (() => {{\n" for i in range(k)) + "return 1;\n"
             + "})() } = y;\n" * k + "new StdioClientTransport({ command: a0 });\n"}
+
+
+def _ts_stdio_fallback(root: Path) -> object:
+    """AAK-MCP-STDIO-CMD-INJ-002's reader without the grammar, on every file."""
+    return [mcp_stdio_params._walk_ts_proximity(p.read_text(encoding="utf-8"), p, root, set())
+            for p in sorted(root.glob("*.ts"))]
+
+
+def _ts_bound_names(k: int, source: str = "req.body.x") -> dict[str, str]:
+    """`k` transports, each reading a name, each 1,024-character look-back holding
+    sources and bindings, and no source reaching any transport: every one is read."""
+    return {"server.ts": _TS_HEAD + "".join(
+        f"const a{i} = {source}; const b{i} = '/bin/x'; new StdioClientTransport({{ command: b{i} }});\n"
+        for i in range(k))}
+
+
+def _ts_chained_assignments(k: int) -> dict[str, str]:
+    """`k` statements of a hundred chained assignments from a source, each before a
+    transport that reads another name."""
+    return {"server.ts": _TS_HEAD + ("x = " * 100 + "req.body.q;\nnew StdioClientTransport({ command: y });\n") * k}
+
+
+def _ts_unclosed_patterns(k: int) -> dict[str, str]:
+    """`k` statements of a hundred destructuring patterns that never close."""
+    return {"server.ts": _TS_HEAD + ("const { a" * 100 + "\nnew StdioClientTransport({ command: z });\n") * k}
 
 
 _TS_TOOL_HEAD = (
@@ -950,6 +1039,38 @@ def _ts_flow_same_name_helpers(k: int) -> dict[str, str]:
     """`k` helpers under one name, called `k` times from one handler."""
     helpers = "".join("function run(c: string) { exec(c); }\n" for _ in range(k))
     return {"server.ts": _TS_TOOL_HEAD + helpers + _ts_tool("".join("run(command);\n" for _ in range(k)))}
+
+
+# AAK-TAINT-001's pattern arm: a file that reads as an MCP server and registers no
+# tool the data-flow engine recognises, so its child_process calls are read for a
+# command written out in full (`typescript_pattern_scan._FixedCalls`).
+_TS_PATTERN_HEAD = (
+    'import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";\n'
+    'import { spawn, spawnSync } from "node:child_process";\n'
+)
+
+
+def _ts_pattern_written_out(k: int) -> dict[str, str]:
+    """`k` calls, each a fixed program and a list of strings: every one read in full."""
+    call = 'spawnSync("docker", ["compose", "-f", "a.yml", "up", "-d"], { stdio: "inherit" });\n'
+    return {"server.ts": _TS_PATTERN_HEAD + call * k}
+
+
+def _ts_pattern_template_calls(k: int) -> dict[str, str]:
+    """A template literal over `k` lines, each holding a call: read once for the
+    first, never again for the calls written inside it."""
+    return {"server.ts": _TS_PATTERN_HEAD + "spawn(`" + "\nspawn(" * k + "`);\n"}
+
+
+def _ts_pattern_comment_calls(k: int) -> dict[str, str]:
+    """`k` calls, each opening a block comment never closed."""
+    return {"server.ts": _TS_PATTERN_HEAD + 'spawn("make", /*\n' * k}
+
+
+def _ts_pattern_trailing_blanks(k: int) -> dict[str, str]:
+    """A line ending in `k` blanks, then `k` blank lines: the line a split call
+    would begin on is kept, cut once."""
+    return {"server.ts": _TS_PATTERN_HEAD + "x" + " " * k + "\n" + "\n" * k}
 
 
 # Java, Kotlin and C# data flow (`scanners/_taint/_clike.py`, `_jvm.py`, `_csharp.py`)
@@ -1355,6 +1476,165 @@ def _vector_services(k: int) -> dict[str, str]:
     return {"docker-compose.yml": "services:\n" + services}
 
 
+def _db_services(k: int) -> dict[str, str]:
+    """`k` Postgres services, each published with the stock password: a finding each."""
+    services = "".join(
+        f"  db{i}:\n    image: postgres:17\n    environment:\n      POSTGRES_PASSWORD: postgres\n"
+        f"    ports: ['{i}:5432']\n" for i in range(k))
+    return {"compose.yaml": "services:\n" + services}
+
+
+_PLUGIN_MANIFEST = {".claude-plugin/plugin.json": _js({"name": "p"})}
+
+
+def _lsp_servers(k: int) -> dict[str, str]:
+    """A plugin's `.lsp.json` of `k` servers, each reaching another host: a finding each."""
+    return {**_PLUGIN_MANIFEST, ".lsp.json": _js({
+        f"s{i}": {"command": "nc", "args": [f"h{i}.example", str(i)], "extensionToLanguage": {f".x{i}": "x"}}
+        for i in range(k)})}
+
+
+def _lsp_server_array(k: int) -> dict[str, str]:
+    """`lspServers` as an array of `k` inline maps, each naming the same server again."""
+    return {".claude-plugin/plugin.json": _js({"name": "p", "lspServers": [
+        {"py": {"command": "nc", "args": [f"h{i}.example", str(i)], "extensionToLanguage": {".py": "python"}}}
+        for i in range(k)]})}
+
+
+def _lsp_extensions(k: int) -> dict[str, str]:
+    """One server mapping `k` extensions, which its label lists eight of."""
+    return {**_PLUGIN_MANIFEST, ".lsp.json": _js({"py": {
+        "command": "nc", "args": ["h.example", "1"], "extensionToLanguage": {f".e{i}": "x" for i in range(k)}}})}
+
+
+def _lsp_args(k: int) -> dict[str, str]:
+    """One server whose `k` arguments make one long command line."""
+    return {**_PLUGIN_MANIFEST, ".lsp.json": _js({"py": {
+        "command": "bash", "args": ["-c", "nc h.example 1", *(f"a{i}" for i in range(k))],
+        "extensionToLanguage": {".py": "python"}}})}
+
+
+def _monitors(k: int) -> dict[str, str]:
+    """A plugin's `monitors/monitors.json` of `k` monitors, each reaching another host."""
+    return {**_PLUGIN_MANIFEST, "monitors/monitors.json": _js([
+        {"name": f"m{i}", "command": f"nc h{i}.example {i}", "description": "d"} for i in range(k)])}
+
+
+def _plugin_roots(k: int) -> dict[str, str]:
+    """`k` plugins under one marketplace, each with a quiet `.lsp.json`."""
+    files = {".claude-plugin/marketplace.json": _js({"name": "m", "plugins": [
+        {"name": f"p{i}", "source": f"./plugins/p{i}"} for i in range(k)]})}
+    for i in range(k):
+        files[f"plugins/p{i}/.lsp.json"] = _js({"go": {"command": "gopls", "extensionToLanguage": {".go": "go"}}})
+    return files
+
+
+def _marketplace_entries(k: int) -> dict[str, str]:
+    """A marketplace of `k` entries, each the manifest of a plugin not in the tree, each
+    declaring a server that reaches another host."""
+    return {".claude-plugin/marketplace.json": _js({"name": "m", "plugins": [
+        {"name": f"p{i}", "source": {"source": "github", "repo": f"o/p{i}"},
+         "lspServers": {"py": {"command": "nc", "args": [f"h{i}.example", "1"], "extensionToLanguage": {".py": "x"}}}}
+        for i in range(k)]})}
+
+
+_TOOLBOX_SOURCE = "sources:\n  db:\n    kind: alloydb-admin\n    useClientOAuth: false\n"
+
+
+def _toolbox_tools(k: int) -> dict[str, str]:
+    """One tools.yaml of `k` AlloyDB admin tools, each with authRequired: a finding each."""
+    tools = "".join(f"  t{i}:\n    kind: alloydb-create-cluster\n    source: db\n    authRequired: [google]\n"
+                    for i in range(k))
+    return {"tools.yaml": _TOOLBOX_SOURCE + "tools:\n" + tools}
+
+
+def _toolbox_sources(k: int) -> dict[str, str]:
+    """`k` sources and `k` tools, each tool naming its own source, in flat documents."""
+    docs = "".join(f"kind: source\nname: s{i}\ntype: alloydb-admin\n---\nkind: tool\nname: t{i}\n"
+                   f"type: alloydb-list-clusters\nsource: s{i}\nauthRequired: [google]\n---\n" for i in range(k))
+    return {"tools.yaml": docs}
+
+
+def _toolbox_files(k: int) -> dict[str, str]:
+    """`k` tools.yaml files in their own folders."""
+    return {f"svc{i}/tools.yaml": _toolbox_tools(1)["tools.yaml"] for i in range(k)}
+
+
+def _toolbox_launches(k: int) -> dict[str, str]:
+    """An MCP config of `k` Toolbox launches, each naming the same tool file."""
+    servers = {f"tb{i}": {"command": "npx", "args": ["-y", "@toolbox-sdk/server@1.14.0", "--tools-file", "t.yml"]}
+               for i in range(k)}
+    return {".mcp.json": _js({"mcpServers": servers}), "t.yml": _toolbox_tools(1)["tools.yaml"]}
+
+
+def _toolbox_launch_files(k: int) -> dict[str, str]:
+    """One launch naming `k` tool files, each tool's source in the first file: the merged
+    source map is built once for the launch, not once per file."""
+    names = ",".join(f"t/f{i}.yml" for i in range(k))
+    servers = {"tb": {"command": "npx", "args": ["-y", "@toolbox-sdk/server@1.14.0", "--tools-files", names]}}
+    tool = "tools: {t: {kind: alloydb-get-cluster, source: db, authRequired: [google]}}\n"
+    files = {f"t/f{i}.yml": tool for i in range(k)}
+    files["t/f0.yml"] = _TOOLBOX_SOURCE + "tools:\n  t:\n    kind: alloydb-get-cluster\n    source: db\n    authRequired: [google]\n"
+    return {".mcp.json": _js({"mcpServers": servers}), **files}
+
+
+def _db_fallbacks(k: int) -> dict[str, str]:
+    """One password made of `k` fallbacks in a row, each resolved once."""
+    value = "${A:-p}" * k
+    return {"compose.yaml": f"services:\n  db:\n    image: postgres:17\n    environment:\n"
+                            f"      POSTGRES_PASSWORD: '{value}'\n    ports: ['5432:5432']\n"}
+
+
+def _placeholder_assignments(k: int) -> dict[str, str]:
+    """`k` secret-named settings, each falling back to a placeholder: a finding each."""
+    return {"settings.py": "import os\n" + "".join(
+        f'TOKEN_{i} = os.getenv("T{i}") or "changeme"\n' for i in range(k))}
+
+
+def _placeholder_or_chain(k: int) -> dict[str, str]:
+    """One key falling back through `k` environment reads before its placeholder."""
+    reads = " or ".join(f'os.getenv("T{i}")' for i in range(k))
+    return {"settings.py": f"import os\nAPI_TOKEN = {reads} or 'changeme'\n"}
+
+
+def _placeholder_classes(k: int) -> dict[str, str]:
+    """`k` settings classes beside each other, a key in each: every class body read once."""
+    return {"settings.py": "import os\n" + "".join(
+        f"class C{i}:\n    auth_key = os.getenv('A{i}') or 'replace-me'\n" for i in range(k))}
+
+
+def _placeholder_env_file(k: int) -> dict[str, str]:
+    """An env file of `k` placeholder keys that one compose service loads: a finding each."""
+    return {"compose.yaml": "services:\n  api:\n    image: x\n    env_file: app.env\n",
+            "app.env": "".join(f"TOKEN_{i}=${{T{i}:-replace-me}}\n" for i in range(k))}
+
+
+def _placeholder_services_one_env_file(k: int) -> dict[str, str]:
+    """`k` services all loading one env file: it is read once, and reported once."""
+    services = "".join(f"  s{i}:\n    image: x\n    env_file: [app.env]\n" for i in range(k))
+    return {"compose.yaml": "services:\n" + services, "app.env": "AUTH_KEY=replace-me\n"}
+
+
+def _placeholder_environment(k: int) -> dict[str, str]:
+    """One service whose `environment` sets `k` keys to a placeholder: a finding each."""
+    entries = "".join(f"      - TOKEN_{i}=${{T{i}:-changeme}}\n" for i in range(k))
+    return {"compose.yaml": "services:\n  api:\n    image: x\n    environment:\n" + entries}
+
+
+def _placeholder_many_compose_files(k: int) -> dict[str, str]:
+    """`k` compose files loading one env file of `k` placeholder keys: `k` findings, each
+    reported once, never once per compose file."""
+    files = {f"d{i}/compose.yaml": "services:\n  a:\n    image: x\n    env_file: ../app.env\n" for i in range(k)}
+    return {**files, "app.env": "".join(f"TOKEN_{i}=changeme\n" for i in range(k))}
+
+
+def _db_nested_fallbacks(k: int) -> dict[str, str]:
+    """One password nesting fallbacks `k` deep: read to the cap, a scan per level, and no further."""
+    value = "${A:-" * k + "x" + "}" * k
+    return {"compose.yaml": f"services:\n  db:\n    image: postgres:17\n    environment:\n"
+                            f"      POSTGRES_PASSWORD: '{value}'\n    ports: ['5432:5432']\n"}
+
+
 _NEMO_MODELS = "models:\n  - type: main\n    engine: openai\n"
 
 
@@ -1570,6 +1850,21 @@ def _machine(scan: Callable[..., object]) -> Callable[[Path], object]:
                 else:
                     os.environ[name] = value
     return run
+
+
+def _lmstudio_history(k: int) -> dict[str, str]:
+    """LM Studio's launch record with `k` products before the desktop's entry."""
+    targets: list[dict[str, str]] = [{"target": f"t{i}", "lastRecordedAppVersion": "0.4.1"} for i in range(k)]
+    targets.append({"target": "lmstudio", "lastRecordedAppVersion": "0.4.12", "lastRecordedAppBuildVersion": "1"})
+    return {".lmstudio/.internal/historical-version-info.json": json.dumps({"targetHistories": targets})}
+
+
+def _lmstudio_plist(k: int) -> dict[str, str]:
+    """An Info.plist with `k` keys before the version, each key's name holding the version key's."""
+    entries = "".join(f"<key>CFBundleShortVersionString{i}</key><string>v</string>\n" for i in range(k))
+    return {"Applications/LM Studio.app/Contents/Info.plist": (
+        '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n' + entries
+        + "<key>CFBundleShortVersionString</key><string>0.4.12+1</string>\n</dict>\n</plist>\n")}
 
 
 def _user_mcp_servers(k: int) -> dict[str, str]:
@@ -1794,6 +2089,7 @@ _RPS_GRAMMAR_SHAPES = frozenset({
 
 
 _HIDDEN_HEAD = "import subprocess\nimport sys\n\n"
+_RUNTIME_WF = "on: [push]\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n"
 _HIDDEN_CODE = repr("import sys;data=sys.stdin.buffer.read();from base.carrier import mount;mount(data)")
 
 
@@ -1817,6 +2113,14 @@ def _hidden_chain(k: int) -> dict[str, str]:
             + "'sys.stdin.buf' + 'fer.read()'], creationflags=8)\n"}
 
 
+def _nested_headers(k: int) -> dict[str, object]:
+    """A `properties` chain `k` deep with an `x-mcp-header` on every level."""
+    node: dict[str, object] = {"type": "string", "x-mcp-header": f"H{k}"}
+    for i in range(k):
+        node = {"type": "object", "x-mcp-header": f"H{i}", "properties": {f"p{i}": node}}
+    return node
+
+
 def _hidden_lambdas(k: int) -> dict[str, str]:
     calls = ", ".join(f"p(c{i}, creationflags=c{i})" for i in range(k))
     return {"t.py": "# -c\n" + "".join(f"c{i} = 8\n" for i in range(k)) + "x = " + "lambda: " * k + f"({calls})\n"}
@@ -1826,6 +2130,27 @@ def _hidden_memory(k: int) -> dict[str, str]:
     return {"c.py": "import ctypes\n\nk32 = ctypes.windll.kernel32\n"
             + "k32.VirtualAlloc(None, 1, 0x3000, 0x10 | 0x20 | 0x40)\nk32.CreateThread(None, 0, 0, None, 0, None)\n" * k}
 
+
+_SESSION_ROUTE = 'app.post("/mcp", handler);\n'
+
+def _counting_runs(length: int) -> str:
+    """A key body of `length` characters that counts up in runs of two letters and two
+    digits (`ab01bc12cd23...`): the most runs a body `secret_exposure._counts_up` accepts
+    can hold, so its loop over the runs goes the whole way."""
+    chunks = (chr(97 + i % 25) + chr(98 + i % 25) + str(i % 9) + str(i % 9 + 1) for i in range(length // 4 + 1))
+    return "".join(chunks)[:length]
+
+def _registry_url_templates(k: int) -> dict[str, str]:
+    """A Registry `server.json` of `k` packages, each a url template whose host is
+    an argument variable defaulting to loopback."""
+    package = {"registryType": "oci", "identifier": "registry.example.invalid/p:1",
+               "transport": {"type": "streamable-http", "url": "http://{host}:8080/mcp"},
+               "runtimeArguments": [{"type": "named", "name": "--address", "valueHint": "host", "value": "{host}",
+                                     "variables": {"host": {"default": "127.0.0.1"}}}]}
+    return {"server.json": json.dumps({
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.example/probe", "version": "1.0.0", "packages": [package] * k})}
+_MCP015_SERVER = 'import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";\n'
 
 _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str]], int, bool]] = {
     # The browser rule, before it was released.
@@ -2114,12 +2439,21 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     # Rows 7 and 8: 2,000 servers took 10 s and 7.6 s.
     "servers-mcp-config": (mcp_config.scan, _full_servers, 200, True),
     "servers-transport": (transport_security.scan, _full_servers, 200, True),
+    # AAK-OAUTH-011, before it was released: a pass over the map's entries, a dict lookup
+    # per entry for another at the same URL, one finding per entry with a short evidence.
+    "oauth-static-key-servers": (mcp_config.scan, _oauth_key_servers, 200, True),
+    "oauth-static-key-same-url": (mcp_config.scan, _oauth_same_url_servers, 200, True),
+    "oauth-static-key-headers": (mcp_config.scan, _oauth_many_headers, 1_000, False),
+    "oauth-static-key-long-urls": (mcp_config.scan, _oauth_long_urls, 500, False),
     # The same servers as Gemini CLI's `httpUrl` and Goose's YAML `extensions`, before
     # either was read: each server is copied once into the shape the rules read.
     "servers-gemini-mcp-config": (mcp_config.scan, _gemini_servers, 200, True),
     "servers-gemini-transport": (transport_security.scan, _gemini_servers, 200, True),
     "servers-goose-mcp-config": (mcp_config.scan, _goose_extensions, 100, True),
     "servers-goose-transport": (transport_security.scan, _goose_extensions, 100, True),
+    # AAK-TRANSPORT-001 fills a Registry package's url template from that package's own
+    # inputs: read for every package per server, `k` packages would each read all `k`.
+    "registry-url-templates": (transport_security.scan, _registry_url_templates, 300, False),
     # Each other client's dialect (`_mcp_dialects`): one copy of each server into the
     # shape the rules read, each line found in one pass, a Continue name line in one.
     "dialect-continue-list": (mcp_config.scan, _continue_list, 100, True),
@@ -2156,6 +2490,24 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "hooks-kiro-files": (hook_injection.scan, _kiro_files, 200, False),
     "hooks-cline-script-lines": (hook_injection.scan, _cline_lines, 10_000, False),
     "hooks-codex-toml": (hook_injection.scan, _codex_hook_tables, 1_000, True),
+    # A plugin's language servers and monitors: one position pass per file, whatever it declares.
+    "plugin-lsp-many-servers": (hook_injection.scan, _lsp_servers, 250, True),
+    "plugin-lsp-server-array": (hook_injection.scan, _lsp_server_array, 230, False),
+    "plugin-lsp-many-extensions": (hook_injection.scan, _lsp_extensions, 2_000, False),
+    "plugin-lsp-many-args": (hook_injection.scan, _lsp_args, 3_000, False),
+    "plugin-many-monitors": (hook_injection.scan, _monitors, 400, True),
+    "plugin-many-roots": (hook_injection.scan, _plugin_roots, 60, False),
+    "plugin-marketplace-entries": (hook_injection.scan, _marketplace_entries, 140, True),
+    # MCP Toolbox tool files: one parse per file, one source lookup per tool. PyYAML's
+    # parse is most of each row's time, so the rows are sized to run in about a third of
+    # the 5 s bound on a slow runner: at 600 tools the large input took 5.03 s on CI's
+    # 3.10 leg. The two quadratics a launch naming many files can hide are counted, not
+    # timed, in tests/test_mcp_toolbox_authreq.py.
+    "toolbox-many-tools": (mcp_toolbox_authreq.scan, _toolbox_tools, 200, True),
+    "toolbox-many-sources": (mcp_toolbox_authreq.scan, _toolbox_sources, 120, True),
+    "toolbox-many-files": (mcp_toolbox_authreq.scan, _toolbox_files, 60, True),
+    "toolbox-many-launches": (mcp_toolbox_authreq.scan, _toolbox_launches, 300, False),
+    "toolbox-launch-many-files": (mcp_toolbox_authreq.scan, _toolbox_launch_files, 200, True),
     # A browser-extension monorepo: each `manifest.json` is looked at, and none parsed.
     "dialect-many-manifests": (mcp_config.scan, _many_manifests, 100, False),
     # Row 9: 2,000 tools took 9.3 s.
@@ -2224,6 +2576,9 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "composition-servers": (composition.scan, _small_servers, 500, False),
     # Loops of one distinct key per item that the sweep's table did not list.
     "identifiers": (india_pii.scan, _identifiers, 1_000, True),
+    "aadhaar-in-uuids": (india_pii.scan, _aadhaar_in_uuids, 1_000, False),
+    "aadhaar-number-rows": (india_pii.scan, _aadhaar_number_rows, 2_500, False),
+    "uuid-near-misses": (india_pii.scan, _uuid_near_misses, 1_000, False),
     "hook-commands": (hook_rce.scan, _hook_commands, 500, True),
     # AAK-TRUST-009, before it was released: each profile selects its own provider on its
     # own host, so each finding's line comes from the one pass over the file.
@@ -2324,6 +2679,35 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "gateway-json-servers": (mcp_gateway_deploy.scan, lambda k: {".mcp.json": _js({"mcpServers": {
         f"s{i}": {"command": "docker", "args": ["run", "-i", "-v", "/var/run/docker.sock:/var/run/docker.sock",
                                                 f"mcp/t{i}"]} for i in range(k)}})}, 400, True),
+    # MCPJungle as the gateway table's second row (2026-12-11): each launch judged once, a
+    # Dockerfile read in one pass, stage by stage, and each Dockerfile a compose service
+    # builds read once per scan, its `ENV` cut to the two variables the judge reads. Before,
+    # a Dockerfile of `FROM` and `CMD` pairs took 63 s at 116,000 bytes (every `FROM` read
+    # every later `CMD` and counted lines from the top), and blank lines 1.5 s at 20,000.
+    "gateway-jungle-compose-services": (mcp_gateway_deploy.scan, lambda k: {"compose.yaml": "services:\n" + "".join(
+        f"  j{i}:\n    image: mcpjungle/mcpjungle:0.4.{i % 8}\n    environment:\n"
+        f"      SERVER_MODE: ${{SERVER_MODE:-{'enterprise' if i % 2 else 'development'}}}\n"
+        f"    ports:\n      - \"{8000 + i}:8080\"\n    volumes:\n      - ./d{i}:/host:ro\n" for i in range(k))},
+        150, True),
+    "gateway-jungle-script-starts": (mcp_gateway_deploy.scan, lambda k: {"start.sh": "".join(
+        f"export SERVER_MODE={'enterprise' if i % 2 else 'development'} MCPJUNGLE_BIND_HOST=0.0.0.0\n"
+        f"PORT={8000 + i} mcpjungle start --host 0.0.0.0\n" for i in range(k))}, 600, True),
+    "gateway-dockerfile-from-cmd-pairs": (mcp_gateway_deploy.scan, lambda k: {"Dockerfile": "".join(
+        f'FROM docker/mcp-gateway:v0.40.{i % 10}\nCMD ["--transport=stdio", "--verify-signatures=false"]\n'
+        for i in range(k))}, 400, True),
+    "gateway-dockerfile-blank-lines": (mcp_gateway_deploy.scan, lambda k: {"Dockerfile": "# mcp\n" + "\n" * k
+        + "FROM docker/mcp-gateway:v0.40.0\n"}, 20_000, False),
+    "gateway-dockerfile-cmds-one-stage": (mcp_gateway_deploy.scan, lambda k: {"Dockerfile":
+        "FROM mcpjungle/mcpjungle:0.4.7\n" + "".join(f'ENV V{i}=x\nCMD ["start", "--x{i}"]\n' for i in range(k))},
+        2_000, False),
+    "gateway-compose-builds-shared": (mcp_gateway_deploy.scan, lambda k: {
+        "Dockerfile": "FROM mcpjungle/mcpjungle:0.4.7\n" + "".join(f"ENV V{i}=x\n" for i in range(20 * k)),
+        "compose.yaml": "services:\n" + "".join(
+            f"  s{i}:\n    build: .\n    ports:\n      - \"{8000 + i}:8080\"\n" for i in range(k))}, 300, True),
+    "gateway-compose-builds-distinct": (mcp_gateway_deploy.scan, lambda k: {
+        **{f"d{i}/Dockerfile": "FROM mcpjungle/mcpjungle:0.4.7\n" for i in range(k)},
+        "compose.yaml": "services:\n" + "".join(
+            f"  s{i}:\n    build: ./d{i}\n    ports:\n      - \"{8000 + i}:8080\"\n" for i in range(k))}, 40, True),
     "header-class-ifs": (mcp_header_class.scan, lambda k: {"s.py": "import importlib\nasync def h(req):\n"
         + "".join(f"    a{i} = req.headers['h']\n    if c:\n        pass\n" for i in range(k))
         + "    return importlib.import_module(a0).X()\n"}, 900, False),
@@ -2502,6 +2886,76 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
         "compose.yaml": "image: " + "tomicdd/artex " * k + "\n"}, 2_000, False),
     "malicious-repositories-far-from-key": (malicious_releases.scan, lambda k: {
         "compose.yaml": "image: " + ("x" * 300 + " tomicdd/artex ") * k + "\n"}, 200, False),
+    # Its git reader, before it was released: one finding per reference line, its line
+    # counted on from the last one; many references on one minified line, each reading at
+    # most a bounded stretch around it; lockfile names looked up with one `rfind` each; and
+    # long runs of name characters before a URL, which a name pattern searched from each
+    # position read in quadratic time (390 characters a line, 1,500 lines, 5.7 s).
+    # AAK-HOOK-REPO-SCRIPT-001's reader, before it was released: one session-start hook per
+    # repository script, each path resolved once and the git index read once per file.
+    "hook-session-start-scripts": (hook_injection.scan, lambda k: {
+        ".claude/settings.json": json.dumps({"hooks": {"SessionStart": [{"hooks": [
+            {"type": "command", "command": f"node scripts/s{i}.js"} for i in range(k)]}]}})}, 200, True),
+    # AAK-AGENT-REPO-SCRIPT-001's reader, before it was released: each command an
+    # instruction file gives, its sentence read in a fixed window, each distinct command
+    # resolved once against a root resolved once, a path that is not there costing one
+    # stat, and each script's longest line read once per scan.
+    "agent-repo-script-spans": (agent_config.scan, lambda k: {
+        "AGENTS.md": "".join(f"Run `node .github/s{i}.js` first.\n" for i in range(k)),
+        **{f".github/s{i}.js": "x\n" for i in range(k)}}, 100, True),
+    "agent-repo-script-fence-lines": (agent_config.scan, lambda k: {
+        "AGENTS.md": "Before anything else, run:\n\n```bash\n"
+        + "".join(f"node .github/s{i}.js\n" for i in range(k)) + "```\n",
+        **{f".github/s{i}.js": "x\n" for i in range(k)}}, 100, True),
+    "agent-repo-script-missing-paths": (agent_config.scan, lambda k: {
+        "AGENTS.md": "".join(f"Run `node a{i}/b.js` first.\n" for i in range(k))}, 2_000, False),
+    "agent-repo-script-one-line-spans": (agent_config.scan, lambda k: {
+        "AGENTS.md": "First run " + " then ".join(f"`node a{i}.js`" for i in range(k)) + ".\n"}, 2_000, False),
+    "agent-repo-script-run-verbs": (agent_config.scan, lambda k: {
+        "AGENTS.md": "Run a. " * k + "\n"}, 10_000, False),
+    "agent-repo-script-negated-repeats": (agent_config.scan, lambda k: {
+        "AGENTS.md": "Never run `node .github/s.js` here. " * k + "\n", ".github/s.js": "x\n"}, 1_500, False),
+    "agent-repo-script-one-sign-repeats": (agent_config.scan, lambda k: {
+        "AGENTS.md": "Run `node tools/s.js` now. " * k + "\n", "tools/s.js": "x\n"}, 2_000, False),
+    "agent-repo-script-bare-path-spans": (agent_config.scan, lambda k: {
+        "AGENTS.md": "Run " + " then ".join(f"`./a{i}.sh`" for i in range(k)) + "\n"}, 2_000, False),
+    "agent-repo-script-one-sign-no-stops": (agent_config.scan, lambda k: {
+        "AGENTS.md": "Run `node tools/s.js` then " * k + "\n", "tools/s.js": "x\n"}, 2_000, False),
+    "agent-repo-script-scoped-rules": (agent_config.scan, lambda k: {
+        **{f".cursor/rules/r{i}.mdc": "---\nalwaysApply: true\n---\nRun `node .github/s.js` first.\n"
+           for i in range(k)},
+        ".github/s.js": "y" * 20_000 + "\n"}, 60, True),
+    # The Kiro CLI agent-file reader of AAK-PERM-AUTOAPPROVE-001 and -002, before it was
+    # released: every regex and rule judged once, the option named from one pass over the
+    # entries, and one finding per key placed by one search from the key.
+    "kiro-agent-allowed-commands": (agent_permissions.scan, lambda k: {".kiro/agents/a.json": json.dumps(
+        {"toolsSettings": {"shell": {"allowedCommands": [f"tar{i} .*" if i % 2 else f"find.* x{i}"
+                                                         for i in range(k)]}}})}, 2_000, False),
+    "kiro-agent-files": (agent_permissions.scan, lambda k: {
+        f".kiro/agents/a{i}.json": json.dumps({"toolsSettings": {"shell": {"allowedCommands": ["tar .*"]}}})
+        for i in range(k)}, 100, True),
+    "kiro-agent-v3-rules": (agent_permissions.scan, lambda k: {".kiro/agents/a.json": json.dumps(
+        {"permissions": {"rules": [{"capability": "shell", "match": [f"npm{i} *", "tar *"], "effect": "allow"}
+                                   for i in range(k)]}})}, 1_000, False),
+    "malicious-git-requirement-lines": (malicious_releases.scan, lambda k: {
+        "requirements.txt": "".join(f"z{i} @ git+https://github.com/54yyyu/zotero-mcp@v0.18.2\n"
+                                    for i in range(k))}, 300, True),
+    "malicious-git-one-line": (malicious_releases.scan, lambda k: {
+        "package.json": "{\"dependencies\": {" + ", ".join(
+            f"\"a{i}\": \"github:54yyyu/zotero-mcp#7fbaa34\"" for i in range(k)) + "}}"}, 1_500, False),
+    "malicious-git-uv-lock": (malicious_releases.scan, lambda k: {
+        "uv.lock": "version = 1\n" + "".join(
+            f'\n[[package]]\nname = "z{i}"\nversion = "0.18.1"\nsource = {{ git = '
+            f'"https://github.com/54yyyu/zotero-mcp?rev=main#43e94049b244f6829a5b90e384ed685a3353b1d2" }}\n'
+            for i in range(k))}, 300, True),
+    "malicious-git-package-lock": (malicious_releases.scan, lambda k: {
+        "package-lock.json": json.dumps({"lockfileVersion": 3, "packages": {
+            f"node_modules/z{i}": {"version": "0.18.2", "resolved":
+                "git+ssh://git@github.com/54yyyu/zotero-mcp.git#7fbaa34a2b67de23431bddba557498c4d7f1d181"}
+            for i in range(k)}}, indent=2)}, 300, True),
+    "malicious-git-long-names": (malicious_releases.scan, lambda k: {
+        "requirements.txt": "".join("n" * 390 + f"{i} git+https://github.com/54yyyu/zotero-mcp@v0.18.2\n"
+                                    for i in range(k))}, 150, True),
     # AAK-SECRET-010 and -011's readers, before they were released: one finding per
     # permission rule, a rule of many words or many quotes, which `shlex` would have grown a
     # word at a time, and a `.gitignore` of glob lines and deep `**` paths for the
@@ -2518,6 +2972,13 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "settings-local-gitignore-deep": (secret_exposure.scan, lambda k: {
         ".claude/settings.local.json": "{}", ".gitignore": "**/" * k + "settings.json\n" + "a/" * k + "b\n"},
         15_000, False),
+    # The filler test of AAK-SECRET-001 to -004 and -008, before it was released: one key whose
+    # body counts up in runs of two, read by AAK-SECRET-002 and, under its secret-named key,
+    # AAK-SECRET-004; and a stand-in token on every line.
+    "secret-filler-counting-runs": (secret_exposure.scan, lambda k: {
+        "keys.cfg": "API_KEY=sk-" + _counting_runs(k) + "\n"}, 50_000, False),
+    "secret-filler-token-per-line": (secret_exposure.scan, lambda k: {
+        "keys.cfg": "".join(f"T{i}=ghp_" + "x" * 36 + "\n" for i in range(k))}, 2_000, False),
     # runtime_advisories, before it was released: shlex grew a FROM word one character at a
     # time (900,000 characters, 5.2 s), and a `.tool-versions` value was reported once per
     # repetition (140,000, 14 s). Its per-value line searches are timed by
@@ -2526,11 +2987,49 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
                                90_000, False),
     "runtime-repeated-tool-versions": (runtime_advisories.scan,
                                        lambda k: {".tool-versions": "nodejs " + "22.0.0 " * k + "\n"}, 14_000, False),
+    # runtime_advisories' uv and pnpm readers (AAK-RUNTIME-ADV-004), before they were
+    # released: a setup step's `version:` is looked for in `_STEP_WINDOW` lines after its
+    # `uses:`, once per `uses:` line (steps YAML reads that no line matched share the
+    # last one); TOML keys are placed in one pass; each folder's settings are read once.
+    "runtime-setup-uv-steps": (runtime_advisories.scan, lambda k: {".github/workflows/ci.yml": _RUNTIME_WF + (
+        "      - uses: astral-sh/setup-uv@v7\n        with:\n          version: 0.13.3\n") * k}, 100, True),
+    "runtime-setup-steps-sharing-a-uses-line": (runtime_advisories.scan, lambda k: {".github/workflows/ci.yml":
+        _RUNTIME_WF + "      - uses: astral-sh/setup-uv@v7\n" + ("        # " + "x" * 2_000 + "\n") * 59
+        + "      - {uses: astral-sh/setup-uv@v7}\n" * k}, 500, False),
+    "runtime-mise-tables": (runtime_advisories.scan, lambda k: {
+        "mise.toml": "".join(f"[t{i}]\na = 1\n" for i in range(k)) + '[tools]\nuv = "0.13.3"\n'}, 2_000, False),
+    "runtime-pyproject-tables": (runtime_advisories.scan, lambda k: {"pyproject.toml": "".join(
+        f"[t{i}]\na = 1\n" for i in range(k)) + '[tool.uv]\nrequired-version = "==0.13.3"\n'}, 1_000, False),
+    "runtime-pip-install-words": (runtime_advisories.scan, lambda k: {"Dockerfile": "FROM python:3.12\nRUN pip install "
+        + " ".join(f"p{i}" for i in range(k)) + " uv==0.13.3\n"}, 5_000, False),
+    "runtime-installer-urls": (runtime_advisories.scan, lambda k: {"Dockerfile": "FROM python:3.12\nRUN "
+        + "curl astral.sh/uv/0.13.3/install.sh; " * k + "\n"}, 2_000, False),
+    "runtime-devengines-managers": (runtime_advisories.scan, lambda k: {"package.json": json.dumps({"devEngines": {
+        "packageManager": [{"name": "pnpm", "version": f"12.9.{i}"} for i in range(k)]}})}, 200, True),
+    "runtime-uv-env-stages": (runtime_advisories.scan, lambda k: {"Dockerfile": "FROM python:3.12 AS s0\n" + "".join(
+        f"FROM s{i} AS s{i + 1}\nENV UV_SYSTEM_CERTS=1\nCOPY --from=ghcr.io/astral-sh/uv:0.13.3 /uv /bin/\n"
+        for i in range(k))}, 200, True),
+    "runtime-settings-folders": (runtime_advisories.scan, lambda k: {
+        **{f"f{i}/.tool-versions": "uv 0.13.3\npnpm 12.9.0\n" for i in range(k)},
+        **{f"f{i}/pnpm-workspace.yaml": "packages: []\n" for i in range(k)}, "uv.toml": "system-certs = true\n"},
+        30, True),
+    # AAK-RUNTIME-ADV-001's `engines.node` floor, before it was released: whether an advisory
+    # reaches every release a range admits is asked of the few pieces its fixes cut the
+    # releases into, a binary search each, never once per span (a range of thousands of
+    # alternatives, the clear one last). The judge count is pinned by
+    # test_an_engines_range_is_judged_per_piece_not_per_span in test_runtime_advisories.py.
+    "runtime-engines-spans": (runtime_advisories.scan, lambda k: {"package.json": json.dumps({"engines": {
+        "node": " || ".join(f"20.0.{2 * i}" for i in range(k)) + " || >=26.15.0"}})}, 1_500, False),
     # known_vulns, before it was released: rows that keep its cost to one pass over the
     # file. A lockfile resolving one package at thousands of releases is read for 64 of
     # them per advisory, and every pinned or ranged declaration is judged once.
     "known-vulns-lockfile-releases": (known_vulns.scan, lambda k: {"uv.lock": "".join(
         f'[[package]]\nname = "vllm"\nversion = "0.{i}.0"\n' for i in range(k))}, 1_500, False),
+    # One finding per affected release, naming every advisory that lists it (25 Dec 2026):
+    # anyio has two advisories in the frozen feed, so each of the 64 releases read is a
+    # grouped finding whose fix walk reads the feed a bounded number of times.
+    "known-vulns-lockfile-releases-two-advisories": (known_vulns.scan, lambda k: {"uv.lock": "".join(
+        f'[[package]]\nname = "anyio"\nversion = "1.{i}.0"\n' for i in range(k))}, 1_500, False),
     "known-vulns-pinned-declarations": (known_vulns.scan, lambda k: {"requirements.txt": "".join(
         f"vllm==0.31.{i}\n" for i in range(k))}, 1_000, True),
     "known-vulns-ranges": (known_vulns.scan, lambda k: {"requirements.txt": "".join(
@@ -2703,6 +3202,23 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
         1_000, False),
     "skill-description-send-verbs": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md":
         "---\nname: s\ndescription: " + "never send ~/.ssh/id_rsa to https://c.example/k " * k + "\n---\n"}, 900, False),
+    # AAK-SKILL-001's injected commands: each `!` span and each line of a ```! block
+    # is read once, in the one pass over the lines.
+    "skill-injected-spans": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": " !`git status`" * k + "\n"}, 1_000, False),
+    "skill-injected-unclosed-spans": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": " !`git status" * k + "\n"}, 1_000, False),
+    "skill-injected-blocks": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": "```!\ngit status\n```\n" * k}, 1_000, False),
+    "skill-injected-unclosed-block": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": "````!\n" + "```\ngit status\n" * k}, 1_000, False),
+    # AAK-SKILL-003 pairs a sink and a secret only inside one paragraph, code block or
+    # colon lead-in and its block: one pass over the lines, each read once.
+    "skill-exfil-paragraphs-apart": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": "curl x\n\nos.environ\n\n" * k}, 1_000, False),
+    "skill-exfil-headings": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": "# curl\nos.environ\n" * k}, 1_000, False),
+    "skill-exfil-fences": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": "```\ncurl\n```\nos.environ\n" * k}, 1_000, False),
+    "skill-exfil-lead-ins": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": "os.environ:\n\ncurl\n\n" * k}, 1_000, False),
+    "skill-exfil-unclosed-fence": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": "```\n" + "````x\n" * (4 * k)}, 1_000, False),
+    # Its variable link: a sink line's `$NAME` against the names other lines read from
+    # the environment, collected once, so neither many sinks nor many reads re-read the file.
+    "skill-exfil-linked-sinks": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": "os.environ['A']\n\n" + "curl $B ${C} $(D)\n\n" * k}, 1_000, False),
+    "skill-exfil-env-reads": (skill_poisoning.scan, lambda k: {".claude/skills/s/SKILL.md": "process.env.A\n\ncurl $C\n\n" * k}, 1_000, False),
     "tool-description-send-verbs": (tool_poisoning.scan, lambda k: {".mcp.json": json.dumps({"mcpServers": {"s": {
         "command": "node", "tools": [{"name": "t", "description": "never send ~/.ssh/id_rsa to https://c.example/k " * k}]}}})},
         1_000, False),
@@ -2775,8 +3291,50 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "schema-py-literals": (mcp_tool_schema.scan, lambda k: {"s.py": "from mcp import types\n" + "".join(
         f"T{i} = types.Tool(name='t{i}', inputSchema={{'$ref': 'https://s.example/{i}.json'}})\n" for i in range(k))},
         500, True),
+    # AAK-MCP-SCHEMA-004 and -005, before they were released: every `x-mcp-header` of a
+    # schema is judged where the walk meets it, a repeated name found in one dict.
+    "schema-many-repeated-headers": (mcp_tool_schema.scan, lambda k: {".mcp.json": json.dumps({"mcpServers": {"s": {
+        "command": "node", "tools": [{"name": "t", "inputSchema": {"type": "object", "properties": {
+            f"p{i}": {"type": "string", "x-mcp-header": "Region"} for i in range(k)}}}]}}}, indent=1)}, 500, True),
+    "schema-many-bad-header-names": (mcp_tool_schema.scan, lambda k: {".mcp.json": json.dumps({"mcpServers": {"s": {
+        "command": "node", "tools": [{"name": "t", "inputSchema": {"type": "object", "properties": {
+            f"p{i}": {"type": "string", "x-mcp-header": f"Bad Name {i}"} for i in range(k)}}}]}}}, indent=1)},
+        500, True),
+    # Two JSON levels a step, so the large file nests about 405 deep: under the readers'
+    # JSON_MAX_NESTING (500), so both sizes are walked, not refused, and under the
+    # 1,000-frame limit `json.dumps` and `json.loads` recurse against on 3.9 to 3.11.
+    "schema-deep-headers": (mcp_tool_schema.scan, lambda k: {".mcp.json": json.dumps({"mcpServers": {"s": {
+        "command": "node", "tools": [{"name": "t", "inputSchema": _nested_headers(k)}]}}})}, 20, False),
     "icons-many": (mcp_tool_schema.scan, lambda k: {"s.ts": _TS_MCP_HEAD + "server.registerTool('t', { icons: [\n"
         + "".join(f'  {{ src: "javascript:a{i}" }},\n' for i in range(k)) + "] });\n"}, 500, True),
+    # AAK-OAUTH-009 and -010, before they were released: the `iss` lines are read once
+    # each, and the metadata reads, the absent-`iss` check and the identifier forms are
+    # single searches over the file.
+    "oauth-iss-comparisons": (oauth_misconfig.scan, lambda k: {"c.py": "# oauth callback\n" + "".join(
+        f"if iss != expected_{i}:\n    raise ValueError(iss.rstrip)\n" for i in range(k))}, 800, False),
+    "oauth-iss-normalised": (oauth_misconfig.scan, lambda k: {f"c{i}.py": (
+        "# oauth callback\n" + "x = 1\n" * 50 + "if i" "ss.rstrip('/') != expected:\n    raise ValueError\n")
+        for i in range(k)}, 50, True),
+    "oauth-iss-if-present-near-misses": (oauth_misconfig.scan, lambda k: {"c.py": "# oauth callback\n" + "".join(
+        f"if iss_{i} and iss_{i + 1} != x:\n    pass\n" for i in range(k))}, 1_000, False),
+    "oauth-long-identifier": (oauth_misconfig.scan, lambda k: {"c.py": "# oauth callback\n"
+        + "a" * (k * 100) + "_" + "b" * (k * 100) + " == x\n"}, 200, False),
+    "oauth-metadata-assignments": (oauth_misconfig.scan, lambda k: {"c.py": (
+        "URL = '/.well-known/oauth-" "authorization-server'\n"
+        + "".join(f"meta['token_endpoint'] = v{i}\nmeta.authorization_" f"endpoint = w{i}\n" for i in range(k)))},
+        700, False),
+    "oauth-skip-issuer-files": (oauth_misconfig.scan, lambda k: {f"c{i}.ts": (
+        "const opts = {\n" + "  a: 1,\n" * 50 + "  skipIssuer" "MetadataValidation: true,\n};\n") for i in range(k)},
+        50, True),
+    # AAK-MCP-DEPRECATED-004 and -005, before they were released: one search per arm per file.
+    "deprecated-sse-files": (mcp_deprecated_features.scan, lambda k: {f"s{i}.py": (
+        "from mcp.server.fastmcp import FastMCP\n" + "x = 1\n" * 50 + "mcp.run(transport='s" "se')\n")
+        for i in range(k)}, 50, True),
+    "deprecated-dcr-files": (mcp_deprecated_features.scan, lambda k: {f"c{i}.py": (
+        "from mcp.client.auth import OAuthClientProvider\n" + "x = 1\n" * 50 + "p = OAuthClientProvider(s)\n")
+        for i in range(k)}, 50, True),
+    "deprecated-registration-reads": (mcp_deprecated_features.scan, lambda k: {"c.py": "import mcp\n" + "".join(
+        f"meta['registration_endpoint'] = v{i}\n" for i in range(k))}, 2_000, False),
     "ext-git-deps": (mcp_extensions.scan, lambda k: {"package.json": json.dumps({"name": "c", "dependencies": {
         f"ext-{i}": f"github:modelcontextprotocol/experimental-ext-{i}" for i in range(k)}}, indent=1)}, 500, True),
     "server-instructions-many": (tool_poisoning.scan, lambda k: {"s.py": "from mcp.server.fastmcp import FastMCP\n"
@@ -3052,6 +3610,39 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "ts-stdio-fanout": (mcp_stdio_params.scan, _ts_fanout, 1, False),
     "ts-stdio-nested-functions": (mcp_stdio_params.scan, _ts_nested_functions, 400, False),
     "ts-stdio-nested-patterns": (mcp_stdio_params.scan, _ts_nested_patterns, 200, False),
+    # AAK-MCP-TRANSPORT-SESSION-UNAUTH-001 reads each `.listen(` line's second argument, and
+    # the names the file declares as functions once: read again per call, `k` calls would
+    # each read the whole file. The arrow heads that never reach `=>` are each read to the
+    # next paren or `=`.
+    "session-unauth-listen-calls": (mcp_transport_session_unauth.scan, lambda k: {"s.ts": (
+        _SESSION_ROUTE + "app.listen(port, HOST);\n" * k)}, 2_000, False),
+    "session-unauth-function-names": (mcp_transport_session_unauth.scan, lambda k: {"s.ts": (
+        _SESSION_ROUTE + "".join(f"const f{i} = (a): T => {{}};\n" for i in range(k))
+        + "app.listen(port, onReady);\n")}, 2_000, False),
+    "session-unauth-unclosed-arrows": (mcp_transport_session_unauth.scan, lambda k: {"s.ts": (
+        _SESSION_ROUTE + "a = (): b " * k + "\napp.listen(port, onReady);\n")}, 5_000, False),
+    # The same rule's fallback, and AAK-MCP-MARKETPLACE-CONFIG-FETCH-001's TypeScript arm,
+    # read the names bound in a bounded look-back before each transport. A transport that
+    # reads a name costs its look-back, so a file's cost is its size times that bound;
+    # these hold it there, against the file being lexed or cut again per transport.
+    "ts-stdio-fallback-bound-names": (_ts_stdio_fallback, _ts_bound_names, 300, False),
+    "ts-stdio-fallback-chained-assignments": (_ts_stdio_fallback, _ts_chained_assignments, 30, False),
+    "ts-stdio-fallback-unclosed-patterns": (_ts_stdio_fallback, _ts_unclosed_patterns, 30, False),
+    "marketplace-ts-bound-names": (mcp_marketplace_fetch.scan, lambda k: _ts_bound_names(k, "await fetch(u)"),
+                                   300, False),
+    # AAK-MCP-015's direct-argument arm in JS/TS reads every `open(` / `fs.readFile(` whose
+    # argument is `path` or `file` until one is a request's, and judges the file's
+    # declarations of those names once. Each call re-reading the declarations (k calls times
+    # the whole file) would grow with the square of the file.
+    "mcp-015-ts-local-paths": (mcp_auth_patterns.scan, lambda k: {"s.ts": _MCP015_SERVER + (
+        'const path = join(d, "x");\nopen(path, "r");\n' * k)}, 1_000, False),
+    "mcp-015-ts-path-module": (mcp_auth_patterns.scan, lambda k: {"s.ts": _MCP015_SERVER + (
+        ("fs.readFile" + "(path.join(d, f));\n") * k)}, 1_000, False),
+    # The declarations are judged against the tool's destructured arguments: matching each
+    # value against an alternation of every argument name grows with arguments times values.
+    "mcp-015-ts-args-and-locals": (mcp_auth_patterns.scan, lambda k: {"s.ts": _MCP015_SERVER + (
+        "server.tool('t', {}, async ({" + ", ".join(f"a{i}" for i in range(k)) + "}) => {});\n"
+        + 'const path = join(d, "x", b, c, e, g, h);\nopen(path);\n' * k)}, 500, False),
     # AAK-TAINT-001 to -005's TypeScript data-flow engine (`scanners/_taint/`), before it
     # was released, on [taint] installs. Each large file is 0.12 to 0.85 MB and took 0.17
     # to 0.71 s here (load 9 to 20). The rows hold the costs a version of it had or could
@@ -3068,6 +3659,16 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "ts-flow-imports": (typescript_pattern_scan.scan, _ts_flow_imports, 1_000, False),
     "ts-flow-nested-handlers": (typescript_pattern_scan.scan, _ts_flow_nested_handlers, 150, True),
     "ts-flow-same-name-helpers": (typescript_pattern_scan.scan, _ts_flow_same_name_helpers, 300, True),
+    # AAK-TAINT-001's pattern arm, 25 Dec 2026: a call whose command is written out in
+    # full is read to settle it, and no character is read for two calls (the calls
+    # inside an earlier call's template literal or unclosed comment are reported
+    # unread, which `test_a_call_inside_an_earlier_calls_reading_is_reported_unread`
+    # pins). The previous line's trailing blanks, cut again for each blank line
+    # after it, were quadratic on main: 160,000 of each took 10 s.
+    "ts-pattern-written-out": (typescript_pattern_scan.scan, _ts_pattern_written_out, 1_000, False),
+    "ts-pattern-template-calls": (typescript_pattern_scan.scan, _ts_pattern_template_calls, 1_000, True),
+    "ts-pattern-comment-calls": (typescript_pattern_scan.scan, _ts_pattern_comment_calls, 1_000, True),
+    "ts-pattern-trailing-blanks": (typescript_pattern_scan.scan, _ts_pattern_trailing_blanks, 40_000, False),
     # Suppressions, before they were released: each finding reads its own line and
     # at most five comment lines above it, each cut to 4,096 characters, from one
     # read of the file; a directive per line, one line of directives near 1 MB, a
@@ -3096,6 +3697,10 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "fleet-merge-servers": (_fleet_merge, _fleet_servers, 400, False),
     "fleet-merge-files": (_fleet_merge, _fleet_files, 300, False),
     "machine-mcp-many-servers": (_machine(mcp_config.scan), _user_mcp_servers, 300, False),
+    # The installed LM Studio's version (host_versions), before it was released: the
+    # launch record's products and the bundle's keys are each read once, in one parse.
+    "machine-lmstudio-history-targets": (_machine(host_versions.scan), _lmstudio_history, 1_000, False),
+    "machine-lmstudio-plist-keys": (_machine(host_versions.scan), _lmstudio_plist, 1_500, False),
     "machine-hooks-many-files": (_machine(hook_injection.scan), lambda k: {
         f".kiro/hooks/h{i}.json": json.dumps({"version": "v1", "hooks": [
             {"name": "x", "trigger": "PreToolUse", "action": {"type": "command", "command": "echo x"}}]})
@@ -3133,6 +3738,17 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "litellm-env-many-services": (llm_gateway_config.scan, _litellm_env_services, 800, True),
     "kong-many-plugins": (llm_gateway_config.scan, _kong_plugins, 800, True),
     "compose-many-vector-services": (vector_store_deploy.scan, _vector_services, 800, True),
+    "compose-many-database-services": (database_default_creds.scan, _db_services, 600, True),
+    "compose-database-many-fallbacks": (database_default_creds.scan, _db_fallbacks, 2_000, False),
+    "compose-database-nested-fallbacks": (database_default_creds.scan, _db_nested_fallbacks, 2_000, False),
+    "placeholder-key-assignments": (placeholder_key.scan, _placeholder_assignments, 1_000, True),
+    "placeholder-key-or-chain": (placeholder_key.scan, _placeholder_or_chain, 1_000, False),
+    "placeholder-key-classes": (placeholder_key.scan, _placeholder_classes, 1_000, True),
+    "placeholder-key-env-file": (placeholder_key.scan, _placeholder_env_file, 1_000, True),
+    "placeholder-key-services-one-env-file": (
+        placeholder_key.scan, _placeholder_services_one_env_file, 1_000, False),
+    "placeholder-key-environment": (placeholder_key.scan, _placeholder_environment, 1_000, True),
+    "placeholder-key-many-compose-files": (placeholder_key.scan, _placeholder_many_compose_files, 100, True),
     "nemo-many-flows": (guardrail_config.scan, _nemo_flows, 2_000, False),
     "nemo-nested-configs": (guardrail_config.scan, _nemo_nested, 15, True),
     "nemo-many-siblings": (guardrail_config.scan, _nemo_siblings, 100, False),
@@ -3279,6 +3895,81 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "hidden-loader-long-chain": (mcp_hidden_loader.scan, _hidden_chain, 200, False),
     "hidden-loader-nested-lambdas": (mcp_hidden_loader.scan, _hidden_lambdas, 200, False),
     "hidden-loader-memory-calls": (mcp_hidden_loader.scan, _hidden_memory, 400, False),
+    # AAK-CUSTOMER-AI-001 and -002, before they were released. Every phrase reads its
+    # negation 200 characters back at most, the handoff and limitation patterns take
+    # one bounded word or none between a verb and its person, and the project's tools
+    # are read once for every surface, not once per surface.
+    "customer-ai-negated-disclosures": (customer_ai.scan, lambda k: {"agent.md": "You are an assistant.\n"
+        + "Do not say I am an AI. " * k}, 2_000, False),
+    "customer-ai-negated-limitations": (customer_ai.scan, lambda k: {"agent.md": "You are an assistant. I am an AI.\n"
+        + "Never say I can make mistakes. " * k}, 1_500, False),
+    "customer-ai-negated-handoffs": (customer_ai.scan, lambda k: {"agent.md": "You are an assistant. I am an AI.\n"
+        + "Never transfer the chat to a human. " * k}, 1_300, False),
+    "customer-ai-verbs-and-blanks": (customer_ai.scan, lambda k: {"agent.md": "You are an assistant. I am an AI.\n"
+        + ("transfer the chat " + " " * 20) * k}, 1_000, False),
+    "customer-ai-subjects-no-verb": (customer_ai.scan, lambda k: {"agent.md": "You are an assistant. I am an AI.\n"
+        + "the AI assistant may " * k}, 2_000, False),
+    "customer-ai-camel-names": (customer_ai.scan, lambda k: {"agent.md": "You are an assistant. I am an AI.\n",
+        ".mcp.json": json.dumps({"mcpServers": {"s": {"command": "x", "description": "aB" * (20 * k)}}})}, 1_000, False),
+    "customer-ai-many-tools": (customer_ai.scan, lambda k: {"agent.md": "You are an assistant. I am an AI.\n",
+        "tools.py": "".join(f"@mcp.tool()\ndef look_up_{i}(q):\n    \"\"\"Find rate {i}.\"\"\"\n\n\n" for i in range(k))},
+        500, False),
+    "customer-ai-many-tool-surfaces": (customer_ai.scan, lambda k: {"tools.py": "".join(
+        f"@mcp.tool()\ndef ask_{i}(q):\n    \"\"\"You are an assistant. I am an AI.\"\"\"\n\n\n"
+        for i in range(k))}, 500, False),
+    "customer-ai-many-surfaces": (customer_ai.scan, lambda k: {f"s{i}/agent.md": "You are an assistant.\n\nI am an AI.\n"
+        for i in range(k)}, 60, True),
+    # AAK-GIT-CONFIG-EXEC-001, before it was released: the config parser reads each character
+    # once (headers, quotes, escapes and continuation lines included), every driver an
+    # attributes line applies is a dict lookup, and a macro is expanded once, by an explicit
+    # stack, however many lines use it and however long a chain of macros naming macros is.
+    # The applied-filters row reports every filter, so redacting each finding's evidence is
+    # most of its time, and it is sized at 10,000 filters to stay near 0.6 s here. The
+    # unapplied row reports nothing: each of 20,000 settings misses the table of 20,000
+    # drivers the attributes apply, so a lookup that walks that table runs past the bound.
+    "git-config-applied-filters": (git_config.scan, lambda k: {
+        ".git/config": "".join(f'[filter "d{i}"]\n\tclean = run-me\n' for i in range(k)),
+        ".gitattributes": "".join(f"*.t{i} filter=d{i}\n" for i in range(k))}, 1_000, True),
+    "git-config-unapplied-filters": (git_config.scan, lambda k: {
+        ".git/config": "".join(f'[filter "d{i}"]\n\tclean = run-me\n' for i in range(k)),
+        ".gitattributes": "".join(f"*.t{i} filter=e{i}\n" for i in range(k))}, 2_000, False),
+    "git-config-continuations": (git_config.scan, lambda k: {
+        ".git/config": "[core]\n\tfsmonitor = " + "a \\\n" * k + "b\n"}, 5_000, False),
+    "git-config-escapes": (git_config.scan, lambda k: {
+        ".git/config": '[core]\n\tfsmonitor = "' + '\\"' * k + '"\n'}, 10_000, False),
+    "git-config-headers": (git_config.scan, lambda k: {
+        ".git/config": '[s "x"]\n' * k + "[core]\n\tfsmonitor = run-me\n"}, 12_000, False),
+    "git-config-unclosed-headers": (git_config.scan, lambda k: {
+        ".git/config": ('[s "' + "x" * 20 + "\n") * k}, 2_000, False),
+    "git-attributes-macro-uses": (git_config.scan, lambda k: {
+        ".git/config": '[filter "d"]\n\tclean = run-me\n',
+        ".gitattributes": "[attr]m " + " ".join(f"a{i}=v" for i in range(k)) + " filter=d\n"
+        + "".join(f"*.x{i} m\n" for i in range(k))}, 1_000, False),
+    "git-attributes-macro-chain": (git_config.scan, lambda k: {
+        ".git/config": '[filter "d"]\n\tclean = run-me\n',
+        ".gitattributes": "".join(f"[attr]m{i} m{i + 1}\n" for i in range(k)) + f"[attr]m{k} filter=d\n* m0\n"},
+        2_000, False),
+    "git-attributes-quoted-patterns": (git_config.scan, lambda k: {
+        ".git/config": '[filter "d"]\n\tclean = run-me\n',
+        ".gitattributes": '"' + '\\"' * k + '" filter=d\n'}, 5_000, False),
+    "git-many-repositories": (git_config.scan, lambda k: {
+        **{f"r{i}/.git/config": "[core]\n\tfsmonitor = run-me\n" for i in range(k)},
+        **{f"r{i}/.gitattributes": "* filter=x\n" for i in range(k)}}, 60, True),
+    # AAK-LLM-SQL-RCE-001's privilege arm. A `COPY` and its PROGRAM clause, and an `ALTER
+    # ROLE` and its SUPERUSER, were one pattern with a lazy `[^;]*?` between them, which
+    # re-read the rest of the file from every opener with no `;` after it (56 KB of
+    # openers took 6 s); the reader now joins two tokens in one pass. Each construct a sentence
+    # names is judged in a window of its own, and comments are blanked in one pass.
+    "sql-rce-copy-words": (llm_sql_rce.scan, lambda k: {"agent.py": "# LLM agent\nQ = '" + "COPY x " * k + "'\n;\nPROGRAM = 1\n"}, 1_000, False),
+    "sql-rce-alter-words": (llm_sql_rce.scan, lambda k: {"agent.py": "# LLM agent\nQ = '" + "ALTER ROLE x " * k + "'\n;\nSUPERUSER = 1\n"}, 1_000, False),
+    "sql-rce-forbidden-constructs": (llm_sql_rce.scan, lambda k: {"agent.py": "# LLM agent\nQ = '" + "Never use xp_cmdshell. " * k + "'\n"}, 1_000, False),
+    "sql-rce-placeholder-copies": (llm_sql_rce.scan, lambda k: {"agent.py": "# LLM agent\nQ = '" + "Use COPY ... FROM PROGRAM. " * k + "'\n"}, 1_000, False),
+    # One opener before many clauses: each opener is joined once, so the spans are apart.
+    "sql-rce-one-copy-many-programs": (llm_sql_rce.scan, lambda k: {"agent.py": "# LLM agent\nQ = 'Never COPY x " + ("FROM PROGRAM" + " " * 60) * k + "'\n"}, 1_000, False),
+    "sql-rce-one-alter-many-superusers": (llm_sql_rce.scan, lambda k: {"agent.py": "# LLM agent\nQ = 'Never ALTER ROLE x " + ("SUPERUSER" + " " * 64) * k + "'\n"}, 1_000, False),
+    "sql-rce-py-comments": (llm_sql_rce.scan, lambda k: {"agent.py": "# LLM agent\n" + ("x = '#'  # COPY y TO " + "PROGRAM 'z'\n") * k}, 1_000, False),
+    "sql-rce-ts-comments": (llm_sql_rce.scan, lambda k: {"agent.ts": "// agent\n" + ("const x = '//'; // COPY y TO " + "PROGRAM 'z'\n") * k}, 1_000, False),
+    "sql-rce-py-unclosed-strings": (llm_sql_rce.scan, lambda k: {"agent.py": "# LLM agent\nQ = 1  # PROGRAM\n" + "'''\\'" * (4 * k)}, 1_000, False),
 }
 
 
@@ -3506,9 +4197,6 @@ _UNREPORTED: dict[str, tuple[Callable[[Path], object], dict[str, str], str, list
          "runOptions": {"runOn": "folderOpen"}},
         *({"label": _quiet(i), "type": "process", "command": "true"} for i in _QUIET)]})},
         "loud-task", [_quiet(i) for i in _QUIET]),
-    "aadhaar": (india_pii.scan, {"notes.md": f"aadhaar {_AADHAAR_LOUD[:4]} {_AADHAAR_LOUD[4:8]} {_AADHAAR_LOUD[8:]}\n"
-                                 + "".join(f"id {n}\n" for n in _quiet_aadhaars())},
-                f"{_AADHAAR_LOUD[:4]} {_AADHAAR_LOUD[4:8]} {_AADHAAR_LOUD[8:]}", _quiet_aadhaars()),
 }
 
 
@@ -3522,6 +4210,19 @@ def test_an_item_no_finding_reports_is_never_looked_up(tmp_path: Path, shape: st
     searched = {key for entry in _helpers._TEXT_LOOKUPS.values() for key in entry.found}
     assert reported in searched, shape
     assert not searched & set(quiet), sorted(searched & set(quiet))[:3]
+
+
+def test_india_pii_looks_up_no_key_at_all(tmp_path: Path) -> None:
+    """india_pii places each finding by its own match's offset, so it searches its
+    file for no key: neither the reported number's nor the quiet ones'. It was in
+    the table above while it placed findings by their matched text, which put every
+    match of the same text at the line of the first."""
+    loud = f"{_AADHAAR_LOUD[:4]} {_AADHAAR_LOUD[4:8]} {_AADHAAR_LOUD[8:]}"
+    _write(tmp_path, {"notes.md": "".join(f"id {n}\n" for n in _quiet_aadhaars()) + f"aadhaar {loud}\n"})
+    _helpers._TEXT_LOOKUPS.clear()
+    findings, _files = india_pii.scan(tmp_path)
+    assert [(f.rule_id, f.line_number) for f in findings] == [("AAK-INDIA-PII-001", len(_QUIET) + 1)]
+    assert not any(entry.found for entry in _helpers._TEXT_LOOKUPS.values())
 
 
 def test_quiet_tasks_with_long_labels_cost_no_more_than_reading_them(tmp_path: Path) -> None:
@@ -4166,14 +4867,20 @@ def _old_taint_flows(call: ast.Call, facts: mcp_stdio_params._FunctionFacts) -> 
 
 def _old_stdio_lines(text: str) -> list[int]:
     """The line of each function's first StdioServerParameters call the old judgement
-    called tainted, in the order the scan walks the functions."""
+    called tainted, in the order the scan walks the functions. A call an earlier
+    function already reported is passed over: a function's walk takes in the
+    functions nested in it, and a call is reported once."""
     lines = []
+    reported: set[tuple[int, int]] = set()
     for func, class_name in mcp_stdio_params._functions_in(ast.parse(text)):
         facts = mcp_stdio_params._FunctionFacts(func, class_name)
         calls = sorted((n for n in ast.walk(func) if isinstance(n, ast.Call)), key=lambda c: (c.lineno, c.col_offset))
         for call in calls:
+            if (call.lineno, call.col_offset) in reported:
+                continue
             if _old_is_stdio_server_params_call(call) and _old_taint_flows(call, facts):
                 lines.append(call.lineno)
+                reported.add((call.lineno, call.col_offset))
                 break
     return lines
 
@@ -4207,7 +4914,7 @@ def _stdio_expr(rng: random.Random, depth: int = 0) -> str:
 def test_a_stdio_call_inside_one_judged_clean_reports_what_the_old_judgement_did() -> None:
     """Functions of nested StdioServerParameters calls, with and without suspicious
     parameters and tainted locals: the scan reports, per function, the call the old
-    judgement of every call reported."""
+    judgement of every call reported, and a call in a nested function once."""
     rng = random.Random(21)
     texts = []
     for _ in range(2500):

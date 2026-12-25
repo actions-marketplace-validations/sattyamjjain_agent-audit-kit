@@ -341,6 +341,19 @@ def test_an_existing_entry_survives_a_run(feed: Path) -> None:
         '"generated_at": "2026-11-20T06:29:00Z"', f'"generated_at": {json.dumps(NOW_TEXT)}', 1)
 
 
+def test_the_git_list_survives_a_refresh_that_adds_an_entry(feed: Path) -> None:
+    """The bundled `git` entries (zotero-mcp's commits) are not advisories a refresh reads,
+    so a run that appends a takeover keeps the list, byte for byte, as it keeps `oci`."""
+    before = json.loads(feed.read_text())
+    assert [e["id"] for e in before["git"]] == ["ZOTERO-MCP-2026-12-10"]
+    git_text = feed.read_text()[feed.read_text().index('  "git": ['):]
+    outcome = script.refresh_bundled(feed, opener=_takeover_network(), now=NOW)
+    assert outcome.written
+    after = json.loads(feed.read_text())
+    assert after["git"] == before["git"] and after["oci"] == before["oci"]
+    assert feed.read_text().endswith(git_text)
+
+
 def test_no_change_leaves_every_byte_but_checked_at(feed: Path) -> None:
     """A quiet day adds no entry: `generated_at`, `source` and every entry stay as
     they were, and only `checked_at` records the check (2026-11-21: three quiet days
@@ -438,7 +451,7 @@ def test_every_bundled_entry_is_read_and_the_added_ones_have_the_takeover_or_lan
     for entry in entries[7:]:  # after the seven hand-picked entries: the script's
         assert entry["id"] in data["source"], entry["id"]
         assert not entry.get("ranges"), entry["id"]
-        if script.agent_lane(entry["ecosystem"], entry["name"]) is None:
+        if script.malware_lane(entry["ecosystem"], entry["name"]) is None:
             assert entry["versions"] and not entry.get("all_versions"), entry["id"]
         else:
             assert entry["versions"] or entry.get("all_versions") is True, entry["id"]
@@ -675,6 +688,163 @@ def test_the_28_nov_skill_names_are_kept_without_the_registry(feed: Path) -> Non
         "skilldrop-cli": ("kept", "agent lane: skilldrop (COMPOUND; skill+drop); the advisory lists = 1.19.0"),
         "lilith-skill": ("kept", "agent lane: skill (AGENT_LANE_TOKENS); the advisory lists = 0.1.3"),
     }
+
+
+# ---- misspellings of the MCP package names (2026-12-23) --------------------------------------
+
+
+LOOKALIKE = "MCP_PACKAGE_NAMES"
+
+
+@pytest.mark.parametrize(("name", "lane"), [
+    # One per name in MCP_PACKAGE_NAMES, from GitHub's 33 npm malware advisories of 22 Dec
+    # 2026 at 18:21Z; no agent token admits any of them.
+    ("@modelcontextprotcol/sever", "modelcontextprotcol (MCP_PACKAGE_NAMES; 1 edit from modelcontextprotocol)"),
+    ("mpc-remote", "mpc-remote (MCP_PACKAGE_NAMES; 2 edits from mcp-remote)"),
+    ("mpc-handler", "mpc-handler (MCP_PACKAGE_NAMES; 2 edits from mcp-handler)"),
+    ("chrome-devtools-mp", "chrome-devtools-mp (MCP_PACKAGE_NAMES; 1 edit from chrome-devtools-mcp)"),
+])
+def test_a_misspelt_mcp_package_is_kept_with_its_reason_and_no_registry_request(feed: Path, name: str,
+                                                                                lane: str) -> None:
+    assert script.agent_lane("npm", name) is None
+    ghsa = "GHSA-test-1222-0001"   # the real ids are in the bundled feed now
+    network = Network(advisories={"npm": [_advisory(ghsa, "npm", name, ">= 0")]},
+                      osv={name: [_osv_every("MAL-2026-91222", "npm", name, [ghsa])]},
+                      refuse=("https://registry.npmjs.org",))
+    [decision] = script.refresh_bundled(feed, opener=network, now=NOW).decisions
+    assert (decision.outcome, decision.reason) == ("kept", f"agent lane: {lane}; the advisory lists >= 0")
+    assert all(urllib.parse.urlsplit(r.full_url).hostname != "registry.npmjs.org" for r in network.requests)
+    entry = json.loads(feed.read_text())["entries"][-1]
+    assert (entry["id"], entry["name"], entry["all_versions"]) == ("MAL-2026-91222", name, True)
+
+
+@pytest.mark.parametrize("name", ["simple-timer-util", "tiny-json-format"])
+def test_an_unrelated_name_from_the_same_batch_is_still_dropped(feed: Path, name: str) -> None:
+    """The other two npm malware advisories GitHub published at 18:21Z on 22 Dec."""
+    assert script.malware_lane("npm", name) is None
+    network = Network(advisories={"npm": [_advisory("GHSA-test-1222-0002", "npm", name, ">= 0")]},
+                      refuse=("https://registry.npmjs.org", "https://api.osv.dev"))
+    [decision] = script.refresh_bundled(feed, opener=network, now=NOW).decisions
+    assert decision.outcome == "dropped" and "every version (>= 0)" in decision.reason
+
+
+@pytest.mark.parametrize("name", [
+    "@modelcontxtprtcol/sdk",   # 3 edits from modelcontextprotocol
+    "mpc-remotes",              # 3 edits from mcp-remote
+    "chrome-devtool",           # 5 edits from chrome-devtools-mcp
+])
+def test_a_name_three_edits_away_is_not_a_lookalike(name: str) -> None:
+    assert script.malware_lane("npm", name) is None
+
+
+def test_the_advisory_lane_stays_agent_lane_without_the_lookalikes() -> None:
+    """scripts/refresh_bundled_advisories.py reads ordinary advisories through `agent_lane`,
+    and tests/test_refresh_bundled_advisories.py keeps @modelcontextprotocolx/sdk out
+    there; the malware lane admits it."""
+    assert script.agent_lane("npm", "@modelcontextprotocolx/sdk") is None
+    match = script.malware_lane("npm", "@modelcontextprotocolx/sdk")
+    assert match is not None and (match.source, match.detail) == (LOOKALIKE, "1 edit from modelcontextprotocol")
+
+
+def test_an_agent_lane_name_keeps_its_agent_lane_reason() -> None:
+    """chroe-devtools-mcp, from the same batch, holds `mcp` and was bundled by 0.7.15."""
+    assert script.malware_lane("npm", "chroe-devtools-mcp") == script.agent_lane("npm", "chroe-devtools-mcp") \
+        == script.LaneMatch("mcp", "AGENT_LANE_TOKENS")
+
+
+def test_a_scan_reports_the_bundled_misspelt_modelcontextprotocol_package(tmp_path: Path) -> None:
+    """On 0.7.15, with the bundled feeds, this project got three MEDIUM findings and
+    nothing about malware; MAL-2026-22238 (GHSA-jx74-4gwh-3gw5) lists every release."""
+    from agent_audit_kit.engine import run_scan
+
+    (tmp_path / "package.json").write_text(json.dumps(
+        {"name": "demo", "version": "1.0.0", "dependencies": {"@modelcontextprotcol/sever": "1.0.0"}}))
+    (tmp_path / ".mcp.json").write_text(json.dumps(
+        {"mcpServers": {"fs": {"command": "npx", "args": ["-y", "@modelcontextprotcol/sever@1.0.0"]}}}))
+    hits = [f for f in run_scan(tmp_path).findings if f.rule_id == "AAK-MALICIOUS-RELEASE-001"]
+    assert sorted(f.file_path for f in hits) == [".mcp.json", "package.json"]
+    assert all("MAL-2026-22238" in f.evidence and f.severity.name == "CRITICAL" for f in hits)
+
+
+# ---- fakes of named coding agents (2026-12-24) -----------------------------------------------
+
+
+CODING = "CODING_AGENT_NAMES"
+
+
+@pytest.mark.parametrize(("name", "lane"), [
+    # GitHub's npm malware advisories: codebuff-cli on 23 Dec 2026 at 16:52Z (OSV's
+    # MAL-2026-4533), @levra7/opencode-telegram-bot on 2 Dec (MAL-2026-20959). No earlier
+    # test admits either; of the 1,968 npm and PyPI names GitHub listed from 24 Nov to
+    # 24 Dec, this one admits these two and no other.
+    ("codebuff-cli", "codebuff (CODING_AGENT_NAMES)"),
+    ("@levra7/opencode-telegram-bot", "opencode (CODING_AGENT_NAMES)"),
+])
+def test_a_fake_of_a_named_coding_agent_is_kept_with_its_reason(feed: Path, name: str, lane: str) -> None:
+    assert script.agent_lane("npm", name) is None
+    assert script.malware_lane("npm", name) == script.LaneMatch(lane.split()[0], CODING)
+    ghsa = "GHSA-test-1224-0001"   # the real ids are in the bundled feed now
+    network = Network(advisories={"npm": [_advisory(ghsa, "npm", name, ">= 0")]},
+                      osv={name: [_osv_every("MAL-2026-91224", "npm", name, [ghsa])]},
+                      refuse=("https://registry.npmjs.org",))
+    [decision] = script.refresh_bundled(feed, opener=network, now=NOW).decisions
+    assert (decision.outcome, decision.reason) == ("kept", f"agent lane: {lane}; the advisory lists >= 0")
+    assert all(urllib.parse.urlsplit(r.full_url).hostname != "registry.npmjs.org" for r in network.requests)
+    entry = json.loads(feed.read_text())["entries"][-1]
+    assert (entry["id"], entry["name"], entry["all_versions"]) == ("MAL-2026-91224", name, True)
+
+
+@pytest.mark.parametrize("name", ["orbitron-cli", "orbitron-tui"])
+def test_a_fake_coding_cli_that_names_no_listed_agent_is_still_dropped(feed: Path, name: str) -> None:
+    """The same campaign as codebuff-cli, listed by GitHub on 23 Dec 2026; neither name holds
+    an agent on the list, so `aak update` carries them and the bundle does not."""
+    assert script.malware_lane("npm", name) is None
+    network = Network(advisories={"npm": [_advisory("GHSA-test-1224-0002", "npm", name, ">= 0")]},
+                      refuse=("https://registry.npmjs.org", "https://api.osv.dev"))
+    [decision] = script.refresh_bundled(feed, opener=network, now=NOW).decisions
+    assert decision.outcome == "dropped" and "every version (>= 0)" in decision.reason
+
+
+@pytest.mark.parametrize("name", ["clines", "windsurfing", "raider-cli", "opencoder", "codebuffer"])
+def test_a_coding_agent_name_counts_only_as_a_whole_token(name: str) -> None:
+    assert script.malware_lane("npm", name) is None
+
+
+def test_the_advisory_lane_does_not_take_coding_agent_names() -> None:
+    """scripts/refresh_bundled_advisories.py reads ordinary advisories through `agent_lane`;
+    a package named after a coding agent is no reason to bundle its records there."""
+    assert script.agent_lane("npm", "codebuff-cli") is None
+    assert script.malware_lane("npm", "codebuff-cli") == script.LaneMatch("codebuff", CODING)
+
+
+def test_a_scan_reports_the_bundled_fake_coding_agent_clis(tmp_path: Path) -> None:
+    """On 0.7.16, with the bundled feeds, this project got only MEDIUM findings and nothing
+    about malware. MAL-2026-4533 (codebuff-cli) and MAL-2026-22303 (replit-agent, listed the
+    same minute) list every release."""
+    from agent_audit_kit.engine import run_scan
+
+    (tmp_path / "package.json").write_text(json.dumps(
+        {"name": "demo", "version": "1.0.0", "dependencies": {"codebuff-cli": "1.1.12", "replit-agent": "1.1.0"}}))
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {
+        "cb": {"command": "npx", "args": ["-y", "codebuff-cli@1.1.12"]},
+        "ra": {"command": "npx", "args": ["-y", "replit-agent@1.1.0"]}}}))
+    hits = [f for f in run_scan(tmp_path).findings if f.rule_id == "AAK-MALICIOUS-RELEASE-001"]
+    assert sorted((f.file_path, f.evidence.split("(", 1)[0].split()[-1]) for f in hits) == [
+        (".mcp.json", "MAL-2026-22303"), (".mcp.json", "MAL-2026-4533"),
+        ("package.json", "MAL-2026-22303"), ("package.json", "MAL-2026-4533")]
+    assert all(f.severity.name == "CRITICAL" for f in hits)
+
+
+def test_the_real_coding_agents_get_no_malware_finding(tmp_path: Path) -> None:
+    """codebuff, opencode-ai and cline at their npm `latest` on 2026-12-24."""
+    from agent_audit_kit.engine import run_scan
+
+    real = {"codebuff": "1.0.689", "opencode-ai": "1.19.6", "cline": "3.0.77"}
+    (tmp_path / "package.json").write_text(json.dumps({"name": "demo", "version": "1.0.0", "dependencies": real}))
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {
+        name: {"command": "npx", "args": ["-y", f"{name}@{version}"]} for name, version in real.items()}}))
+    rule_ids = {f.rule_id for f in run_scan(tmp_path).findings}
+    assert not {r for r in rule_ids if r.startswith("AAK-MALICIOUS-")}
 
 
 # ---- --since-checked (`make bundled-feeds`) ------------------------------------------------

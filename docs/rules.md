@@ -6,21 +6,23 @@
 
 | Category | Rules |
 |----------|-------|
-| Supply Chain | 408 |
-| MCP Configuration | 78 |
+| Supply Chain | 471 |
+| MCP Configuration | 83 |
+| Trust Boundaries | 50 |
 | Taint Analysis | 49 |
-| Trust Boundaries | 49 |
-| Tool Poisoning | 41 |
-| Secret Exposure | 27 |
+| Tool Poisoning | 43 |
+| Secret Exposure | 28 |
+| Agent Config | 27 |
 | Transport Security | 27 |
-| Agent Config | 26 |
+| Hook Injection | 22 |
+| Legal Compliance | 21 |
 | A2A Protocol | 20 |
-| Hook Injection | 20 |
-| Legal Compliance | 19 |
 | Agentic Skills (AST10) | 8 |
 | MCP Server Card | 4 |
 | Composition | 3 |
-| **Total** | **779** |
+| **Total** | **856** |
+
+Of the 856 rules, 427 are detection rules and 429 are per-CVE version pins. A version pin reports a declared, locked or installed release inside the affected range of the CVE records it cites; it is every rule a pin table emits and the version checks `agent_audit_kit/rules/pins.py` lists. A rule with a version arm beside a code arm counts as a pin, so the detection number holds no rule that can fire on a version alone.
 
 <!-- END rules-summary -->
 
@@ -39,7 +41,8 @@ _Counts are generated from the rule registry; run `agent-audit-kit export-rules`
 > **dangerous-sink pattern scanners** (`typescript_pattern_scan.py` /
 > `rust_pattern_scan.py`): they flag risky sinks (`eval`, `child_process.exec`,
 > `std::process::Command` with `format!`, etc.) but do **not** track flow from a
-> source to those sinks.
+> source to those sinks, so an AAK-TAINT-001 finding from them is HIGH, one level
+> below the rule's CRITICAL.
 
 > **What AAK looks at — the artifact boundary.** AAK scans the artifacts an
 > agent loads, not every file in the repository: MCP configs

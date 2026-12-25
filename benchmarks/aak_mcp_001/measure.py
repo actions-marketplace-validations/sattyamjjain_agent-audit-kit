@@ -9,10 +9,10 @@ no credential in the config at all, because the client runs OAuth at connect
 time, so its correct config fires too. This module measures how much of the
 headline rests on that. It does not change the rule.
 
-Step 0 re-derives the published numbers from a fresh scan of the same corpus
-the report used, iterated exactly as ``run_report.aggregate`` iterates it (its
+Step 0 re-derives the published numbers from a fresh scan of the corpus report
+v1.0 to v1.10 used, iterated exactly as ``run_report.aggregate`` iterates it (its
 own ``_config_sources``, ``_content_key`` and ``_scan_text`` are imported, not
-copied), checks them against the committed ``results.json``, and recomputes the
+copied), checks them against report v1.10's figures (``REPORT_V1_10``), and recomputes the
 critical headline under five counterfactuals: every hit wrong, loopback hosts
 exempt, private hosts exempt as well, an https URL without a header downgraded
 below critical, and loopback exempt with https downgraded.
@@ -72,13 +72,23 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from agent_audit_kit.redaction import redact_evidence  # noqa: E402
+from benchmarks.feed_snapshot import pinned_feeds  # noqa: E402
 from agent_audit_kit.scanners import mcp_config  # noqa: E402
 from agent_audit_kit.scanners._helpers import is_loopback_url, iter_mcp_servers  # noqa: E402
 
 RESEARCH = REPO / "research" / "state-of-mcp-2026"
-DEFAULT_MANIFEST = RESEARCH / "corpus" / "registry-manifest.json"
+DEFAULT_MANIFEST = RESEARCH / "corpus" / "registry-slice-2026-07-26.json"
 DEFAULT_CACHE = RESEARCH / "cache"
-REPORT_RESULTS = RESEARCH / "results.json"
+# The report's figures for the corpus this probe reads. Report v2.0 replaced the
+# 40-page registry slice with the whole registry of 2026-07-26, so the committed
+# research/state-of-mcp-2026/results.json no longer describes this corpus; the
+# check compares against the last report version that did.
+REPORT_V1_10 = {
+    "distinct_configs_scanned": 2303,
+    "auth_profile_2026_07_28": {"no_authentication": {"n": 1166}},
+    "configs_with_critical": 1186,
+    "configs_with_critical_pct": 51.5,
+}
 RESULTS_JSON = HERE / "results.json"
 
 RULE = "AAK-MCP-001"
@@ -154,11 +164,12 @@ def hits_for(text: str) -> list[tuple[str, dict[str, Any], str]]:
     """``(server_name, entry, url)`` for every entry AAK-MCP-001 fires on.
 
     Uses the rule's own helpers (`mcp_config._as_str`, `_server_declares_auth`,
-    `is_loopback_url`) on the server maps the scanner reads
+    `_sets_up_oauth`, `is_loopback_url`) on the server maps the scanner reads
     (`iter_mcp_servers`: `mcpServers`, then VS Code's `servers`), so this is the
     predicate, not a copy. The rule has exempted a loopback host since report
     v1.1; without that exemption here the population held hits the engine no
-    longer emits, and the run stopped on the mismatch below.
+    longer emits, and the run stopped on the mismatch below. Since report v1.10
+    an entry with its own `oauth` setup declares a scheme too.
     """
     if len(text) > _MAX_CONFIG_BYTES:
         return []
@@ -170,7 +181,8 @@ def hits_for(text: str) -> list[tuple[str, dict[str, Any], str]]:
     for name, entry in iter_mcp_servers(data):
         url = mcp_config._as_str(entry.get("url", ""))
         if (url and not is_loopback_url(url)
-                and not mcp_config._server_declares_auth(entry.get("headers", {}))):
+                and not mcp_config._server_declares_auth(entry.get("headers", {}))
+                and not mcp_config._sets_up_oauth(entry)):
             out.append((name, entry, url))
     return out
 
@@ -232,7 +244,9 @@ def scan_corpus(corpus: Path, manifest: Path | None) -> list[dict[str, Any]]:
     Iterates exactly as ``run_report.aggregate`` does: its source order, its
     content-key dedup (first occurrence wins, so a config in both the crawl and
     the registry counts as crawl), its unparseable skip, and one isolated
-    ``_scan_text`` per config.
+    ``_scan_text`` per config, under the report's committed feed snapshot
+    (``pinned_feeds``): without it a feed rule read whatever feeds this machine
+    or the package held, and the run drifted from the report's.
     """
     rr = run_report()
     seen: set[str] = set()
@@ -242,7 +256,8 @@ def scan_corpus(corpus: Path, manifest: Path | None) -> list[dict[str, Any]]:
         if key is None or key in seen:
             continue
         seen.add(key)
-        result = rr._scan_text(text)
+        with pinned_feeds():
+            result = rr._scan_text(text)
         derived = hits_for(text)
         # The engine masks credentials in evidence (agent_audit_kit.redaction),
         # so the derived strings go through the same mask before comparing.
@@ -479,15 +494,14 @@ def build_results(corpus: Path, manifest: Path | None,
                   configs: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The committed aggregate. Deterministic: no clock, no paths, sorted keys."""
     configs = scan_corpus(corpus, manifest) if configs is None else configs
-    published = (
-        json.loads(REPORT_RESULTS.read_text(encoding="utf-8")) if REPORT_RESULTS.is_file() else None
-    )
+    published = REPORT_V1_10
     src = Counter(c["source"] for c in configs)
     return {
         "tool": "agent-audit-kit",
         "rule": RULE,
         "corpus": {
-            "same_as": "research/state-of-mcp-2026/results.json (run_report.py iteration order)",
+            "same_as": "State of MCP report v1.0 to v1.10's corpus, the registry's first 40 pages "
+                       "(run_report.py iteration order)",
             "distinct_configs": len(configs),
             "by_source": dict(sorted(src.items())),
         },
@@ -866,7 +880,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {n} redacted records to {args.population_out} (0 secret-pattern matches)")
     print(_summary(data))
     if mismatches:
-        print(f"MISMATCH vs research/state-of-mcp-2026/results.json: {mismatches}", file=sys.stderr)
+        print(f"MISMATCH vs report v1.10 (REPORT_V1_10): {mismatches}", file=sys.stderr)
         return 1
     return 0
 

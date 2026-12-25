@@ -41,7 +41,7 @@ The tables on this page are written from `agent_audit_kit/commands/_config_keys.
 | `format` | `console`, `json`, `json-v1`, `sarif`, `compact`, `junit`, `gitlab-sast`, `csv` or `html` | `console` | `--format` | no | 0.2.0 | The report format |
 | `severity` | `critical`, `high`, `medium`, `low` or `info` | `low` | `--severity` | no | 0.2.0 | The lowest severity a report lists |
 | `fail-on` | `critical`, `high`, `medium`, `low` or `none` | `critical` | `--fail-on` | no | 0.2.0 | Exit 1 when an open finding is at or above this severity; `none` never fails. The default was `none` before 0.7.0 |
-| `include-user-config` | boolean | `false` | `--include-user-config` | no | 0.2.0 | Also read this user's state outside the project (`~/.claude.json`, Codex's config, the launcher caches, editor extensions) |
+| `include-user-config` | boolean | `false` | `--include-user-config` | no | 0.2.0 | Also read this user's state outside the project (`~/.claude.json`, Codex's config, the launcher caches, editor extensions, LM Studio's version) |
 | `ignore-paths` | list or comma-separated string | none | `--ignore-paths` | yes | 0.2.0 | Paths to skip; in a nested config, relative to its directory |
 | `rules` | list or comma-separated string | every rule | `--rules` | no | 0.2.0 | Run only these rules |
 | `exclude-rules` | list or comma-separated string | none | `--exclude-rules` | yes | 0.2.0 | Turn these rules off everywhere; in a nested config, below its directory |
@@ -112,6 +112,7 @@ names the flag:
 | `--no-suppressions` | It exists to ignore what the repository's own comments and config accept |
 | `--create-baseline FILE` | It writes a file and changes the exit code; it is an adoption step, not a setting |
 | `--extra-report FORMAT=PATH` | It writes files, and a scanned repository must not choose where `aak scan` writes one |
+| `--airlock-policy-out FILE` | It writes a file, and a scanned repository must not choose where `aak scan` writes one |
 | `--show-suppressed` | A console listing for the person running the scan |
 | `--org-policy SOURCE` | The org policy is the platform team's, set outside the repository (`AAK_ORG_POLICY` too); the config's `extends` is the form a repository can delete |
 | `--allow-policy-fetch` | It downloads the policy a URL names, and the repository's `extends` may name the URL |

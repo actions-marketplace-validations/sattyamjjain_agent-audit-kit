@@ -13,6 +13,7 @@ in backticks.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,7 @@ DOCUMENTED_OBJECTS = (
     "relatedLocations",
     "suppressions",
     "toolConfigurationNotifications",
+    "versionControlProvenance",
 )
 
 
@@ -61,8 +63,10 @@ def _busy_result() -> ScanResult:
     failure = make_finding("AAK-INTERNAL-SCANNER-FAIL", "", "scanner='Agent config' error=RuntimeError: boom")
     gap = make_finding("AAK-LLM-002", ".mcp.json", "tool 'x' not analyzed: no credential")
     custom = make_custom_finding(_custom_rule(), ".mcp.json", "server acme", 3)
+    # A rule a benchmark measured, so its descriptor claims a `precision`.
+    measured = make_finding("AAK-PQC-KEX-001", "nginx.conf", "ssl_ecdh_curve X25519", 3)
     result = ScanResult(
-        findings=[finding, failure, gap, custom], files_scanned=2, data_feeds=_stale_feeds(), agent_surface_files=1,
+        findings=[finding, failure, gap, custom, measured], files_scanned=2, data_feeds=_stale_feeds(), agent_surface_files=1,
         analysis={"typescript": {"status": "data-flow", "grammar": "tree-sitter-typescript 0.23.2",
                                  "candidateFiles": "1", "analysedFiles": "1"}},
     )
@@ -96,10 +100,20 @@ def _busy_result() -> ScanResult:
     return result
 
 
+#: What `aak scan` adds about its own process: the times, the exit code, the checkout.
+_PROCESS = {
+    "started": datetime(2026, 12, 20, 9, 30, tzinfo=timezone.utc),
+    "finished": datetime(2026, 12, 20, 9, 31, tzinfo=timezone.utc),
+    "exit_code": 1,
+    "version_control": {"repositoryUri": "https://github.com/acme/tools", "revisionId": "0" * 40, "branch": "main",
+                        "mappedTo": {"uriBaseId": "%SRCROOT%"}},
+}
+
+
 def _documents(tmp_path: Path) -> list[dict[str, Any]]:
     with lookup.active([_custom_rule()]):
-        busy = json.loads(format_results(_busy_result(), project_root=tmp_path))
-        split = json.loads(format_results(_busy_result(), project_root=tmp_path, split_by_config=True))
+        busy = json.loads(format_results(_busy_result(), project_root=tmp_path, **_PROCESS))
+        split = json.loads(format_results(_busy_result(), project_root=tmp_path, split_by_config=True, **_PROCESS))
     empty = json.loads(format_results(ScanResult(data_feeds=_data_feeds()), project_root=tmp_path))
     diffed = diff_sarif(empty, busy)
     return [busy, empty, diffed, split]
@@ -148,6 +162,8 @@ def test_the_documents_exercise_every_branch(tmp_path: Path) -> None:
         "suppressions", "toolConfigurationNotifications", "aakKind", "aakNotice", "owner", "expires",
         "ticket", "justification", "status", "kind", "aakOrigin", "aakRuleSource",
         "aakConfig", "aakOwner", "aakBusinessUnit",
+        "exitCode", "startTimeUtc", "endTimeUtc", "versionControlProvenance", "repositoryUri", "revisionId",
+        "branch", "mappedTo", "uriBaseId",
     }
     assert expected <= keys, sorted(expected - keys)
 

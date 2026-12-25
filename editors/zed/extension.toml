@@ -1,8 +1,8 @@
 id = "agent-audit-kit-lsp"
 name = "AgentAuditKit"
-version = "0.7.2"
+version = "0.7.16"
 schema_version = 1
-authors = ["sattyamjjain <platform.dev@attri.ai>"]
+authors = ["sattyamjjain <37297369+sattyamjjain@users.noreply.github.com>"]
 description = "AgentAuditKit's security findings on MCP configs, agent instructions, hooks and skills, as you type."
 repository = "https://github.com/sattyamjjain/agent-audit-kit"
 

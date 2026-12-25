@@ -52,8 +52,11 @@ from agent_audit_kit.scanners._helpers import (
     loads_jsonc,
     make_finding,
     read_text_capped,
+    refuse_unread,
 )
-from agent_audit_kit.scanners._permission_dialects import ALL_RULE, NAMED_RULE, Arm, listed, runs_anything, setting
+from agent_audit_kit.scanners._permission_dialects import (
+    ALL_RULE, NAMED_RULE, Arm, listed, runs_any_command, runs_anything, setting,
+)
 
 _GLOBAL = "chat.tools.global.autoApprove"
 _OLD_GLOBAL = "chat.tools.autoApprove"
@@ -109,7 +112,7 @@ def _terminal_arms(settings: dict[str, Any]) -> list[Arm]:
     arms: list[Arm] = []
     if anything:
         arms.append(Arm(ALL_RULE, _TERMINAL, f"approves {listed(anything)} in the terminal without asking, "
-                        "which runs any command", anything[0]))
+                        f"{runs_any_command(anything)}", anything[0]))
     if named:
         arms.append(Arm(NAMED_RULE, _TERMINAL, f"approves {listed(named)} in the terminal without asking", named[0]))
     return arms
@@ -223,11 +226,19 @@ def _findings(located: surfaces.Located, raw: str, data: dict[str, Any], scope: 
 
 
 def _read(located: surfaces.Located) -> tuple[str, dict[str, Any]] | None:
-    """The file's text and its settings (a workspace file's `settings` object)."""
+    """The file's text and its settings (a workspace file's `settings` object).
+
+    A file over the cap, or one that does not parse even with comments and
+    trailing commas allowed, is reported against the file
+    (`_helpers.refuse_unread`): this scanner is the one that reads every
+    client's approval settings, so skipped in silence, a broken
+    `.cursor/permissions.json` scanned as one that approves nothing.
+    """
     try:
         raw = read_text_capped(located.path, CONFIG_MAX_BYTES, errors="replace")
         data = loads_jsonc(raw, located.path)
-    except (OSError, ValueError):  # JSONDecodeError and RefusedJSON are ValueErrors
+    except (OSError, ValueError) as exc:  # JSONDecodeError and RefusedJSON are ValueErrors
+        refuse_unread(located.path, exc, "JSON with comments (JSONC)")
         return None
     if isinstance(data, dict) and located.path.name.endswith(".code-workspace"):
         data = data.get("settings")

@@ -37,6 +37,7 @@ from agent_audit_kit.rules.builtin import RULES
 from agent_audit_kit.rules.fixable import PIN_TABLE_FIXABLE
 from agent_audit_kit.scanners import container_image_pins, mcp_cve_pins_2026_07
 from agent_audit_kit.scanners.known_vulns import evidence_cves
+from _feed_parts import advisories
 
 HERE = Path(__file__).parent
 REPO = HERE.parent
@@ -75,6 +76,9 @@ HARNESS_PIN = "AAK-PYDANTICAI-HARNESS-CVE-2026-148141-001"
 ATL_OLDER = ("AAK-MCP-ATLASSIAN-CVE-2026-27825-001", "AAK-MCP-ATLASSIAN-CVE-2026-27826-001",
              "AAK-MCP-ATLASSIAN-CVE-2026-73498-001", "AAK-MCP-ATLASSIAN-CVE-2026-124503-001")
 TABLE_PINS = (AIRSDK_PIN, DBHUB_PIN, BRILLIANT_PIN, ATLASSIAN_PIN, PYDANTIC_PIN)
+# Two records fixed by the same commit joined the mcp-atlassian rule on 2026-12-16, named from
+# their own releases (tests/test_cve_batch_2026_12_16.py checks them).
+ATLASSIAN_JOINED = ("CVE-2026-152929", "CVE-2026-152930")
 IMAGE_PINS = (ARCHESTRA_PIN,)
 NEW_RULES = (*TABLE_PINS, *IMAGE_PINS)
 
@@ -140,7 +144,8 @@ def _update() -> None:
 
 
 def _feed(findings: list[Finding]) -> dict[str, Severity]:
-    return {cve: f.severity for f in findings if f.rule_id == KNOWN for cve in evidence_cves(f.evidence)}
+    return {cve: level for f in findings if f.rule_id == KNOWN
+            for text, level in advisories(f) for cve in evidence_cves(text)}
 
 
 # ---- the saved records ----------------------------------------------------------------------
@@ -211,7 +216,8 @@ def test_the_bearer_key_record_starts_at_1_83_14_in_its_data() -> None:
 ])
 def test_rule_metadata(rule_id: str, cve: str, severity: Severity) -> None:
     rule = RULES[rule_id]
-    assert rule.cve_references == [cve] and rule.severity is severity
+    joined = list(ATLASSIAN_JOINED) if rule_id == ATLASSIAN_PIN else []
+    assert rule.cve_references == [cve, *joined] and rule.severity is severity
     assert "<" not in rule.title and rule.limitations
 
 
@@ -254,7 +260,9 @@ def test_the_siyuan_rule_names_the_joined_record() -> None:
 
 def test_the_metamcp_rule_names_the_joined_record() -> None:
     rule = RULES[METAMCP_PIN]
-    assert rule.cve_references == ["CVE-2026-79538", "CVE-2026-79537", "CVE-2026-149102", METAMCP]
+    # CVE-2026-149104 joined on 2026-12-12 (tests/test_cve_batch_2026_12_12.py).
+    assert rule.cve_references == ["CVE-2026-79538", "CVE-2026-79537", "CVE-2026-149102", METAMCP,
+                                   "CVE-2026-149104"]
     assert rule.severity is Severity.CRITICAL and METAMCP in rule.description
     assert "other users' tool lists" in rule.title and "(no fixed release)" in rule.title
     assert "AAK-MCP-METAMCP-CVE-2026-149103-001" not in RULES
@@ -280,7 +288,8 @@ def test_pin_rows(rule_id: str, names: tuple[str, ...], floor: tuple[int, ...], 
     (row,) = _pin_rows(rule_id)
     assert (row.names, row.floor, row.introduced, row.ecosystem, row.also, row.no_release) == (
         names, floor, introduced, ecosystem, also, no_release)
-    assert row.requires_version is (not no_release) and not row.requires_arg and not row.records
+    assert row.requires_version is (not no_release) and not row.requires_arg
+    assert bool(row.records) is (rule_id == ATLASSIAN_PIN)
 
 
 def test_the_pydantic_rule_has_a_row_per_package_family() -> None:
@@ -304,8 +313,9 @@ def _image_rows(rule_id: str) -> list[Any]:
 def test_image_rows(rule_id: str, image: str, floor: tuple[int, ...], introduced: tuple[int, ...] | None,
                     floating: bool) -> None:
     (row,) = _image_rows(rule_id)
+    joined = ATLASSIAN_JOINED if rule_id == ATLASSIAN_PIN else ()
     assert (row.image, row.floor, row.introduced, row.floating_affected, row.cves) == (
-        image, floor, introduced, floating, (RULES[rule_id].cve_references[0],))
+        image, floor, introduced, floating, (RULES[rule_id].cve_references[0], *joined))
 
 
 def test_the_siyuan_rows_split_at_3_8_6_and_3_8_9() -> None:
@@ -319,7 +329,7 @@ def test_the_siyuan_rows_split_at_3_8_6_and_3_8_9() -> None:
 def test_the_metamcp_owner_row_names_the_joined_record() -> None:
     first, owners = _image_rows(METAMCP_PIN)
     assert METAMCP not in first.cves and first.floor == (2, 2, 0)
-    assert owners.introduced == (2, 2, 0) and owners.floating_affected and owners.cves[-1] == METAMCP
+    assert owners.introduced == (2, 2, 0) and owners.floating_affected and owners.cves[-2] == METAMCP
 
 
 # ---- the version tables ---------------------------------------------------------------------
@@ -396,7 +406,7 @@ def test_npm_mcp_atlassian_is_another_project(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("version", "older"), [
-    ("0.1.1", ATL_OLDER[:3]), ("0.21.0", ATL_OLDER[2:3]), ("0.23.0", ATL_OLDER[3:]), ("0.24.8", ())])
+    ("0.1.1", ATL_OLDER[:3]), ("0.21.0", ATL_OLDER[2:4]), ("0.23.0", ATL_OLDER[3:]), ("0.24.8", ())])
 def test_the_older_atlassian_rules_fire_where_the_limitations_say(tmp_path: Path, version: str,
                                                                   older: tuple[str, ...]) -> None:
     root = _write(tmp_path, "requirements.txt", f"mcp-atlassian=={version}\n")
@@ -525,7 +535,7 @@ def test_what_nvd_names(cve: str, packages: list[tuple[str, str, str]]) -> None:
     assert nvd_feed.record_packages(_nvd(cve), nvd_feed.load_package_map()) == packages
 
 
-@pytest.mark.shipped_feeds
+@pytest.mark.usefixtures("feed_as_shipped_in_0_7_2")
 def test_the_bundled_feed_holds_none_of_them() -> None:
     data = json.loads(advisory_feed.BUNDLED_FEED.read_text(encoding="utf-8"))
     held = {cve for e in [*data["entries"], *data.get("nvd", [])] for cve in [e["id"], *e.get("aliases", [])]}
@@ -548,7 +558,7 @@ _POM = """<project xmlns="http://maven.apache.org/POM/4.0.0">
 """
 
 
-@pytest.mark.shipped_feeds
+@pytest.mark.usefixtures("feed_as_shipped_in_0_7_2")
 @pytest.mark.parametrize("name", ["pom.xml", "build.gradle"])
 def test_the_bundled_feed_reads_the_jenkins_plugin_coordinates(tmp_path: Path, name: str) -> None:
     """The plugin's earlier GitHub records are reported on a Maven or Gradle declaration; this one,
@@ -711,13 +721,22 @@ def test_the_watcher_files_none(tmp_path: Path) -> None:
     assert _dry_run(w, LEDGER, tmp_path / "state.json") == []
 
 
+# The 2026-12-12 section (tests/test_cve_batch_2026_12_12.py) names two of these records again,
+# CVE-2026-149103 and CVE-2026-148247 (inside its rule's id), as precedent for records it joins
+# or pins the same way.
+_LATER_1212 = re.compile(r"\n## 2026-12-12 \((?:unreleased|v\d+\.\d+\.\d+)\): 9 records")
+
+
 def test_without_this_section_the_watcher_would_file_all_19(tmp_path: Path) -> None:
-    """Not vacuous: on the ledger with this section cut out, the dry run files every record."""
+    """Not vacuous: on the ledger with this section (and the 2026-12-12 section, which names two
+    of its records again) cut out, the dry run files every record."""
     text = LEDGER.read_text(encoding="utf-8")
-    start = _HEADING.search(text)
-    assert start
-    end = text.index("\n## ", start.start() + 1)
-    (tmp_path / "ledger.md").write_text(text[:start.start()] + text[end:], encoding="utf-8")
+    for heading in (_HEADING, _LATER_1212):
+        start = heading.search(text)
+        assert start
+        end = text.index("\n## ", start.start() + 1)
+        text = text[:start.start()] + text[end:]
+    (tmp_path / "ledger.md").write_text(text, encoding="utf-8")
     assert _dry_run(_watcher(), tmp_path / "ledger.md", tmp_path / "state.json") == sorted(ISSUES)
 
 

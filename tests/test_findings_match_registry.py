@@ -53,13 +53,37 @@ REGISTRY_FIELDS = (
 # A field that must differ from the registry goes through `dataclasses.replace`
 # on a `make_finding` result, and only severity has a reason to so far.
 SEVERITY_OVERRIDE_MODULES = {
+    "git_config.py": (
+        "AAK-GIT-CONFIG-EXEC-001 is CRITICAL in a nested repository or a git directory a "
+        "gitdir: line names, which the tree planted, and HIGH in the project's own .git/config"
+    ),
     "ide_task_rce.py": (
         "AAK-IDE-TASK-001 escalates HIGH -> CRITICAL when the auto-run command "
         "is a shell, interpreter or network fetch"
     ),
+    "skill_poisoning.py": (
+        "AAK-SKILL-001 is CRITICAL for a command in Claude Code's dynamic context injection, "
+        "which runs when the skill is invoked with no permission prompt"
+    ),
     "runtime_advisories.py": (
         "AAK-RUNTIME-ADV-001 and -003 take the severity of the advisory that "
-        "decided them; a KEV entry is CRITICAL, the registry's level"
+        "decided them; a KEV entry is CRITICAL, the registry's level; -001 is LOW "
+        "for an engines.node range that also admits a release carrying the fix; -004 is "
+        "MEDIUM for uv set to trust another certificate store, and HIGH or MEDIUM "
+        "for pnpm as the global virtual store is on or not"
+    ),
+    "database_default_creds.py": (
+        "AAK-DB-DEFAULT-CRED-001 is CRITICAL, the registry's level, for a guessable "
+        "superuser and HIGH for a guessable application user"
+    ),
+    "placeholder_key.py": (
+        "AAK-AUTH-PLACEHOLDER-KEY-001 is CRITICAL, the registry's level, for a key whose name "
+        "holds auth, admin, master or root, and HIGH for any other key or one in a compose file "
+        "that publishes no port beyond loopback"
+    ),
+    "mcp_toolbox_authreq.py": (
+        "AAK-MCP-TOOLBOX-AUTHREQ-001 is CRITICAL, the registry's level, where the project "
+        "states an affected Toolbox release and HIGH where it states none"
     ),
     "gha_hardening.py": (
         "AAK-GHA-SECRET-DUMP-001 escalates HIGH -> CRITICAL when the workflow "
@@ -67,15 +91,16 @@ SEVERITY_OVERRIDE_MODULES = {
     ),
     "known_vulns.py": (
         "AAK-KNOWN-VULN-001 takes the severity of the advisory that decided it "
-        "(CRITICAL, the registry's level, from CVSS 9.0), and INFO for a range "
+        "(CRITICAL, the registry's level, from CVSS 9.0, and for any advisory CISA's KEV "
+        "catalog lists), and INFO for a range "
         "that admits affected and unaffected releases; AAK-KNOWN-VULN-003 takes the "
-        "advisory's when every release a launch can fetch is affected, and is MEDIUM, "
-        "the registry's level, otherwise"
+        "advisory's (CRITICAL for a KEV-listed one) when every release a launch can fetch is "
+        "affected, and is MEDIUM, the registry's level, otherwise"
     ),
     "known_vulns_launch.py": (
         "AAK-KNOWN-VULN-002 takes the severity of the advisory that decided it "
-        "(CRITICAL, the registry's level, from CVSS 9.0), and MEDIUM for a launch "
-        "whose release could not be read"
+        "(CRITICAL, the registry's level, from CVSS 9.0, and for any record CISA's KEV "
+        "catalog lists), and MEDIUM for a launch whose release could not be read"
     ),
     "trust_boundary.py": (
         "AAK-TRUST-009 is HIGH for the user's own Codex config, read under "
@@ -137,17 +162,39 @@ SEVERITY_OVERRIDE_MODULES = {
         "(the `scoped-instructions` family) until benchmarks/false_positive/instruction_files/RESULTS.md "
         "publishes their precision there (rules.gating.MEASURING)"
     ),
+    "typescript_pattern_scan.py": (
+        "AAK-TAINT-001 is HIGH, below the registry's CRITICAL, from the pattern arm (no grammar, or "
+        "a file whose tool registrations the data-flow arm does not recognise), which shows a process "
+        "started with a value the call does not fix but not that a tool's input reaches it"
+    ),
+    "rust_pattern_scan.py": (
+        "AAK-TAINT-001 is HIGH, below the registry's CRITICAL, from the pattern arm, which shows a "
+        "command built from a `format!` string but not that a tool's input reaches it"
+    ),
+    "_test_paths.py": (
+        "every AAK-SECRET-* and AAK-INDIA-PII-* rule but AAK-SECRET-006 and -011 is one level below "
+        "the registry (CRITICAL as HIGH, HIGH as MEDIUM, MEDIUM as LOW, LOW as INFO) in a test or "
+        "fixture file, where a credential or personal number is usually there on purpose"
+    ),
     "mcp_gateway_deploy.py": (
         "AAK-MCP-GATEWAY-DEPLOY-001 is HIGH for a gateway port published beyond loopback, and MEDIUM "
-        "for a gateway whose version no file states and for signature checks turned off; a release "
-        "below 0.43.1, the Docker socket and --allow-unauthenticated keep the registry's CRITICAL"
+        "for a gateway whose version no file states and for signature checks turned off, and HIGH "
+        "for a reachable MCPJungle in enterprise mode; a release below 0.43.1, the Docker socket, "
+        "--allow-unauthenticated and a reachable MCPJungle in development mode keep the registry's "
+        "CRITICAL"
     ),
 }
 SEVERITY_OVERRIDE_RULES = {
+    "AAK-GIT-CONFIG-EXEC-001": {Severity.CRITICAL},
     "AAK-IDE-TASK-001": {Severity.CRITICAL},
+    "AAK-SKILL-001": {Severity.CRITICAL},
     "AAK-RUNTIME-ADV-001": {Severity.HIGH, Severity.MEDIUM, Severity.LOW},
     "AAK-RUNTIME-ADV-003": {Severity.HIGH, Severity.MEDIUM, Severity.LOW},
+    "AAK-RUNTIME-ADV-004": {Severity.HIGH, Severity.MEDIUM},
     "AAK-GHA-SECRET-DUMP-001": {Severity.CRITICAL},
+    "AAK-DB-DEFAULT-CRED-001": {Severity.HIGH},
+    "AAK-AUTH-PLACEHOLDER-KEY-001": {Severity.HIGH},
+    "AAK-MCP-TOOLBOX-AUTHREQ-001": {Severity.HIGH},
     "AAK-KNOWN-VULN-001": {Severity.HIGH, Severity.MEDIUM, Severity.INFO},
     "AAK-KNOWN-VULN-002": {Severity.HIGH, Severity.MEDIUM},
     "AAK-KNOWN-VULN-003": {Severity.CRITICAL, Severity.HIGH},
@@ -170,12 +217,29 @@ SEVERITY_OVERRIDE_RULES = {
     "AAK-MCP-DB-LOGIN-AUTH-001": {Severity.CRITICAL},
     "AAK-PG-HBA-NOPASS-001": {Severity.HIGH, Severity.MEDIUM},
     "AAK-MCP-AIDB-CVE-2026-141488-001": {Severity.MEDIUM},
+    "AAK-TAINT-001": {Severity.HIGH},
     "AAK-AGENT-001": {Severity.INFO},
     "AAK-AGENT-002": {Severity.INFO},
     "AAK-AGENT-003": {Severity.INFO},
     "AAK-AGENT-004": {Severity.INFO},
     "AAK-AGENT-005": {Severity.INFO},
     "AAK-AGENT-006": {Severity.INFO},
+    # One level lower in a test or fixture file (`scanners/_test_paths.py`).
+    "AAK-SECRET-001": {Severity.HIGH},
+    "AAK-SECRET-002": {Severity.HIGH},
+    "AAK-SECRET-003": {Severity.HIGH},
+    "AAK-SECRET-004": {Severity.MEDIUM},
+    "AAK-SECRET-005": {Severity.MEDIUM},
+    "AAK-SECRET-007": {Severity.LOW},
+    "AAK-SECRET-008": {Severity.HIGH},
+    "AAK-SECRET-009": {Severity.MEDIUM},
+    "AAK-SECRET-010": {Severity.MEDIUM},
+    "AAK-INDIA-PII-001": {Severity.HIGH},
+    "AAK-INDIA-PII-002": {Severity.MEDIUM},
+    "AAK-INDIA-PII-003": {Severity.MEDIUM},
+    "AAK-INDIA-PII-004": {Severity.LOW},
+    "AAK-INDIA-PII-005": {Severity.LOW},
+    "AAK-INDIA-PII-006": {Severity.INFO},
 }
 
 # The fixtures root fires most scanners. These three only read configs at the

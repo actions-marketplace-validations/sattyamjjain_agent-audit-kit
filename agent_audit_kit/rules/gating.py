@@ -30,6 +30,11 @@ with the AAK-POISON phrase patterns; it joined the set in the release that added
 it, since no slice has measured those patterns on instructions. AAK-POISON-008
 (HIGH) reads the same instructions, and tool descriptions and MCP server source,
 for a request to send back the host's identity; it joined the set the same way.
+AAK-CUSTOMER-AI-001 (LOW) and AAK-CUSTOMER-AI-002 (MEDIUM) read the persona,
+system-prompt and agent-card files AAK-AIACT50-001 reads, for an AI disclosure
+with no limitation beside it and with no way to reach a person; no slice of
+those files has a number for them, so they joined the set in the release that
+added them and fail no `--fail-on low` or `--fail-on medium` build until one does.
 
 Their severities are unchanged, so scores, SARIF levels and existing
 code-scanning alerts are unchanged too. Only the gates change: ``scan
@@ -59,10 +64,27 @@ least 60%, and leaves ``HELD`` in the change that publishes it.
 
 A third holds AAK-SETTINGS-HELPER-002 (CRITICAL), which judges the commands a
 settings file makes an agent client run (``apiKeyHelper``, ``statusLine``,
-Codex's ``notify``): no sample of the settings files people commit with those
-keys has been adjudicated, so it reports but does not gate until
-``benchmarks/settings_helpers/RESULTS.md`` publishes a number under the
-pre-registered rule written there.
+Codex's ``notify``). ``benchmarks/settings_helpers/RESULTS.md`` now publishes its
+number under the pre-registered rule written there, from AI-rated verdicts: 0
+of 1, below the rule's 80% bar, so it stays held until the test that misfired
+is narrowed and the same sample re-measured (item 3 of that rule).
+
+A fourth holds a config rule that the real-configs precision study
+(``benchmarks/neutral/real_configs/RESULTS.md``: AI-rated verdicts on HIGH and
+CRITICAL findings from MCP configs in public repositories, drawn after the rules
+were frozen) measured below its pre-registered bar: 10 or more judged rows and a
+point precision under 80%. Item 8 of that study's plan moves such a rule here in
+a change made after the result merged, until it is fixed and the same sample
+re-measured with before and after counts. AAK-MCP-003 (HIGH) is the one: 13 of
+31, twelve of its 17 false positives `AWS_REGION` and `AWS_PROFILE` values its
+`AWS_` name test took for secrets. It was narrowed (no `AWS_` name test, no whole
+`%VAR%` value, no path under a `_PATH`, `_FILE` or `_DIR` name) and the same
+sample re-measured at 13 of 15 (``remeasure.json`` beside the page), a figure
+tuned on the rated sample, not held out. A rule leaves this set only on a
+measurement of the fix on a sample it was not tuned on, so it stays held. Its
+findings still report. A held rule's finding stands down only held findings
+(``engine._Cover``), so AAK-SECRET-007 (MEDIUM) reports, and gates, on each env
+literal AAK-MCP-003 reports where it reads that file.
 
 ``MEASURING`` is a different hold, kept beside these: it lowers severity rather
 than skipping a gate. AAK-AGENT-001 to -006 read scoped rule, command and agent
@@ -96,8 +118,14 @@ UNMEASURED_CODE_FLOW = Hold(
     "benchmarks/taint_polyglot/RESULTS.md",
 )
 
-UNMEASURED_SETTINGS = Hold(
-    "settings-helper rules whose precision is not published yet",
+BELOW_BAR_ON_REAL_CONFIGS = Hold(
+    "config rules below the 80% precision bar on real MCP configs (AI-rated verdicts), held until a fix "
+    "is measured on a sample it was not tuned on",
+    "benchmarks/neutral/real_configs/RESULTS.md",
+)
+
+SETTINGS_BELOW_BAR = Hold(
+    "settings-helper rules below their precision bar, held until narrowed and re-measured",
     "benchmarks/settings_helpers/RESULTS.md",
 )
 
@@ -105,10 +133,13 @@ HELD: dict[str, Hold] = {
     "AAK-AGENT-001": INSTRUCTION_FILES,
     "AAK-AGENT-003": INSTRUCTION_FILES,
     "AAK-AGENT-006": INSTRUCTION_FILES,
+    "AAK-AGENT-REPO-SCRIPT-001": INSTRUCTION_FILES,
     "AAK-AGENT-TRUST-012": INSTRUCTION_FILES,
     "AAK-AST03-001": INSTRUCTION_FILES,
     "AAK-AST03-002": INSTRUCTION_FILES,
     "AAK-AST05-001": INSTRUCTION_FILES,
+    "AAK-CUSTOMER-AI-001": INSTRUCTION_FILES,
+    "AAK-CUSTOMER-AI-002": INSTRUCTION_FILES,
     "AAK-POISON-007": INSTRUCTION_FILES,
     "AAK-POISON-008": INSTRUCTION_FILES,
     "AAK-TAINT-JVM-001": UNMEASURED_CODE_FLOW,
@@ -121,7 +152,8 @@ HELD: dict[str, Hold] = {
     "AAK-TAINT-CSHARP-004": UNMEASURED_CODE_FLOW,
     "AAK-TAINT-CSHARP-005": UNMEASURED_CODE_FLOW,
     "AAK-TAINT-CSHARP-006": UNMEASURED_CODE_FLOW,
-    "AAK-SETTINGS-HELPER-002": UNMEASURED_SETTINGS,
+    "AAK-SETTINGS-HELPER-002": SETTINGS_BELOW_BAR,
+    "AAK-MCP-003": BELOW_BAR_ON_REAL_CONFIGS,
     "AAK-TAINT-GO-001": UNMEASURED_CODE_FLOW,
     "AAK-TAINT-GO-003": UNMEASURED_CODE_FLOW,
     "AAK-TAINT-GO-004": UNMEASURED_CODE_FLOW,

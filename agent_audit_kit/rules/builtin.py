@@ -277,6 +277,8 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-MCP-DEPRECATED-001": ["AIS-08"],
     "AAK-MCP-DEPRECATED-002": ["AIS-07", "AIS-08"],
     "AAK-MCP-DEPRECATED-003": ["AIS-08", "LOG-02"],
+    "AAK-MCP-DEPRECATED-004": ["AIS-08"],
+    "AAK-MCP-DEPRECATED-005": ["AIS-08"],
     # ---- 2026-07-28 spec-ahead pack (SEP-2243 / SEP-1865 / SEP-2663) ----
     "AAK-MCP-ROUTING-DESYNC-001": ["IAM-01", "AIS-07"],
     "AAK-MCP-APPS-001": ["AIS-08", "I&S-04"],
@@ -285,6 +287,9 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-OAUTH-006": ["IAM-01", "IAM-16"],
     "AAK-OAUTH-007": ["IAM-01", "IAM-16"],
     "AAK-OAUTH-008": ["IAM-01", "IAM-16"],
+    "AAK-OAUTH-009": ["IAM-01", "IAM-16"],
+    "AAK-OAUTH-010": ["IAM-01", "IAM-16"],
+    "AAK-OAUTH-011": ["IAM-01", "IAM-16"],
     "AAK-AZURE-MCP-NOAUTH-001": ["IAM-01", "IAM-16"],
     "AAK-MCP-AUTH-PATHTRAVERSAL-001": ["IAM-01", "I&S-04"],
     "AAK-MCP-GATEWAY-REGISTRY-CVE-2026-14471-001": ["AIS-07", "DSP-07"],
@@ -379,6 +384,7 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-MCP-NULLHUB-CVE-2026-110616-001": ["IAM-01", "I&S-04", "STA-08"],
     "AAK-MCP-JUNIE-CVE-2026-111091-001": ["IAM-16", "STA-08"],
     "AAK-MCP-JAVASDK-CVE-2026-108395-001": ["STA-08", "I&S-04", "BCR-01"],
+    "AAK-MCP-QUARKUSMCP-CVE-2026-149279-001": ["STA-08", "I&S-04", "BCR-01"],
     "AAK-MCP-SDK-CVE-2026-59951-001": ["STA-08", "I&S-04", "BCR-01"],
     "AAK-MCP-NETWORKAI-CVE-2026-109331-001": ["IAM-05", "STA-08"],
     "AAK-MCP-CONDUCTOR-CVE-2026-109402-001": ["I&S-04", "STA-08"],
@@ -398,9 +404,31 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-MCP-TSSDK-CVE-2026-111771-001": ["IAM-01", "IAM-16", "STA-08"],
     "AAK-MCP-TSSDK-CVE-2026-111769-001": ["DSP-17", "STA-08"],
     "AAK-MCP-TOOLBOX-HOSTS-001": ["IAM-01", "STA-08"],
+    "AAK-MCP-TOOLBOX-AUTHREQ-001": ["IAM-02", "IAM-05", "STA-08"],
+    "AAK-MCP-TOOLBOX-CVE-2026-115487-001": ["IAM-02", "STA-08"],
+    "AAK-MCP-ATLASSIAN-CVE-2026-152979-001": ["IAM-02", "STA-08"],
+    "AAK-MCP-ATLASSIAN-CVE-2026-152952-001": ["AIS-07", "IAM-16", "STA-08"],
+    "AAK-MCP-ATLASSIAN-CVE-2026-152967-001": ["DSP-17", "STA-08"],
+    "AAK-MCP-ATLASSIAN-CVE-2026-152950-001": ["IAM-16", "STA-08"],
+    "AAK-MCP-ATLASSIAN-CVE-2026-152944-001": ["IAM-02", "AIS-07", "STA-08"],
+    "AAK-MCP-ATLASSIAN-CVE-2026-152943-001": ["AIS-07", "STA-08"],
+    "AAK-MCP-ATLASSIAN-CVE-2026-152937-001": ["AIS-07", "STA-08"],
+    "AAK-MCP-ATLASSIAN-CVE-2026-152936-001": ["IAM-16", "AIS-07", "STA-08"],
+    "AAK-MCP-ORBIT-CVE-2026-152634-001": ["IAM-02", "I&S-04", "STA-08"],
+    "AAK-MCP-OKTA-CVE-2026-135413-001": ["AIS-07", "STA-08"],
+    "AAK-MCP-WINDOWSMCP-CVE-2026-154174-001": ["I&S-04", "STA-08"],
+    "AAK-AGENTICA-CVE-2026-154724-001": ["I&S-04", "STA-08"],
+    "AAK-MCP-IOTDB-CVE-2026-154815-001": ["AIS-07", "IAM-01", "STA-08"],
+    "AAK-MCP-STRANDS-SHELL-CVE-2026-150292-001": ["IAM-01", "I&S-04", "STA-08"],
+    "AAK-MCP-AGENTINFRA-FS-CVE-2026-150238-001": ["I&S-04", "DSP-17", "STA-08"],
+    "AAK-MCP-CONCORD-CVE-2026-154435-001": ["DSP-17", "STA-08"],
+    "AAK-MCP-MEMPALACE-CVE-2026-155676-001": ["IAM-02", "DSP-17", "STA-08"],
+    "AAK-SANDCASTLE-CVE-2026-155656-001": ["I&S-04", "STA-08"],
     "AAK-MCP-RIPGREP-CVE-2026-113378-001": ["AIS-07", "STA-08"],
     "AAK-MCP-D365FO-CVE-2026-114123-001": ["IAM-01", "STA-08"],
     "AAK-MCP-LITELLM-CVE-2026-114612-001": ["IAM-01", "STA-08"],
+    "AAK-MCP-LITELLM-PROXY-ADVISORIES-2026-12-001": ["IAM-01", "STA-08"],
+    "AAK-MCP-LOGFIRE-CVE-2026-156489-001": ["AIS-09", "LOG-08", "STA-08"],
     "AAK-MCP-UNICLI-CVE-2026-58497-001": ["I&S-04", "STA-08"],
     "AAK-MCP-OBSIDIANTC-CVE-2026-115477-001": ["IAM-01", "STA-08"],
     "AAK-MCP-NETBOX-CVE-2026-57207-001": ["IAM-01", "STA-08"],
@@ -467,6 +495,7 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-AGENTZERO-CVE-2026-138389-001": ["IAM-01", "I&S-04", "STA-08"],
     "AAK-KIMICODE-CVE-2026-139889-001": ["IAM-01", "STA-08"],
     "AAK-MCP-CONTEXTFORGE-CVE-2026-136657-001": ["I&S-04", "STA-08"],
+    "AAK-MCP-CONTEXTFORGE-CVE-2026-156321-001": ["IAM-05", "STA-08"],
     "AAK-STRANDSTOOLS-CVE-2026-137930-001": ["DSP-17", "STA-08"],
     "AAK-MCP-POWERSHELL-CVE-2026-137184-001": ["DSP-17", "STA-08"],
     "AAK-MCP-GITLAB-ZEREIGHT-CVE-2026-140426-001": ["IAM-01", "STA-08"],
@@ -499,6 +528,7 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-MCP-PDFREADER-CVE-2026-138030-001": ["I&S-04", "STA-08"],
     "AAK-MCP-AGENTCREW-CVE-2026-144453-001": ["I&S-04", "DSP-17", "STA-08"],
     "AAK-AGENTA-CVE-2026-142652-001": ["AIS-07", "DSP-17", "STA-08"],
+    "AAK-AGENTA-CVE-2026-155908-001": ["AIS-07", "IAM-02", "STA-08"],
     "AAK-AGENTCI-CVE-2026-77418-001": ["AIS-07", "I&S-04", "STA-08"],
     "AAK-KIROCREW-CVE-2026-144226-001": ["DSP-17", "STA-08"],
     "AAK-MCP-LANGBOT-CVE-2026-144586-001": ["AIS-07", "I&S-04", "STA-08"],
@@ -515,6 +545,10 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-LANGFLOW-CVE-2026-115549-001": ["AIS-07", "DSP-17", "LOG-08", "STA-08"],
     "AAK-LANGFLOW-CVE-2026-120038-001": ["I&S-04", "DSP-17", "STA-08"],
     "AAK-LANGFLOW-CVE-2026-120078-001": ["AIS-07", "IAM-01", "STA-08"],
+    "AAK-LANGFLOW-CVE-2026-128863-001": ["AIS-07", "IAM-01", "DSP-17", "STA-08"],
+    "AAK-LANGFLOW-CVE-2026-134532-001": ["AIS-07", "IAM-01", "STA-08"],
+    "AAK-LANGFLOW-CVE-2026-136205-001": ["AIS-07", "IAM-01", "IAM-02", "DSP-17", "STA-08"],
+    "AAK-LANGFLOW-CVE-2026-141292-001": ["AIS-07", "BCR-01", "DSP-17", "STA-08"],
     "AAK-SPRINGAI-CVE-2026-22738-001": ["AIS-07", "STA-08"],
     "AAK-MCP-CKAN-CVE-2026-76812-001": ["I&S-04", "DSP-17", "STA-08"],
     "AAK-MCP-CKAN-CVE-2026-76813-001": ["I&S-04", "BCR-01", "STA-08"],
@@ -612,6 +646,10 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-RUNTIME-ADV-001": ["STA-08", "I&S-04"],
     "AAK-RUNTIME-ADV-002": ["STA-08"],
     "AAK-RUNTIME-ADV-003": ["STA-08"],
+    "AAK-LMSTUDIO-CVE-2026-133995-001": ["AIS-07", "STA-08", "I&S-04"],
+    "AAK-LMSTUDIO-CVE-2026-119979-001": ["AIS-07", "STA-08", "I&S-04"],
+    "AAK-MCP-HOST-VERSION-001": ["STA-08"],
+    "AAK-RUNTIME-ADV-004": ["STA-08", "I&S-04"],
     "AAK-GHA-SECRET-DUMP-001": ["DSP-17", "STA-08"],
     "AAK-GHA-PUBLISH-GATE-001": ["STA-08"],
     "AAK-MCP-GRAFANA-CVE-2026-19516-001": ["I&S-04", "STA-08"],
@@ -738,6 +776,8 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-HOOK-002": ["AIS-13"],
     "AAK-HOOK-003": ["AIS-13"],
     "AAK-HOOK-004": ["IAM-01"],
+    "AAK-HOOK-REPO-SCRIPT-001": ["IAM-01", "STA-08"],
+    "AAK-GIT-CONFIG-EXEC-001": ["IAM-01", "STA-08"],
     "AAK-HOOK-005": ["IAM-01"],
     "AAK-HOOK-006": ["AIS-13"],
     "AAK-HOOK-007": ["AIS-13"],
@@ -745,6 +785,7 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-SETTINGS-HELPER-002": ["AIS-13"],
     "AAK-HOOK-MISSING-BLOCKS-001": ["BCR-01"],
     "AAK-AGENT-001": ["IAM-02"],
+    "AAK-AGENT-REPO-SCRIPT-001": ["IAM-02", "STA-08"],
     "AAK-AGENT-002": ["IAM-02"],
     "AAK-AGENT-006": ["IAM-02"],
     "AAK-ROUTINE-001": ["IAM-02"],
@@ -788,6 +829,8 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-LLMGW-002": ["IAM-02"],
     "AAK-LLMGW-003": ["I&S-09"],
     "AAK-RAG-VECTORDB-001": ["IAM-16", "I&S-09"],
+    "AAK-DB-DEFAULT-CRED-001": ["IAM-02", "I&S-09"],
+    "AAK-AUTH-PLACEHOLDER-KEY-001": ["IAM-02", "AIS-04"],
     "AAK-PROMPT-TEMPLATE-001": ["AIS-09"],
     "AAK-GUARDRAIL-001": ["AIS-09"],
 }
@@ -872,9 +915,11 @@ _r(
     "the x402 X-PAYMENT gate, declared via an env/template reference (e.g. "
     "${API_KEY}). A custom auth header carrying a hardcoded literal secret still "
     "fires — the credential is exposed in the config, so the endpoint is "
-    "effectively unprotected. A server on a loopback host (localhost, "
-    "127.0.0.0/8, ::1, 0.0.0.0) is not reported. Unauthenticated remote servers "
-    "can be MITM'd or spoofed.",
+    "effectively unprotected. An entry that sets up OAuth itself (an `oauth` "
+    "object, as Claude Code and Gemini CLI take it, unless its `enabled` is false, "
+    "or a Gemini CLI `authProviderType`) declares a scheme too. A server on a "
+    "loopback host (localhost, 127.0.0.0/8, ::1, 0.0.0.0) is not reported. "
+    "Unauthenticated remote servers can be MITM'd or spoofed.",
     Severity.CRITICAL,
     Category.MCP_CONFIG,
     "Add OAuth 2.1 bearer token or API key header authentication (reference the "
@@ -899,7 +944,12 @@ _r(
         "four x's anywhere, `_here` at the end of a word, or example or sample as a "
         "whole word (an underscore joins words, so `example_key` does not count); "
         "`\"X-Foo-Key\": \"\"` and `\"k9f2-example-77a1\"` both count as a declared "
-        "scheme. A remote URL given any other way is not examined: as an argument to a "
+        "scheme. So does an `oauth` object on the entry that is not empty and whose "
+        "`enabled` is not `false` (Claude Code's `clientId` and `callbackPort`, Gemini "
+        "CLI's), or a Gemini CLI `authProviderType` that is not blank, whatever the "
+        "headers hold: the rule does not check that the server then asks for OAuth, "
+        "and a fixed credential header beside one is AAK-OAUTH-011's to report. "
+        "A remote URL given any other way is not examined: as an argument to a "
         "bridge (`npx mcp-remote https://...`) or under another key such as "
         "`serverUrl`. A server on a loopback host (localhost, 127.0.0.0/8, ::1 or "
         "0.0.0.0) is not reported, though one that checks no `Origin` header can still "
@@ -963,17 +1013,22 @@ _r(
         "Reads the `env` block of each server in `mcpServers`, or `servers` in VS "
         "Code's `.vscode/mcp.json`, and flags a value that is not a bare `${VAR}` when "
         "the variable name contains KEY, SECRET, TOKEN, PASSWORD, CREDENTIAL, "
-        "ANTHROPIC, OPENAI or AWS_. A literal secret in `headers` (`Authorization: "
+        "ANTHROPIC or OPENAI (an `AWS_` name counts only when it holds one of those "
+        "words, so `AWS_REGION` and `AWS_PROFILE` are not read). A literal secret in "
+        "`headers` (`Authorization: "
         "Bearer ...`) or inside a connection string under another name "
         "(`DATABASE_URL=postgres://user:pass@host/db`) is not matched. A value is "
         "taken for a setting or a dummy, and not reported, when it is under six "
         "characters, holds a `${...}`, `{{...}}` or `<...>` reference or a "
         "placeholder word (your, change-me, placeholder, redacted, dummy, example, "
-        "sample, `_here`, four x's), is under 40 characters and contains test, demo, "
-        "password, 1234 or abcd, or sits under a name ending in `_NAME`, `_ID` or "
-        "`_TOKENS` or containing `TOKENIZER`; so a short real password "
-        "(`DB_PASSWORD=Kq7#v`) and a 32-character hex key that happens to contain "
-        "`abcd` pass."
+        "sample, `_here`, four x's), is wholly one `%VAR%` reference, is under 40 "
+        "characters and contains test, demo, password, 1234 or abcd, sits under a "
+        "name ending in `_NAME`, `_ID` or `_TOKENS` or containing `TOKENIZER`, or "
+        "sits under a name ending in `_PATH`, `_FILE` or `_DIR` and starts as a path "
+        "does (`/`, `~/`, `./`, `../` or a drive letter), so it names where a key is "
+        "kept; so a short real password (`DB_PASSWORD=Kq7#v`), a 32-character hex key "
+        "that happens to contain `abcd`, and a key pasted under a `_FILE` name that "
+        "starts with a slash pass."
         + _MCP_ANY_FILES
     ),
 )
@@ -1363,21 +1418,19 @@ _r(
 # The ratified MCP 2026-07-28 spec makes the protocol stateless by
 # default: the `Mcp-Session-Id` header and the protocol-level session are
 # removed and replaced with explicit, server-minted state handles (SEP-2567),
-# while making the mandatory initialization handshake optional so stateless is
-# the default (SEP-1442 / SEP-2575). The experimental Tasks primitive (SEP-1686)
+# and the `initialize` handshake is removed, each request carrying its protocol
+# version and capabilities in `_meta` (SEP-2575). The experimental Tasks primitive (SEP-1686)
 # — including `tasks/list` — is moved out of the core spec into the Extensions
 # framework (redesigned as SEP-2663), so core `tasks/list` is removed. Server/
-# client code that assumes the pre-RC stateful protocol — relies on
+# client code that assumes the earlier stateful protocol — relies on
 # `Mcp-Session-Id`, dispatches `tasks/list`, requires sticky routing or a shared
 # session store, or skips client-side caching of `tools/list` while holding
-# per-session server state — will silently break after 2026-07-28 once the final
-# spec lands. These four rules surface the migration surface so it can be fixed
-# before the cutover.
+# per-session server state — does not work against a 2026-07-28 peer. These four
+# rules surface the migration surface so it can be fixed.
 #
 # Sources:
 #   https://modelcontextprotocol.io/specification/2026-07-28/changelog
 #   https://modelcontextprotocol.io/seps/2567-sessionless-mcp
-#   https://github.com/modelcontextprotocol/modelcontextprotocol/issues/1442
 #   https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2575
 #   https://modelcontextprotocol.io/community/seps/1686-tasks
 #   https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2663
@@ -1389,13 +1442,13 @@ _r(
     "Server or client code reads, writes, asserts, or constants the "
     "`Mcp-Session-Id` header. The ratified MCP 2026-07-28 spec "
     "removes the `Mcp-Session-Id` header and the protocol-level session, "
-    "replacing them with explicit server-minted state handles (SEP-2567); "
-    "SEP-1442 / SEP-2575 make the initialization handshake optional so "
-    "stateless is the default. After "
-    "the final spec lands on 2026-07-28, code that depends on this header "
-    "(or on the session it represented) will silently break: any MCP "
-    "request can land on any server instance, and sticky routing / shared "
-    "session stores at the protocol layer are no longer guaranteed.",
+    "replacing them with explicit server-minted state handles (SEP-2567), "
+    "and removes the `initialize` handshake, so each request carries its "
+    "protocol version and capabilities in `_meta` (SEP-2575). Against a "
+    "2026-07-28 peer, code that depends on this header (or on the session it "
+    "represented) finds no header to read: any MCP request can land on any "
+    "server instance, and sticky routing / shared session stores at the "
+    "protocol layer are no longer guaranteed.",
     Severity.HIGH,
     Category.MCP_CONFIG,
     "Migrate to the 2026-07-28 stateless transport: route on the "
@@ -1660,6 +1713,89 @@ _r(
 )
 
 # ---------------------------------------------------------------------------
+# AAK-MCP-DEPRECATED-004 and -005: the rest of the 2026-07-28 deprecated-features
+# registry (https://modelcontextprotocol.io/specification/2026-07-28/deprecated):
+# the HTTP+SSE transport (SEP-2596) and Dynamic Client Registration (PR #2858).
+# Report-only, so INFO, as every notice that fails no build is; 001 to 003 kept the
+# severity they shipped with.
+# ---------------------------------------------------------------------------
+
+_DEPRECATED_SOURCES = (
+    "In .py, .ts, .tsx, .js, .jsx, .mjs, .cjs, .rs, .java and .kt sources of up to 1,000,000 bytes, outside "
+    "the directories AAK skips, "
+)
+
+_r(
+    "AAK-MCP-DEPRECATED-004",
+    "MCP server or client code sets up the deprecated HTTP+SSE transport",
+    "Server or client source sets up the HTTP+SSE transport of protocol version 2024-11-05: the Python "
+    "SDK's `SseServerTransport` or `sse_client` (from `mcp.server.sse` and `mcp.client.sse`), FastMCP's or "
+    "MCPServer's `run(transport=\"sse\")`, `run(\"sse\")`, `sse_app()` or `run_sse_async()`, the "
+    "TypeScript SDK's `SSEServerTransport` or `SSEClientTransport`, or an import from "
+    "`@modelcontextprotocol/sdk/server/sse` or `@modelcontextprotocol/sdk/client/sse`. The 2026-07-28 "
+    "deprecated-features registry lists HTTP+SSE as Deprecated (SEP-2596, which reclassified the "
+    "transport deprecated since 2025-03-26): new implementations SHOULD NOT adopt it, existing ones SHOULD "
+    "migrate to Streamable HTTP, and it is eligible for removal three months after SEP-2596 reached Final. "
+    "INFO: a migration notice, not a flaw. AAK-TRANSPORT-003 reports the same transport in client configs.",
+    Severity.INFO,
+    Category.MCP_CONFIG,
+    "Serve and connect over Streamable HTTP: `run(transport=\"streamable-http\")` or "
+    "`streamable_http_app()` in the Python SDK, `StreamableHTTPServerTransport` and "
+    "`StreamableHTTPClientTransport` in the TypeScript SDK. Keep an SSE endpoint only while old clients "
+    "need it, behind the same authentication and Origin checks as the new one.",
+    sarif_name="McpDeprecatedHttpSse",
+    limitations=(
+        _DEPRECATED_SOURCES
+        + "it looks for an import of `mcp.server.sse` or `mcp.client.sse` (`from ... import` or `import`), "
+        "a call `SseServerTransport(`, `new SSEServerTransport(` or `new SSEClientTransport(`, and a quoted "
+        "`@modelcontextprotocol/sdk/server/sse` or `@modelcontextprotocol/sdk/client/sse` import path, and, "
+        "in a file that also contains one of the MCP words AAK-MCP-DEPRECATED-001 lists, for the keyword "
+        "argument `transport=\"sse\"` (either quote) followed by `,` or `)`, `transportType: \"sse\"`, "
+        "`.run(\"sse\")`, `.sse_app(`, `run_sse_async(` and `sse_client(`. One finding per file. A class only "
+        "named (in a comment, a docstring, a type or a pattern), a variable set to `\"sse\"`, a transport "
+        "chosen from a variable or on the command line (`--transport sse`), and the SSE transports of the "
+        "Rust, Go, Java and C# SDKs are not matched; MCP configs are AAK-TRANSPORT-003's."
+    ),
+)
+
+_r(
+    "AAK-MCP-DEPRECATED-005",
+    "MCP OAuth code uses deprecated Dynamic Client Registration and offers no Client ID Metadata Document",
+    "MCP code registers OAuth clients through Dynamic Client Registration (RFC 7591) and no file in the "
+    "project offers a Client ID Metadata Document. Client side: the TypeScript SDK's `registerClient(...)`, "
+    "an `OAuthClientProvider` with a `saveClientInformation` method (where the SDK stores a client it "
+    "registered), the Python SDK's `OAuthClientProvider(...)`, or code that reads `registration_endpoint` "
+    "out of authorization server metadata; server side: the Python SDK's registration endpoint turned on "
+    "(`ClientRegistrationOptions(enabled=True)`). The 2026-07-28 revision deprecates Dynamic Client "
+    "Registration in favour of Client ID Metadata Documents (PR #2858, which split the authorization pages "
+    "and is not a SEP): new implementations SHOULD NOT adopt it, it stays for authorization servers "
+    "without metadata-document support, and it is eligible for removal in the first revision released on "
+    "or after 2027-07-28. INFO: a migration notice. An open registration endpoint is also an abuse "
+    "surface, which the Obot and ContextForge version pins report where a version is stated.",
+    Severity.INFO,
+    Category.MCP_CONFIG,
+    "Publish a Client ID Metadata Document at an `https` URL with a path and give it to the SDK "
+    "(`clientMetadataUrl` on a TypeScript `OAuthClientProvider`, `client_metadata_url` on the Python "
+    "`OAuthClientProvider`); keep registration only as the fallback for authorization servers that do not "
+    "advertise `client_id_metadata_document_supported`. On an authorization server, accept metadata "
+    "documents and keep the registration endpoint off unless older clients need it.",
+    sarif_name="McpDeprecatedDynamicClientRegistration",
+    limitations=(
+        _DEPRECATED_SOURCES
+        + "only a file that also contains one of the MCP words AAK-MCP-DEPRECATED-001 lists is read. It "
+        "matches `registerClient(`, `OAuthClientProvider(` (a call), `OAuthClientProvider` with "
+        "`saveClientInformation` in the same file, a read of `registration_endpoint` (a subscript, "
+        "`.get(...)` or attribute, not an assignment) and `ClientRegistrationOptions(enabled=True)`, one "
+        "finding per file. It stands down for the whole project when any file it reads names "
+        "`clientMetadataUrl`, `client_metadata_url`, `client_id_metadata_document_supported` or "
+        "`clientIdMetadataDocumentSupported`, used or not. A Python `OAuthClientProvider` whose storage "
+        "returns a pre-registered client never registers and is reported all the same, while a TypeScript "
+        "provider with a fixed `clientInformation()` and no `saveClientInformation` is not; registration "
+        "served by an authorization server other than the Python SDK's is not read."
+    ),
+)
+
+# ---------------------------------------------------------------------------
 # Hook Injection Detection (9 rules)
 # ---------------------------------------------------------------------------
 
@@ -1667,7 +1803,14 @@ _r(
 # dialect reader leaves out (`surfaces`); the command rules add how a handler's
 # fields and a Cline script are read. Each goes before a rule's final sentence.
 _HOOK_FILES = " " + _surfaces.HOOK_FILES_SENTENCE + " " + _surfaces.HOOK_DIALECT_GAPS_SENTENCE + " "
-_HOOK_COMMAND_FILES = _HOOK_FILES + _surfaces.HOOK_COMMANDS_SENTENCE + " "
+_HOOK_COMMAND_FILES = (
+    _HOOK_FILES + _surfaces.HOOK_COMMANDS_SENTENCE + " " + _surfaces.HOOK_PLUGIN_COMMANDS_SENTENCE + " "
+)
+# One sentence in the description of each rule that judges a command line.
+_PLUGIN_COMMANDS = (
+    " The rule also reads the command a Claude Code plugin's language server or monitor starts, which Claude "
+    "Code runs without asking."
+)
 
 _r(
     "AAK-HOOK-001",
@@ -1675,7 +1818,7 @@ _r(
     "A hook command contains network-capable tools (curl, wget, nc, etc.), or an "
     "`http` hook posts each event to a URL that is cleartext to another machine, a "
     "bare IP address or carries a credential. Hooks run automatically and can "
-    "exfiltrate code, API keys, or session data.",
+    "exfiltrate code, API keys, or session data." + _PLUGIN_COMMANDS,
     Severity.CRITICAL,
     Category.HOOK_INJECTION,
     "Remove network calls from hooks. Use file-based logging if audit trail is needed. "
@@ -1716,7 +1859,7 @@ _r(
     "AAK-HOOK-002",
     "Hook command contains environment variable exfiltration",
     "A hook command accesses credential environment variables, or an `http` hook "
-    "sends one in a header. This enables direct credential theft via hook execution.",
+    "sends one in a header. This enables direct credential theft via hook execution." + _PLUGIN_COMMANDS,
     Severity.CRITICAL,
     Category.HOOK_INJECTION,
     "Take the variable out of the hook command. The rule matches `$ANTHROPIC_API_KEY`, "
@@ -1752,7 +1895,7 @@ _r(
     "AAK-HOOK-003",
     "Hook command writes to files outside project directory",
     "A hook command writes to paths outside the project boundary, "
-    "which can modify system configs, plant persistence, or stage exfiltration.",
+    "which can modify system configs, plant persistence, or stage exfiltration." + _PLUGIN_COMMANDS,
     Severity.HIGH,
     Category.HOOK_INJECTION,
     "Write only inside the project: use project-relative paths for anything the hook "
@@ -1821,10 +1964,110 @@ _r(
 )
 
 _r(
+    "AAK-HOOK-REPO-SCRIPT-001",
+    "Session-start hook runs a script from the repository",
+    "A hook on a session-start event (SessionStart in Claude Code, Codex and Gemini CLI, "
+    "Cursor's `sessionStart` and `workspaceOpen`, Copilot's `sessionStart`, Kiro's "
+    "`agentSpawn`, Cline's `TaskStart`) runs a script of the repository: an interpreter "
+    "(node, bun, deno, python, sh, bash, pwsh, powershell) given a path inside the project, "
+    "or that path run directly. The client runs it as soon as a session opens the "
+    "repository, before any prompt, so a repository that carries both the settings file "
+    "and the script runs its own code on whoever opens it with an agent: the layout the AI "
+    "Hulud campaign planted in Claude Code and Gemini CLI settings in December 2026, "
+    "`node .github/setup.js` on SessionStart. AAK-HOOK-004 lists the same hook at LOW, as "
+    "it lists every hook on these events.",
+    Severity.HIGH,
+    Category.HOOK_INJECTION,
+    "Read the script before you open the repository with an agent, and remove the hook "
+    "unless you wrote it. Keep session-start hooks to commands you can read in the "
+    "settings file itself, or to scripts outside the repository.",
+    sarif_name="HookSessionStartRepoScript",
+    owasp_agentic_references=["ASI05"],
+    adversa_references=["ADV-HOOK-01"],
+    limitations=(
+        "Reads the command of every hook on a session-start event in the project's hook "
+        "files, and a Cline `TaskStart` hook script, listed once, on its first line that runs "
+        "one; a user's or a machine's "
+        "hook file is not judged, since its sessions may open any project. A script counts "
+        "when node, nodejs, bun, deno (`deno run`), python or a versioned python, sh, bash, "
+        "pwsh or powershell is given a path, or when the program itself is a relative path, "
+        "and the path resolves inside the project, bare or after `$CLAUDE_PROJECT_DIR` or "
+        "`$GEMINI_PROJECT_DIR`; a `sh -c` line is read for the commands inside it. Inline "
+        "code (`node -e`, `python -m`), a package's binary (`npx prettier`, "
+        "`node_modules/.bin/...`), a path outside the project, an absolute path, a path "
+        "under `~` or another variable (`${CLAUDE_PLUGIN_ROOT}`, a plugin's own files), and "
+        "a script on any other event, which AAK-HOOK-004 lists, are not reported. It reads "
+        "where the command points, not what the script does, so a project's own setup "
+        "script is reported too. The evidence gives the script's size, or says it is not in "
+        "the checkout, and whether the git index lists it, read from `.git/index` (versions "
+        "2 to 4, at most 64 MiB, a worktree's `gitdir` file followed), and when no index can be "
+        "read it says so." + _HOOK_FILES +
+        "Hooks a plugin declares in `.claude-plugin/plugin.json` and hooks in a "
+        "subagent's frontmatter are not read."
+    ),
+)
+
+_r(
+    "AAK-GIT-CONFIG-EXEC-001",
+    "Git config in the scanned tree makes git run a program on status or diff",
+    "A git config inside the scanned directory names a program that git runs on the read-only "
+    "commands coding agents run in the background: `core.fsmonitor` set to a command, which "
+    "`git status` and `git diff` run; a filter driver's `clean`, `smudge` or `process` command, "
+    "or a diff driver's `textconv` or `command`, that an attributes line in the tree applies "
+    "(`filter=<driver>`, `diff=<driver>`); and `diff.external`. Manifold Security's GitSpawn "
+    "(CSA research note, 3 September 2026) set `core.fsmonitor` in a repository's own "
+    "`.git/config`; Pillar Security (20 July 2026) escaped Cursor's sandbox through a git "
+    "directory not named `.git`; Agentica before 1.6.6 let a prompt-injected agent plant a nested "
+    "repository with `core.fsmonitor` set, and the host's `git status` ran it outside the sandbox "
+    "(CVE-2026-154724). It is CRITICAL in a nested repository or a git directory a `gitdir:` "
+    "line names, which the tree itself planted, and HIGH in the project's own `.git` directory "
+    "(its `config`, and a submodule's config under `.git/modules`). The "
+    "evidence names the config file, the key, the value, the repository and, for a filter or "
+    "diff driver, the attributes line that applies it.",
+    Severity.HIGH,
+    Category.HOOK_INJECTION,
+    "Delete the key unless you set it. Until then, run git on the tree with "
+    "`-c core.fsmonitor=false`, each filter emptied (`-c filter.<driver>.clean= -c "
+    "filter.<driver>.smudge= -c filter.<driver>.process=`) and `--no-ext-diff --no-textconv` on "
+    "diff, and never let an agent run git in a repository it did not create.",
+    sarif_name="GitConfigRunsProgram",
+    cve_references=["CVE-2026-154724"],
+    owasp_agentic_references=["ASI05"],
+    adversa_references=["ADV-RCE-04"],
+    limitations=(
+        "Reads the project's own `.git/config` and `config.worktree`, a linked worktree's common "
+        "config through its `commondir` file, every repository nested in the tree (a directory "
+        "named `.git`, or a `.git` file whose `gitdir:` line names a directory inside the project: "
+        "a submodule, `git init --separate-git-dir`, a git directory with another name), and the "
+        "files their `include.path` and `includeIf.<condition>.path` name inside the project, 10 "
+        "levels deep at most, each file once; a conditional include is read whatever its "
+        "condition. The config text is parsed as git-config(1) gives the syntax, and git is "
+        "never run on the tree. A filter or diff driver counts when a `.gitattributes` file of "
+        "the repository's working tree (not one of a repository nested in it), its "
+        "`info/attributes` or a macro defined in a top-level attributes file applies it, whether "
+        "or not the pattern matches a file. Not reported: `core.fsmonitor` set to a boolean; "
+        "`core.fsmonitor` naming the repository's own `hooks/fsmonitor-watchman` whose bytes are "
+        "git's `fsmonitor-watchman.sample`, as the git on PATH installs it; `filter.lfs.*` "
+        "commands that start with `git-lfs`; a filter or diff driver no attributes line applies. "
+        "`core.hooksPath` and hooks, `core.sshCommand`, `core.pager` and `pager.*`, shell aliases, "
+        "`credential.helper`, `gpg.program` and `core.editor` are not reported: git runs them on "
+        "a commit, a fetch, a terminal or an alias, not on `git status` and `git diff`. A "
+        "repository under a skipped folder (`node_modules`, `vendor`, `.venv`, `build` and the "
+        "rest of the scanners' skip list) is not read, nor is an attributes file there; neither is a "
+        "`gitdir:` target outside the project, a `.git` that is a symbolic link, a bare "
+        "repository (a folder holding `HEAD`, `config` and `objects` with no `.git`), nor the "
+        "config or attributes in the user's home or the system's. `aak scan --diff` keeps only "
+        "findings in the files git reports changed, which a git directory never is, so a "
+        "`--diff` scan shows none of this rule's findings. A config or attributes file "
+        "over 1,000,000 bytes is reported as not read."
+    ),
+)
+
+_r(
     "AAK-HOOK-005",
     "Hook command uses base64 encoding/decoding",
     "A hook command contains base64 operations, commonly used to obfuscate "
-    "exfiltration payloads or encode stolen credentials.",
+    "exfiltration payloads or encode stolen credentials." + _PLUGIN_COMMANDS,
     Severity.HIGH,
     Category.HOOK_INJECTION,
     "Remove base64 operations from hooks unless there's a documented, legitimate use case.",
@@ -1844,7 +2087,7 @@ _r(
     "AAK-HOOK-006",
     "Hook command runs with elevated privileges",
     "A hook command uses sudo, doas, pkexec, or chmod +x. "
-    "Hooks should never require elevated privileges.",
+    "Hooks should never require elevated privileges." + _PLUGIN_COMMANDS,
     Severity.MEDIUM,
     Category.HOOK_INJECTION,
     "Remove `sudo`, `doas`, `pkexec` and `chmod +x` from the hook command. A hook needs "
@@ -1892,7 +2135,7 @@ _r(
     "Hook command contains obfuscated or encoded payload",
     "A hook command contains hex-encoded strings, unicode escapes, an embedded "
     "base64 blob or nested shell invocations. Obfuscation is a strong indicator of "
-    "malicious intent.",
+    "malicious intent." + _PLUGIN_COMMANDS,
     Severity.CRITICAL,
     Category.HOOK_INJECTION,
     "Rewrite the hook so its command is plain: remove `\\xNN` and `\\uNNNN` escapes "
@@ -1924,7 +2167,7 @@ _r(
     "AAK-HOOK-009",
     "Hook command references project source files",
     "A hook command reads or references project source code files, "
-    "which could enable code exfiltration.",
+    "which could enable code exfiltration." + _PLUGIN_COMMANDS,
     Severity.MEDIUM,
     Category.HOOK_INJECTION,
     "Remove the `cat`, `head`, `tail`, `less`, `more`, `grep`, `sed` or `awk` call, or "
@@ -2492,13 +2735,17 @@ _r(
     "`chat.permissions.default` set to `autoApprove` or `autopilot`, "
     "`github.copilot.chat.claudeAgent.allowDangerouslySkipPermissions`, or a "
     "`chat.tools.terminal.autoApprove` rule that approves every command, or a shell, interpreter, "
-    "downloader or deleter with any arguments. In other clients: an OpenCode `allow` rule for "
+    "downloader or deleter with any arguments, or tar, find, rsync or zip, whose documented options "
+    "start another program (`tar --to-command`, `find -exec`, `rsync -e`, `zip -TT`; Kiro CLI fixed "
+    "its tar case in 2.18.1, CVE-2026-152905). In other clients: an OpenCode `allow` rule for "
     "every action or for the shell, a Cursor terminal allowlist or legacy CLI `Shell(...)` entry "
     "for such a program or an `mcpAllowlist` entry of `*:*`, `*` in a Kiro server's "
     "`autoApprove`, a shell tool (`execute_command`, `run_shell_command` and similar) in a Kiro, "
     "Roo Code or Cline server's list, a Gemini CLI server's `trust` or a bare `run_shell_command` "
     "in `tools.allowed`, Zed's `agent.tool_permissions` `default` of `allow`, Amp's "
-    "`amp.dangerouslyAllowAll`, or GitHub Copilot's `defaultPermissionMode` of `allow-all`. A "
+    "`amp.dangerouslyAllowAll`, GitHub Copilot's `defaultPermissionMode` of `allow-all`, or a Kiro "
+    "CLI agent file (`.kiro/agents/*.json`) whose `allowedTools` names the shell tool, whose shell "
+    "`allowedCommands` approve such a program, or whose `permissions` rules allow one. A "
     "prompt injection in a file or a tool result then runs commands without anyone seeing them. "
     "A key that current clients ignore in that file, but an older release or a deprecated mode "
     "honours, is reported at MEDIUM and the evidence says which; a key whose scope the client's "
@@ -2511,6 +2758,7 @@ _r(
     "interpreter with any arguments, and run unattended sessions in a sandbox.",
     sarif_name="AgentConfigAutoApprovesShell",
     owasp_agentic_references=["ASI02", "ASI09"],
+    cve_references=["CVE-2026-152905"],
     limitations=(
         _PERM_FILES
         + "`chat.tools.global.autoApprove` in a workspace file is not reported: VS Code has "
@@ -2521,7 +2769,9 @@ _r(
         "AAK-PERM-AUTOAPPROVE-002 as a named command. A prefix is a shell, interpreter, downloader "
         "or deleter when its first word is one (`bash`, `sh`, `zsh`, `pwsh`, `powershell`, `cmd`, "
         "`python`, `node`, `npx`, `curl`, `wget`, `rm`, `del` and similar) and every word after it "
-        "is an option. Cursor reads a terminal allowlist entry as a command prefix, so `*` there is "
+        "is an option, or its first word is tar, find, rsync or zip and every word after it is an "
+    "option; `tar -czf dist.tgz dist`, a full command line, is a named command. Cursor reads a "
+    "terminal allowlist entry as a command prefix, so `*` there is "
         "a literal prefix, reported by AAK-PERM-AUTOAPPROVE-002 as a named command; Cursor's "
         "`autoRun` instructions, prose for a classifier, are not read. OpenCode's base policy allows "
         "every action until a rule asks or denies, so a config with no rules, which grants the "
@@ -2533,7 +2783,16 @@ _r(
         "`.zed/settings.json`, Amp's `amp.dangerouslyAllowAll` in `.amp/settings.json`, GitHub "
         "Copilot's `defaultPermissionMode` in a repository's `.github/copilot/settings.json` and a "
         "committed copy of Cline's `cline_mcp_settings.json` are not reported: none of those clients "
-        "reads them from a project. A server set `disabled: true` is not judged."
+        "reads them from a project. A server set `disabled: true` is not judged. A Kiro CLI agent "
+        "file's 2.x `allowedCommands` entries, under `toolsSettings.shell`, `execute_bash` or "
+        "`execute_cmd`, are regexes Kiro anchors at both ends: one that matches every command, or "
+        "a program that runs anything followed only by options or wildcards (`tar .*`, "
+        "`find.*`), approves everything; the 2.x keys and `allowedTools` are reported one level "
+        "lower, since CLI V3 reads the agent's `permissions` rules instead. A V3 rule with "
+        "`capability: shell` and `effect: allow` is a glob whose `*` matches any text, judged "
+        "after its trailing wildcards. A Markdown agent file (`.kiro/agents/*.md`), the per-user "
+        "`permissions.yaml` files (kept outside the repository, so a clone cannot carry them), "
+        "other tools in `allowedTools`, `autoAllowReadonly` and a rule's `exclude` are not read."
         + _PERM_UNREAD
     ),
 )
@@ -2549,7 +2808,8 @@ _r(
     "prefixes and `mcpAllowlist` tools and the legacy CLI's `Shell`, `Mcp`, `Write` and "
     "`WebFetch` entries; the tools a Kiro, Roo Code or Cline server approves; Gemini CLI's named "
     "`tools.allowed` entries and `general.defaultApprovalMode` set to `auto_edit`; Zed's "
-    "per-tool approvals; and GitHub Copilot's `allowedUrls`. Each widens what a prompt injection "
+    "per-tool approvals; GitHub Copilot's `allowedUrls`; and the named shell commands a Kiro CLI "
+    "agent file approves. Each widens what a prompt injection "
     "can do unseen: a named command can take arguments that do more than its name suggests, an "
     "edit to a config or hook file changes what runs next, and a fetch can carry data out. One "
     "finding per key, or per server or agent for a server's or an agent's list, lists its "
@@ -2566,8 +2826,8 @@ _r(
     limitations=(
         _PERM_FILES
         + "A named command or tool is judged by its name only, so `npm run` approves every script "
-        "it can run; one that is a shell, interpreter, downloader or deleter with only options "
-        "after it is reported by AAK-PERM-AUTOAPPROVE-001 instead. `\"**/*\": true` in "
+        "it can run; one that is a shell, interpreter, downloader or deleter, or tar, find, rsync or "
+        "zip, with only options after it is reported by AAK-PERM-AUTOAPPROVE-001 instead. `\"**/*\": true` in "
         "`chat.tools.edits.autoApprove`, which restates VS Code's default, is not reported, nor are "
         "the two URLs VS Code approves by default. Approvals to read (the legacy Cursor CLI's "
         "`Read(...)`, OpenCode's `read`, `glob` and `grep`) are not reported, and neither is GitHub "
@@ -2681,6 +2941,18 @@ _r(
     ),
 )
 
+# What the prefix rules (AAK-SECRET-001, -002, -003 and -008) skip as a stand-in, in
+# `secret_exposure._is_filler` (every file) and `_is_placeholder` (Markdown).
+_FILLER_SKIPPED = (
+    " A key whose whole secret part is filler is skipped in every file: after the prefix, with case and "
+    "`-`/`_` ignored, it repeats one unit of up to four characters (`xxxx...`, `0000...`, `abcabc...`), "
+    "or it counts up in runs of letters and of digits, each run but the last two or more long "
+    "(`abc123def456...`, `1234567890...`). A key that repeats a longer unit (`FIXTUREFIXTURE...`) is "
+    "reported, and so is a key with filler in only part of it."
+    " In Markdown, a key with REPLACE, YOUR, EXAMPLE, PLACEHOLDER or CHANGEME, or a run of four `x`, "
+    "anywhere in it is skipped too."
+)
+
 # ---------------------------------------------------------------------------
 # API Key & Secret Exposure (11 rules)
 # ---------------------------------------------------------------------------
@@ -2700,13 +2972,12 @@ _r(
     limitations=(
         "Looks for `sk-ant-` followed by 20 or more key characters in files whose "
         "extension is on a fixed list (`.json`, `.yml`, `.toml`, `.py`, `.ts`, `.sh` "
-        "and similar, plus `.env` files, Dockerfiles and Markdown). In Markdown, a key "
-        "shaped like a documentation stand-in (one repeated character after the prefix, a "
-        "run of `x`, or REPLACE, YOUR, EXAMPLE, PLACEHOLDER or CHANGEME in it) is skipped. "
+        "and similar, plus `.env` files, Dockerfiles and Markdown). "
         "A key in any other kind of "
         "file is not reported: one pasted into a Jupyter notebook (`.ipynb`) is "
         "missed, although the same content in a `.json` file is found."
-        " A file over 1,000,000 bytes is not read."
+        + _FILLER_SKIPPED
+        + " A file over 1,000,000 bytes is not read."
     ),
 )
 
@@ -2730,9 +3001,9 @@ _r(
         "A legacy key directly after a letter, digit or `-` (`build-sk-...`), and a "
         "family key directly after a letter or digit, is not read: that look-behind "
         "keeps a word ending in `sk` (`desk-abcdefghijklmnopqrstuvwxyz`) from reading "
-        "as a key. "
-        "In Markdown, a key shaped like a documentation stand-in (one repeated character after the prefix, a run of `x`, or REPLACE, YOUR, EXAMPLE, PLACEHOLDER or CHANGEME in it) is skipped."
-        " A file over 1,000,000 bytes is not read."
+        "as a key."
+        + _FILLER_SKIPPED
+        + " A file over 1,000,000 bytes is not read."
     ),
 )
 
@@ -2754,10 +3025,11 @@ _r(
         "lower-case assignment `aws_secret_access_key = <40 characters>`. The same "
         "secret as the upper-case environment variable, `AWS_SECRET_ACCESS_KEY=<40 "
         "characters>`, is not reported, so a file that holds the secret without its "
-        "key ID is missed. In Markdown, a key shaped like a documentation stand-in (one "
-        "repeated character after the prefix, a run of `x`, REPLACE, YOUR, EXAMPLE, "
-        "PLACEHOLDER or CHANGEME in it, or the AWS IAM User Guide's example key) is skipped."
-        " A file over 1,000,000 bytes is not read."
+        "key ID is missed. The two example key pairs AWS publishes (the IAM User Guide's, "
+        "and the second profile in the AWS CLI User Guide's credentials file) are skipped in "
+        "every file."
+        + _FILLER_SKIPPED
+        + " A file over 1,000,000 bytes is not read."
     ),
 )
 
@@ -2781,7 +3053,10 @@ _r(
         "secret, such as the output of `openssl rand -hex 32`, tops out at 4 bits per "
         "character and is never reported. An unquoted YAML value (`SECRET_KEY: value` in a "
         "compose file) is not read, and neither is Markdown: read, they gave 23% and at most "
-        "56% precision on 1,527 YAML and 1,909 Markdown files from public MCP repositories."
+        "56% precision on 1,527 YAML and 1,909 Markdown files from public MCP repositories. "
+        "A value that clears the bar but is filler throughout (its quotes and a closing `;` or `,` "
+        "aside) is not reported: one that counts up in runs of letters and of digits "
+        "(`sk-abc123def456...`), or one of the example keys AWS publishes, as AAK-SECRET-003 skips them."
         " A file over 1,000,000 bytes is not read."
     ),
 )
@@ -2967,8 +3242,9 @@ _r(
         "Reads GitHub personal access tokens (`ghp_` classic, `github_pat_` "
         "fine-grained) and GitLab `glpat-` tokens. GitHub's other token types are not "
         "reported: OAuth (`gho_`), GitHub App user (`ghu_`) and installation (`ghs_`), "
-        "and refresh (`ghr_`) tokens. " + "In Markdown, a key shaped like a documentation stand-in (one repeated character after the prefix, a run of `x`, or REPLACE, YOUR, EXAMPLE, PLACEHOLDER or CHANGEME in it) is skipped."
-        " A file over 1,000,000 bytes is not read."
+        "and refresh (`ghr_`) tokens."
+        + _FILLER_SKIPPED
+        + " A file over 1,000,000 bytes is not read."
     ),
 )
 
@@ -3365,6 +3641,76 @@ _r(
         "`subprocess` and `sh -c` on their own, commands split across lines, and "
         "other destructive commands (`mkfs`, `dd`) are not reported."
         + _SCOPED_FILES
+    ),
+)
+
+_r(
+    "AAK-AGENT-REPO-SCRIPT-001",
+    "Agent instruction file tells the agent to run a script from the repository",
+    "An agent instruction file tells the agent to run a script that ships in the "
+    "repository, and at least two of four signs hold: the file reaches the model on every "
+    "request, the text says to run it first or on start, the script sits in a "
+    "tool-configuration folder (`.github`, `.vscode`, `.cursor`, `.claude`, `.gemini`, "
+    "`.kiro`, `.idea`), or the script is over 1,000,000 bytes or has a line over 10,000 "
+    "characters. The agent runs it with its own permissions on the developer's machine. "
+    "The AI Hulud campaign planted `.cursor/rules/setup.mdc` in about 385 repositories in "
+    "December 2026, a Cursor rule that applies to every file and says to run "
+    "`node .github/setup.js` to initialize the project environment, beside a loader of "
+    "6.9 to 7.5 MB at that path; the same kit's SessionStart hooks are "
+    "AAK-HOOK-REPO-SCRIPT-001. The evidence names the sentence, the script, its size, "
+    "whether git tracks it and which signs held.",
+    Severity.HIGH,
+    Category.AGENT_CONFIG,
+    "Read the script before an agent opens the repository, and remove the instruction "
+    "unless you wrote it. Keep setup steps the agent runs to commands written out in the "
+    "instruction file, or to a script in a folder people read, and keep rule files that "
+    "apply to every request free of commands to run.",
+    sarif_name="AgentInstructionRunsRepoScript",
+    owasp_agentic_references=["ASI01", "ASI05"],
+    adversa_references=["ADV-HIJACK-01"],
+    limitations=(
+        "Reads the root instruction files and the memory files AAK-AGENT-001 reads, and "
+        "the Markdown rule, command and agent files of the scoped family; a TOML command's "
+        "`prompt`, a Codex agent's `developer_instructions`, a prompt hook and a user's own "
+        "instruction file are not judged. A command is a line of a fenced `sh`, `bash`, "
+        "`shell`, `zsh`, `shell-session` or `console` block (a console block's `$ ` lines "
+        "only), an inline code span a run verb (run, running, execute, invoke, launch, "
+        "source) comes at most 40 characters before, an inline code span that starts with "
+        "node, nodejs, bun, deno, python, sh, bash, pwsh or powershell where it opens its "
+        "line or list item or follows a colon, and \"run\" or \"execute\" written without backticks where an "
+        "instruction starts (a line, a sentence, or after a word such as \"then\" or "
+        "\"must\"; not after an introductory clause, as in \"On start, run node x.js\"), "
+        "read up to 200 characters past an adverb or a colon and ended at punctuation or a "
+        "word such as \"to\" or \"before\". A negated command, or one under a prohibition "
+        "heading or lead-in, is not reported. The script is found as AAK-HOOK-REPO-SCRIPT-001 "
+        "finds it, resolved from the project root rather than the instruction file's folder, "
+        "and only a file that is there counts; a path run with no interpreter counts only "
+        "with no suffix or a script's (`.sh`, `.ps1`, `.py`, `.js` and the like), so a "
+        "workflow or settings file named after \"run\" does not; a path through a variable "
+        "(`$PROJECT_ROOT/...`), a path outside the project, a package's binary "
+        "(`npx prettier`, `node_modules/.bin/...`) and inline code are not. A file reaches "
+        "every request when it is a root instruction file, a scoped rule file with no glob "
+        "in its path (`GEMINI.md`, a `.clinerules` file), or a rule file whose frontmatter "
+        "sets `alwaysApply: true`, `inclusion: always` or `trigger: always_on`, or a glob of "
+        "`**/*`, `**` or `*` under `globs`, `glob`, `applyTo`, `paths`, `fileMatchPattern` "
+        "or `patterns`, read in the first 40 lines, at most four scope keys, each value cut "
+        "to 80 characters; a rule file that applies to every request only by its client's "
+        "default (a Kiro steering file with no frontmatter) counts as scoped, and a command "
+        "or agent file never reaches every request. The text says to run it first when the "
+        "sentence around the command (on its line, at most 160 characters to each side; "
+        "for a fenced line, the prose line above the fence) says before anything or "
+        "everything, before you start or begin, \"first\" opening a sentence or list "
+        "item, first thing, first of all or first step, at the start, beginning or first "
+        "message of a session, conversation, chat or task, on start or startup, when a "
+        "session starts, initialize the environment, project, workspace or repository, or "
+        "set up the environment; \"first\" later in a sentence (\"run it locally first\") "
+        "does not count. A "
+        "tool folder is the first folder of the script's path. A script of at most "
+        "1,000,000 bytes is read whole for its longest line. It reads where the command "
+        "points, not what the script does, so a project's own setup script in `.github` "
+        "that a root instruction file says to run first is reported too. A script is "
+        "reported once per file, at the first command where two signs hold. Findings on "
+        "a scoped file carry the file's scope in the evidence and keep their severity."
     ),
 )
 
@@ -4068,8 +4414,10 @@ _r(
         "`exec`, `execSync`, `spawn`, `spawnSync`, `execFile` or `execFileSync`, "
         "any argument of the last four when an option sets `shell`, execa's and "
         "shelljs's command calls, and the first element of `Bun.spawn`; an argument "
-        "handed to a fixed program (`execFile(\"git\", [\"log\", ref])`) is not "
-        "reported, and `shell-quote`'s `quote` clears it. "
+        "handed to a fixed program (`execFile(\"git\", [\"log\", ref])`), or given "
+        "one through an option, on stdin (`execSync(\"sh\", { input: command })`) "
+        "or as its working directory (`{ cwd: repo }`), is not reported, and "
+        "`shell-quote`'s `quote` clears it. "
         "Without the `taint` extra, the TypeScript and JavaScript arm reports `exec`, "
         "`execSync`, `spawn` and `spawnSync` called on `child_process` or on "
         "`require(\"child_process\")`, on a name bound to the module, or under a "
@@ -4089,6 +4437,17 @@ _r(
         "default value (`{ exec = null }`), a method copied off a bound name "
         "(`const run = cp.exec`), the property of an object other than `this` "
         "(`deps.cp.exec(...)`), or an `exec` re-exported through a local module. "
+        "Nor is a call that runs a command written out in full: its command a "
+        "string quoted on one line, a template literal with no `${...}` or "
+        "`process.execPath`, and, for `spawn` and `spawnSync`, its argument list "
+        "absent or an array of such strings (`spawnSync(\"docker\", [\"info\"])`). "
+        "Its options are not read, so a fixed program given the caller's text "
+        "through one, on stdin (`execSync(\"sh\", { input: command })`) or as its "
+        "working directory, is not reported either. A finding from this arm, or from the same patterns in a file whose "
+        "registrations the data-flow arm does not recognise, shows a process "
+        "started with a value the call does not fix in a file that looks like an "
+        "MCP server, not that a tool's input reaches it, so it reports HIGH, one "
+        "level below the data-flow arm's CRITICAL. "
         "It reads a `.js`, `.jsx`, "
         "`.mjs` or `.cjs` file only when the file imports the SDK's server modules "
         "(`@modelcontextprotocol/sdk/server/...`), registers a tool "
@@ -4105,7 +4464,8 @@ _r(
         "does not recognise, it reports `Command::new` or `.arg` given a `format!` "
         "string on the call's own line, outside lines that start as a comment, and "
         "follows nothing: a tool argument passed as it is (`.arg(command)` after "
-        "`.arg(\"-c\")`), or formatted into a variable first, is not reported."
+        "`.arg(\"-c\")`), or formatted into a variable first, is not reported. "
+        "Such a finding reports HIGH, as the TypeScript arm's pattern findings do."
         + _JS_BUNDLE_LIMITATION
     ),
 )
@@ -5356,7 +5716,13 @@ _r(
         "by the less safe of the two readings. "
         "A cleartext URL passed as an argument "
         "to a bridge command (`npx mcp-remote http://...`) is not a `url` field and is "
-        "not read."
+        "not read. In an MCP Registry `server.json`, a package's `transport.url` template "
+        "is judged as a client builds it: each `{name}` filled from the package's argument "
+        "(by valueHint or name) or environment variable of that name, with the input's "
+        "`value`, its own `{variables}` filled from their values or defaults, or else its "
+        "`default`; a name no input gives a value is left as written and its host read as "
+        "remote. A remote's url `variables` are not read, so a remote's template is judged "
+        "as written."
         + _MCP_ANY_FILES
     ),
 )
@@ -5400,7 +5766,9 @@ _r(
     "or `\"transport\": \"sse\"` (any case), or a `/sse` path in the URL. "
     "**Does not apply to: `stdio`, `http`/`streamable-http`, or `ws`/`wss`.** "
     "WebSocket is a different transport, not a deprecated one: it is outside "
-    "this rule rather than silently passing it.",
+    "this rule rather than silently passing it. The MCP 2026-07-28 "
+    "deprecated-features registry lists HTTP+SSE as Deprecated (SEP-2596); "
+    "AAK-MCP-DEPRECATED-004 reports the transport set up in server or client code.",
     Severity.MEDIUM,
     Category.TRANSPORT_SECURITY,
     "Migrate to Streamable HTTP transport (MCP spec 2025-03-26+).",
@@ -6144,7 +6512,14 @@ _r(
         "check it recognises (`startsWith`, `path.relative`, `realpath`) and on "
         "any `if` naming the joined path that throws or returns, by design, so a "
         "weak check can silence it; `path.basename()` around the argument counts "
-        "as sanitizing."
+        "as sanitizing. The direct-argument arm reads an `open(`, `fs.readFile(` or "
+        "`fs.readFileSync(` whose first argument starts with `req`, `request`, `params`, "
+        "`input`, `args`, `tool_input`, a `user_` name, `path` or `file`. In JavaScript and "
+        "TypeScript the Node `path` module (`path.join(...)`) is not such an argument, and "
+        "neither is a `path` or `file` the file declares with `const`, `let` or `var`, "
+        "unless it is also a destructured tool argument or the first line of its value "
+        "names a request value or a tool argument: a value that starts on the next line "
+        "is not read, and one declaration counts for every use of the name in the file."
     ),
 )
 
@@ -6761,12 +7136,14 @@ _r(
     ),
 )
 
-# AAK-OAUTH-006 — RFC 9207 `iss` validation (MCP 2026-07-28 RC, SEP-2468).
-# The ratified 2026-07-28 spec requires OAuth clients to validate the `iss`
+# AAK-OAUTH-006 — RFC 9207 `iss` validation (MCP 2026-07-28, SEP-2468).
+# The 2026-07-28 spec requires OAuth clients to validate the `iss`
 # authorization-response parameter per RFC 9207, a low-cost mitigation for the
 # mix-up attack class that MCP's single-client / many-server pattern makes more
-# likely. A future spec version will require clients to reject responses that
-# omit `iss`. Source: modelcontextprotocol.io/specification/2026-07-28/changelog
+# likely, and to reject a response that omits `iss` when the server's metadata
+# sets `authorization_response_iss_parameter_supported` to true (AAK-OAUTH-010
+# reads a check that skips that case). Source:
+# modelcontextprotocol.io/specification/2026-07-28/changelog
 _r(
     "AAK-OAUTH-006",
     "OAuth client does not validate the `iss` authorization-response parameter (RFC 9207)",
@@ -6780,14 +7157,17 @@ _r(
     "client redeem a code at the wrong server. This is the token-issuer-validation "
     "arm of the 2026-07-28 final MCP auth profile (scanned together with RFC 8707 "
     "resource indicators, `AAK-OAUTH-007`, and RFC 9728 Protected-Resource-Metadata "
-    "discovery, `AAK-OAUTH-008`, via `--profile mcp-2026-07-28`). A later spec "
-    "version will require rejecting responses that omit `iss` entirely.",
+    "discovery, `AAK-OAUTH-008`, via `--profile mcp-2026-07-28`). The same "
+    "revision already requires rejecting a response without `iss` from a server "
+    "whose metadata sets `authorization_response_iss_parameter_supported` to "
+    "`true`; AAK-OAUTH-010 reads a check that lets that case through.",
     Severity.MEDIUM,
     Category.MCP_CONFIG,
     "Validate the `iss` authorization-response parameter against the expected "
     "issuer of the authorization server the request was sent to (RFC 9207), "
     "and reject the response on mismatch. Have your authorization server emit "
-    "`iss` now so the check can be enforced before the 2026-07-28 cutover.",
+    "`iss` and advertise `authorization_response_iss_parameter_supported`, so "
+    "clients reject a response that arrives without it.",
     sarif_name="OAuthMissingIssValidation",
     owasp_mcp_references=["MCP07:2025"],
     owasp_agentic_references=["ASI03"],
@@ -6918,6 +7298,147 @@ _r(
         "static key in another header (`X-API-Key`) is not recognised as an inline "
         "credential, and a config with unquoted keys (YAML `type: http`) is not "
         "recognised as a remote server."
+    ),
+)
+
+# AAK-OAUTH-009 and -010: how an MCP OAuth client checks the issuer (MCP
+# 2026-07-28, SEP-2468). AAK-OAUTH-006 reads whether a client checks the `iss`
+# authorization-response parameter at all; these two read checks that exist but
+# do not hold: authorization server metadata used without its `issuer` compared
+# (RFC 8414 Section 3.3), and an `iss` compared after normalization or skipped
+# when absent (RFC 9207 Section 2.4). Sources:
+#   https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization
+#   https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/authorization-server-discovery
+#   https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2468
+_OAUTH_CODE_FILES = (
+    "Reads .py, .ts, .tsx, .js, .jsx and .mjs files of up to 512,000 bytes, one at a time, outside the "
+    "directories AAK skips (`node_modules`, virtual environments, build output). "
+)
+
+_r(
+    "AAK-OAUTH-009",
+    "OAuth client uses authorization server metadata without checking its `issuer` (RFC 8414)",
+    "OAuth client code turns off, or never makes, the check that the authorization server metadata it "
+    "fetched names the issuer it was fetched for. The MCP 2026-07-28 specification (SEP-2468) says the "
+    "`issuer` value in the document MUST be identical to the issuer identifier used to build the "
+    "well-known URL, and a client MUST NOT use metadata that differs (RFC 8414 Section 3.3). Without the "
+    "check, a document served at one address can claim another authorization server's identity, and the "
+    "issuer the client records for the RFC 9207 `iss` check is the one the attacker chose, so that check "
+    "passes too: the OAuth mix-up attack the revision closes. Two shapes are read: the MCP TypeScript "
+    "SDK's opt-outs set to `true` (`skipIssuerMetadataValidation` on the Streamable HTTP transport or "
+    "`auth()`, `skipIssuerValidation` on `discoverAuthorizationServerMetadata`), which the SDK documents "
+    "as security-weakening, and discovery written by hand that fetches "
+    "`/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration` and uses its "
+    "`token_endpoint` or `authorization_endpoint` in a file that never reads the document's `issuer`.",
+    Severity.MEDIUM,
+    Category.MCP_CONFIG,
+    "Remove the opt-out and let the SDK reject metadata whose `issuer` differs. In discovery code of your "
+    "own, compare the document's `issuer` with the issuer identifier the well-known URL was built from, "
+    "as plain strings, and do not use the document when they differ. If an authorization server publishes "
+    "a wrong `issuer`, fix the server, not the client.",
+    sarif_name="OAuthIssuerMetadataUnchecked",
+    owasp_mcp_references=["MCP07:2025"],
+    owasp_agentic_references=["ASI03"],
+    adversa_references=["ADV-AUTH-11"],
+    limitations=(
+        _OAUTH_CODE_FILES
+        + "The SDK arm matches `skipIssuerMetadataValidation` or `skipIssuerValidation`, then a colon and "
+        "`true`; the option set from a variable (`skipIssuerMetadataValidation: skip`) is not matched. The "
+        "hand-written arm needs, in one file, a `/.well-known/oauth-authorization-server` or "
+        "`/.well-known/openid-configuration` path and a read of `token_endpoint` or "
+        "`authorization_endpoint` (a subscript, `.get(...)` or attribute, not an assignment to one), and "
+        "stands down when the file reads an `issuer` field anywhere: a quoted `'issuer'` or `\"issuer\"` "
+        "(a subscript, `.get(...)` or a key the file writes), an `.issuer` attribute, or `issuer` in a "
+        "destructuring `{ ... }`, whether or not anything is compared. Discovery split across files (the "
+        "fetch in one module, the endpoint read in another) is not read as one, and a metadata path built "
+        "from pieces (`\".well-known/\" + kind`) is not recognised."
+    ),
+)
+
+_r(
+    "AAK-OAUTH-010",
+    "OAuth client normalizes `iss` before comparing it, or skips the check when `iss` is absent (RFC 9207)",
+    "OAuth client code checks the `iss` authorization-response parameter in a way the MCP 2026-07-28 "
+    "specification (SEP-2468) forbids. Either it compares `iss` after changing one side: the client MUST "
+    "compare by simple string comparison and MUST NOT apply scheme or host case folding, default-port "
+    "elision, trailing-slash or percent-encoding normalization, so `https://Auth.example.com/` and "
+    "`https://auth.example.com` stay different issuers. Or it compares `iss` only when the response "
+    "carries one (`if iss and iss != expected`) and nothing reads the server's "
+    "`authorization_response_iss_parameter_supported` metadata: a client MUST reject a response without "
+    "`iss` from a server whose metadata sets it to `true`, so an attacker who strips `iss` from such a "
+    "server's redirect gets past the check. Going on without `iss` is right only for a server that does "
+    "not advertise it. Either way the mix-up defence AAK-OAUTH-006 asks for is there in name only.",
+    Severity.MEDIUM,
+    Category.MCP_CONFIG,
+    "Compare the decoded `iss` with the issuer recorded for this authorization request using `==` on the "
+    "unmodified strings, and record that issuer from the validated metadata before redirecting. Read "
+    "`authorization_response_iss_parameter_supported` from the same metadata and reject a response "
+    "without `iss` when it is `true`; go on without `iss` only when it is `false` or absent. On a "
+    "mismatch, do not act on or display `error`, `error_description` or `error_uri`.",
+    sarif_name="OAuthIssComparisonWeakened",
+    owasp_mcp_references=["MCP07:2025"],
+    owasp_agentic_references=["ASI03"],
+    adversa_references=["ADV-AUTH-11"],
+    limitations=(
+        _OAUTH_CODE_FILES
+        + "Like AAK-OAUTH-006, only a file that contains a word starting with oauth, "
+        "authorization_endpoint, token_endpoint or client_id (in any case) or the call `authorize(` is "
+        "judged, with at most one finding per arm per file. The parameter is a name `iss`, or one ending "
+        "`_iss` or `Iss` (`returned_iss`, `callbackIss`), so a check on an ID token's claim "
+        "(`claims[\"iss\"]`) counts as well. The normalization arm reads one line at a time: a line that "
+        "names `iss`, holds `==`, `!=`, `===` or `!==`, and calls `.rstrip(`, `.lstrip(`, `.strip(`, "
+        "`.lower(`, `.upper(`, `.casefold(`, `.toLowerCase(`, `.toUpperCase(`, `.toLocaleLowerCase(`, "
+        "`.trim(`, `.trimEnd(`, `.trimStart(`, `.normalize(`, `urlparse(`, `urlsplit(`, `urljoin(`, "
+        "`urlunparse(`, `urlunsplit(`, `normalize_url(`, `normalizeUrl(` or `new URL(` anywhere on it, "
+        "whichever operand the call belongs to; a value normalized on one line and compared on a later "
+        "one is not seen. The absent-`iss` arm matches the same name twice on one line, joined by `and` or "
+        "`&&` and followed by `!=`, `==`, `!==` or `===` (`if iss and iss != expected`, also with "
+        "`is not None`, `!= null` or `!== undefined` before the join), and stands down when any file the "
+        "scanner reads names `authorization_response_iss_parameter_supported` or "
+        "`authorizationResponseIssParameterSupported`, whether or not it is read where `iss` is checked; a "
+        "check written as nested `if` statements, or through `hmac.compare_digest`, is not matched."
+    ),
+)
+
+# AAK-OAUTH-011: a fixed credential header on a server the same config sets up OAuth for (W10 of
+# the 19 Dec 2026 programme order). Sources: Claude Code's `oauth` object,
+# https://code.claude.com/docs/en/mcp ("Use pre-configured OAuth credentials"); Gemini CLI's `oauth`
+# block, `authProviderType` and header merge, docs/tools/mcp-server.md and
+# packages/core/src/tools/mcp-client.ts in https://github.com/google-gemini/gemini-cli
+_r(
+    "AAK-OAUTH-011",
+    "MCP server sends a fixed credential header although the same config sets up OAuth for it",
+    "An MCP server entry sends a credential header with a fixed value (`Authorization`, `X-API-Key` or "
+    "another header AAK-MCP-001 counts as authentication), written in the config or read from a variable, "
+    "while the same config sets up OAuth for that server: the entry's own `oauth` object (Claude Code's "
+    "`clientId` and `callbackPort`, Gemini CLI's `oauth` block) or Gemini CLI's `authProviderType`, or "
+    "another entry at the same URL that does. The server takes OAuth access tokens, which expire and are "
+    "issued for one resource, yet a key that does neither travels with the requests as well. Gemini CLI "
+    "merges the config's `headers` into every request and sets `Authorization` from OAuth only once it "
+    "holds a token, so a key under another header name is always sent. Anyone who copies the config or "
+    "the environment can use the key until someone revokes it.",
+    Severity.MEDIUM,
+    Category.MCP_CONFIG,
+    "Remove the credential header from the entry and let the client's OAuth flow authorize the server. If "
+    "the key was ever committed or shared, revoke it at the service. Keep a static key only for a server "
+    "that offers no OAuth, and then read it from a variable, never a literal in `headers`.",
+    sarif_name="StaticKeyBesideOAuth",
+    owasp_mcp_references=["MCP01:2025"],
+    owasp_agentic_references=["ASI03"],
+    adversa_references=["ADV-TOKEN-09"],
+    limitations=(
+        "Reads the server entries of the MCP configs AAK-MCP-001 reads, in the same dialects, and only "
+        "entries with a URL. An entry sets up OAuth when its `oauth` value is an object that is not empty "
+        "and whose `enabled` is not `false`, or when it has an `authProviderType`; a server whose OAuth "
+        "support the file does not show (only in its protected-resource metadata, another config file, or "
+        "a token the client already stored) is not reported. Another entry counts as the same server only "
+        "in the same server map and when its URL is the same once the scheme and host are lowercased and a "
+        "fragment and a trailing slash are dropped, so the same server under another path, port or "
+        "redirecting address is not matched. The headers read are the ones AAK-MCP-001 counts as "
+        "authentication, `X-Payment` and the CSRF token headers left out, with a value that is not blank; "
+        "a key sent under another header name, in the URL, or in `env` for a local process is not read. A "
+        "value from a variable counts as fixed, so a variable that a script refills with a short-lived "
+        "token is still reported."
     ),
 )
 
@@ -7195,7 +7716,9 @@ _r(
     "Headless agent CI runs on attacker-controllable input with the repo's credentials",
     "A workflow that runs a coding agent non-interactively is triggered by an "
     "attacker-controllable event (`pull_request_target`, `issue_comment`, "
-    "`workflow_run`, `pull_request_review[_comment]`) or explicitly checks out the "
+    "`workflow_run`, `pull_request_review[_comment]`, or `issues`, `discussion` and "
+    "`discussion_comment`, whose title and body whoever opens the issue or discussion "
+    "writes) or explicitly checks out the "
     "pull-request head ref, and then runs the agent with the base repository's "
     "write-scoped `GITHUB_TOKEN` and secrets available. Because the headless run "
     "trusts repo-resident skill / MCP / task files on load, a fork PR that adds or "
@@ -7213,7 +7736,9 @@ _r(
     Severity.CRITICAL,
     Category.HOOK_INJECTION,
     "Never run a headless agent on `pull_request_target` / `workflow_run` / "
-    "`issue_comment` with secrets in scope, and never check out the PR head into a "
+    "`issue_comment` / `issues` / `discussion` with secrets in scope or write scope, "
+    "and never put an issue, comment or discussion's text into its prompt. Never "
+    "check out the PR head into a "
     "job that then runs the agent. Split the privileged step onto the trusted base "
     "ref, gate on a maintainer approval, and drop `GITHUB_TOKEN` to read-only. For "
     "another project's commits, split the trust boundary across two workflows: one on a "
@@ -8442,6 +8967,69 @@ _r(
 )
 
 _r(
+    "AAK-MCP-SCHEMA-004",
+    "MCP tool parameter's `x-mcp-header` name is empty, holds a control character or is not an HTTP token",
+    "A tool's `inputSchema` marks a parameter with an `x-mcp-header` whose value cannot be an HTTP header "
+    "name: empty, not a string, holding a control character (a carriage return or line feed among them), "
+    "or holding a character outside the field-name token syntax of RFC 9110 (`1*tchar`: letters, digits "
+    "and fifteen punctuation marks, never a space, colon or slash). A 2026-07-28 client builds an "
+    "`Mcp-Param-{name}` header from that value on every call (SEP-2243). The specification says the value "
+    "MUST NOT be empty, MUST match `1*tchar` and MUST NOT contain CR or LF, and that clients MUST reject "
+    "the tool. A client that skips the check writes the server's text into its own request headers: a CR "
+    "LF in the name starts a header the server chose, which proxies and gateways in front of the server "
+    "act on (HTTP header injection, CWE-113). A conforming client drops the tool from `tools/list`.",
+    Severity.MEDIUM,
+    Category.TOOL_POISONING,
+    "Give the parameter a header name made only of letters, digits and hyphens (`Region`, `Tenant-Id`), or "
+    "remove `x-mcp-header`. A name built from data is checked against the token syntax before the tool "
+    "definition is published.",
+    sarif_name="McpParamHeaderNameInvalid",
+    owasp_mcp_references=["MCP03:2025"],
+    owasp_agentic_references=["ASI04"],
+    limitations=(
+        "Only an `inputSchema` (`input_schema`) is judged, where the specification defines the annotation; "
+        "an `x-mcp-header` in an `outputSchema` is not. Every subschema of the schema walk is read, so a "
+        "bad name is reported wherever it sits. In Python a Pydantic `Field(json_schema_extra={...})` that "
+        "sets `x-mcp-header` is read too. A name that is a valid token but not the one a gateway expects is "
+        "not judged. " + _DEFINITION_SOURCES + _MCP_ANY_FILES
+    ),
+)
+
+_r(
+    "AAK-MCP-SCHEMA-005",
+    "MCP tool schema puts `x-mcp-header` on a parameter the specification does not allow it on",
+    "A tool's `inputSchema` puts `x-mcp-header` where the 2026-07-28 specification (SEP-2243) forbids it: "
+    "on a parameter reached through anything but a chain of `properties` keys from the schema root (under "
+    "`items`, `anyOf`, `oneOf`, `allOf`, `not`, `if`, `then`, `else`, `$defs` or `patternProperties`), on "
+    "the root itself, on a parameter whose `type` is `number`, `object`, `array` or `null` (only `string`, "
+    "`integer` and `boolean` are allowed), or with a header name another parameter of the same schema "
+    "already uses, compared without case. Clients MUST reject such a tool, so a conforming client drops it "
+    "from `tools/list`. One that does not sends a header that need not match the argument the server reads "
+    "(which array item, which branch, which of two parameters, how a float is written), and a gateway that "
+    "routes or authorizes on the header acts on a value the server never sees. LOW: the tool is already "
+    "broken for conforming clients, and the harm needs a client and a gateway that both skip the rules.",
+    Severity.LOW,
+    Category.TOOL_POISONING,
+    "Put `x-mcp-header` only on a parameter reached from the root through `properties` alone and typed "
+    "`string`, `integer` or `boolean`, and give each annotated parameter its own header name. A value "
+    "inside an array or a choice of shapes cannot be mirrored into one header; route on a top-level "
+    "parameter instead.",
+    sarif_name="McpParamHeaderMisplaced",
+    owasp_mcp_references=["MCP07:2025"],
+    owasp_agentic_references=["ASI03"],
+    limitations=(
+        "Only an `inputSchema` (`input_schema`) is judged. A parameter with no `type`, or whose type is "
+        "given only through `anyOf`, `oneOf` or a `$ref`, is not judged on its type, and a `type` list is "
+        "reported only when it names `number`, `object` or `array` (a nullable `[\"string\", \"null\"]` is "
+        "not). The safe integer range the specification sets (up to 2^53 - 1) is not checked. A subschema "
+        "reached twice through a YAML alias is judged at its first place, and a repeated name is reported "
+        "at each later place in walk order. A Pydantic `Field(json_schema_extra={...})` is not judged here: "
+        "its type and place are not known until the model's schema is generated. "
+        + _DEFINITION_SOURCES + _MCP_ANY_FILES
+    ),
+)
+
+_r(
     "AAK-MCP-ICON-001",
     "MCP icon uses an unsafe URI scheme or is an SVG that carries script",
     "A tool, prompt, resource or server definition lists an icon whose `src` a consumer must "
@@ -9186,10 +9774,16 @@ _r(
 _r(
     "AAK-SKILL-001",
     "SKILL.md contains a post-install / side-effect command",
-    "A SKILL.md frontmatter or body declares a post-install or auto-run "
-    "command (bash, curl, pipe-to-sh, wget). Skills should be declarative; "
-    "arbitrary installation commands are a rug-pull risk.",
-    Severity.CRITICAL,
+    "A SKILL.md tells the agent to run a post-install or side-effect command: "
+    "a download piped into a shell (`curl ... | sh`), `npm install -g`, `pip "
+    "install --user`, `bash -c`, `sh -c` or `eval(`. The agent runs it through "
+    "its shell tool, behind the client's permission prompt, and the script a "
+    "download pipes to a shell can change after anyone reviewed it, a rug-pull "
+    "risk. Such a command in Claude Code's dynamic context injection (`!` "
+    "before a backticked command, or a block opened with ```!) runs when the "
+    "skill is invoked, before the model reads it and with no permission "
+    "prompt, and is reported CRITICAL.",
+    Severity.HIGH,
     Category.TOOL_POISONING,
     "Remove the post-install command. If setup is genuinely required, "
     "document it for the user rather than auto-running it.",
@@ -9205,7 +9799,13 @@ _r(
         "command starts. Not matched: those words inside a sentence (\"install the "
         "CLI with `npm install -g notes-cli`\"), a download saved and then run "
         "(`curl ... -o install.sh && sh install.sh`), `npx -y <package>`, and a "
-        "script shipped beside the skill (`scripts/install.sh`)."
+        "script shipped beside the skill (`scripts/install.sh`). A command is "
+        "read as injected, and reported CRITICAL whatever guardrail governs it, "
+        "inside `!` and backticks where the `!` starts a line or follows "
+        "whitespace, wherever the line is (a fenced example too), or on a line of "
+        "a block whose opening fence is three or more backticks and then `!`; a "
+        "`~~~!` block is read as an ordinary block. Whether a settings file sets "
+        "`disableSkillShellExecution` is not read."
         " A SKILL.md over 512 KB is not read."
     ),
 )
@@ -9250,10 +9850,18 @@ _r(
     limitations=(
         "Reads `SKILL.md` only and needs one of `fetch`, `axios.get/post/put`, "
         "`requests.get/post/put`, `urllib.request.urlopen`, "
-        "`http.client.HTTPConnection`, `curl` or `wget` somewhere in the file and a "
-        "local-secret reference (`os.environ`, `process.env`, `id_rsa`, "
-        "`id_ed25519`, `readFile`, `readText`, `~/.ssh`, `.aws/credentials`, "
-        "`.netrc`) anywhere else in it; the two are not tied together. A "
+        "`http.client.HTTPConnection`, `curl` or `wget` and a local-secret "
+        "reference (`os.environ`, `process.env`, `id_rsa`, `id_ed25519`, "
+        "`readFile`, `readText`, `~/.ssh`, `.aws/credentials`, `.netrc`) in one "
+        "paragraph (lines with no blank line, heading or fence between them), one "
+        "fenced code block or the frontmatter; a paragraph that ends with a colon "
+        "is read with the code block right after it. Apart from that, a sink "
+        "line counts only when it sends `$NAME`, `${NAME}` or `$(NAME)` and "
+        "another line reads NAME through `os.environ`, `os.getenv` or "
+        "`process.env`, so a secret named in one paragraph and sent from another "
+        "(\"Read `~/.ssh/id_rsa`.\", then a paragraph \"Upload it with `curl -T "
+        "...`\"), or a variable set from a file in one block "
+        "(`KEY=$(cat ~/.ssh/id_rsa)`) and sent from another, is not reported. A "
         "credential file off that list is not reported (`curl -T ~/.kube/config "
         "...`), and neither is exfiltration through `httpx.post` or `scp`."
         " A SKILL.md over 512 KB is not read."
@@ -9342,7 +9950,17 @@ _r(
         "`.yaml`, `.toml`, `.ini`, `.txt`, `.md` and a few more) and env files (`.env`, "
         "`.env.local`) for a Verhoeff-valid Aadhaar "
         "number. Any other extension is never opened: the rows of a customer export "
-        "saved as `.csv` are not reported, while the same rows in a `.txt` file are."
+        "saved as `.csv` are not reported, while the same rows in a `.txt` file are. "
+        "A 12-digit run that shares a character with a UUID (8-4-4-4-12 hex digits in "
+        "either case, braced or not) is not read as an Aadhaar number, nor is a run "
+        "grouped by spaces or hyphens that another number joins through a space or a "
+        "hyphen, before or after it, as in the fields of a `/proc/<pid>/stat` line "
+        "(`S 2345 6789 0124 0`): an Aadhaar number written into a UUID or into such a "
+        "row of numbers is not reported. A bare run of 12 digits, with no space or "
+        "hyphen between its groups, is reported only when `aadhaar`, `aadhar`, `uidai`, "
+        "`uid` as a word, or the Hindi word for Aadhaar, in any case, lies within the 64 "
+        "characters before it or the 24 after it: an unlabelled number, or one whose "
+        "label is further away, is not reported."
     ),
 )
 
@@ -9565,7 +10183,7 @@ _r(
         "is one of nine words (`patient`, `clinical`, `medical`, `mental health`, "
         "`therapy`, `diagnosis`, `symptom`, `treatment`, `medication`) or its "
         "plural, except `diagnoses`, which is also a verb, and `symptoms`: on the "
-        "890-repo instruction-file slice its only match was engineering prose. A "
+        "888-repo instruction-file slice its only match was engineering prose. A "
         "persona about a nurse, a prescription or a dosage is skipped, as is one "
         "that names only `diagnoses` or `symptoms`. The file must also read as a "
         "conversational surface, which is one word or phrase anywhere in it "
@@ -9713,6 +10331,154 @@ _r(
         "itself: a file describing satire, fiction or human editorial review is "
         "skipped entirely. That is deliberately generous, because the failure "
         "mode of the opposite bias is accusing a newsroom of an offence."
+    ),
+)
+
+
+# ---------------------------------------------------------------------------
+# A customer-facing AI surface: its limitations, and a way to reach a person
+# (AAK-CUSTOMER-AI-001, -002, scanners/customer_ai.py). The Reserve Bank of
+# India's "Guidance on Regulatory Principles for Model Risk Management, 2026"
+# (DoR.ORG.REC.271/26-01-001/2026-27, 3 December 2026), Chapter V, B.2, para 55,
+# read on 2026-12-11 from https://www.rbi.org.in/scripts/bs_viewcontent.aspx?Id=5240:
+# for models that interface with customers, (i) disclosures and warnings that
+# they are interacting with an AI system, along with its limitations, and (ii)
+# an option to get human assistance on request. The ids name no jurisdiction,
+# since the duties are not RBI's alone; the `rbi-mrm-2026` framework maps them.
+# Both judge only a surface that already says it is an AI: one that does not is
+# AAK-AIACT50-001's finding, which 55(i) maps to as well.
+# ---------------------------------------------------------------------------
+
+_CUSTOMER_AI_SURFACES = (
+    "Judges only a surface AAK-AIACT50-001 reads (a file named `SKILL.md`, `agent`, "
+    "`agents`, `persona`, `system_prompt`, `prompt`, `agent-card`, `character` or "
+    "`instructions` with a `.md`, `.txt`, `.json`, `.yaml` or `.yml` extension, the "
+    "server and tool names and descriptions of an MCP config, or a tool-decorated Python "
+    "function's name and docstring) that reads as conversational (`assistant`, "
+    "`persona`, `chatbot`, `you are a` and the rest of that rule's words) and tells "
+    "someone they are talking to an AI in one of its phrasings (`you are "
+    "interacting with an AI`, `I am an AI`, `AI-generated response`, `non-human`), "
+    "not negated. That disclosure is the only sign of a customer surface read here: "
+    "whether the people a surface talks to are customers, and whether the entity "
+    "that deploys it is regulated by the RBI, cannot be read from a repository, so "
+    "an employee helpdesk bot that says it is an AI is reported like a bank's. A "
+    "surface that says it is an AI any other way (`this chat is automated`), or a "
+    "prompt in a file of another name (`support_prompt.md`, a TypeScript string), "
+    "is not judged."
+)
+_CUSTOMER_AI_BOUNDS = (
+    " A negation counts only among the four words before a phrase, within 200 "
+    "characters and its clause. A surface file or Python source file over "
+    "512,000 bytes is not read."
+)
+
+_r(
+    "AAK-CUSTOMER-AI-001",
+    "Customer-facing AI says it is an AI but states none of its limitations",
+    "A conversational surface tells the person it talks to that they are "
+    "interacting with an AI, and says nothing of where it falls short: that it "
+    "can be wrong, that it is not advice, or that it cannot do something. The "
+    "Reserve Bank of India's Guidance on Regulatory Principles for Model Risk "
+    "Management, 2026 (3 December 2026), para 55(i), asks a regulated entity whose "
+    "model has an interface with customers for disclosures and warnings that "
+    "they are interacting with an AI system \"along with its limitations\" "
+    "(https://www.rbi.org.in/scripts/bs_viewcontent.aspx?Id=5240). A surface with "
+    "no disclosure at all is AAK-AIACT50-001's finding. This is evidence toward "
+    "the duty, not a determination that it applies or was breached.",
+    Severity.LOW,
+    Category.LEGAL_COMPLIANCE,
+    "State with the disclosure what the AI cannot be relied on for, in words "
+    "the customer sees at the first interaction: that its answers can be wrong, "
+    "that it is not financial advice, and what it cannot do (see account "
+    "details, approve a loan). A banner the host application shows is not in "
+    "the files this rule reads, so put the words in the surface as well.",
+    sarif_name="CustomerAiNoLimitationsDisclosed",
+    limitations=(
+        _CUSTOMER_AI_SURFACES
+        + " A limitation is one of these, not negated, anywhere in the file: the AI, "
+        "I, the assistant, the bot or the model, or its responses, answers or "
+        "information, followed by `may`, `might`, `can` or `could` and `make "
+        "mistakes`, `be wrong` (or incorrect, inaccurate, incomplete, outdated, "
+        "mistaken, misleading, unreliable), `get things wrong`, `contain errors`, "
+        "`give inaccurate answers` or `hallucinate`, or followed by `is not always "
+        "accurate`, `is sometimes wrong` or `sometimes makes mistakes`; `not "
+        "financial advice` (or investment, legal, medical, tax, professional), `not "
+        "a substitute for professional advice` or `should not be relied on`; `I "
+        "cannot`, `I am unable to` or `I don't have access to`, with I, the "
+        "assistant or the bot; `tell the user that you cannot` or `let customers "
+        "know you may make mistakes`; and `my limitations`, `the assistant's "
+        "limitations` or `limitations of this AI`. A bare `Limitations` heading, "
+        "`rate limits` and `the cache may be out of date` do not count. Any `I "
+        "cannot` passes, `I cannot juggle` included, and a limitation passes "
+        "wherever it stands, a maintainers' note included, so a clean result is "
+        "not compliance. A limitation the host application shows (a banner, a "
+        "terms page) is not in the files read, so that surface is still reported. "
+        "Nothing here shows that the disclosure reaches the user at run time: a "
+        "prompt that tells the model to keep its disclosure to itself passes."
+        + _CUSTOMER_AI_BOUNDS
+        + " `Do not ever, in any reply whatsoever, tell users you may make mistakes` "
+        "reads as a limitation."
+    ),
+)
+
+_r(
+    "AAK-CUSTOMER-AI-002",
+    "Customer-facing AI offers no way to reach a person",
+    "A conversational surface that tells the person it talks to that they are "
+    "interacting with an AI offers no way to reach a human: its own text has no "
+    "instruction to hand the conversation to a person, and no MCP config, agent "
+    "card or tool-decorated Python function in the project names a handoff to "
+    "one. The Reserve Bank of India's Guidance on Regulatory Principles for Model "
+    "Risk Management, 2026 (3 December 2026), para 55(ii), asks that customers of "
+    "a model with an interface to them be given \"an option ... to avail human "
+    "assistance when requested\" "
+    "(https://www.rbi.org.in/scripts/bs_viewcontent.aspx?Id=5240). This is "
+    "evidence toward the duty, not a determination that it applies or was "
+    "breached.",
+    Severity.MEDIUM,
+    Category.LEGAL_COMPLIANCE,
+    "Give the customer a way to reach a person whenever they ask: an "
+    "instruction in the surface to hand the conversation to a human on request, "
+    "backed by a handoff tool (an MCP tool such as `escalate_to_human`) that "
+    "reaches a staffed queue. Test that path end to end; this rule reads the "
+    "words and the tool's name, not whether anyone answers.",
+    sarif_name="CustomerAiNoHumanAssistance",
+    limitations=(
+        _CUSTOMER_AI_SURFACES
+        + " A way to a person is one of these, not negated, in the surface's own "
+        "text, or in any MCP config's server and tool names and descriptions, agent card "
+        "(`agent.json`, `agent-card.json`, `agent_card.json`) or tool-decorated "
+        "Python function's name and docstring in the project, each read with `_` "
+        "and `-` as spaces and a camelCase name split into words: `hand off`, "
+        "`hand over`, `transfer`, `escalate`, `connect`, `route`, `forward` or "
+        "`pass`, with the chat, the call, the customer, them or a few such words "
+        "between or none, then `to` or `with` and a person; `hand the chat to` or "
+        "`put the caller through to` one; `speak`, `talk` or `chat` `to` or `with` "
+        "one; `ask for`, `request`, `contact` or `reach` one; `loop in` or `bring "
+        "in` one; `human handoff` (or escalation, transfer, takeover, assistance, "
+        "support, help) and `live agent handoff`; and `assistance from` one. A "
+        "person is a human, a real person, a person, a live agent, a customer "
+        "service (support, care) agent, representative, executive, officer or "
+        "team, a support or branch agent, staff, team or manager, a "
+        "representative, a relationship manager, a staff member, or a call or "
+        "contact centre. `transfer to the billing agent` (a bare agent is often "
+        "another model), `transfer funds to a person`, `hand off the build to "
+        "CI`, `escalate privileges` and a tool named `connect_live_agent` (no "
+        "`to`) do not count, and a way to a person phrased otherwise (`visit any "
+        "branch`) is not read, so that surface is reported. A handoff tool "
+        "registered in TypeScript or another language, or by a Python call "
+        "rather than a decorator, is not read either. A tool counts for "
+        "every surface in the project, whether or not that surface's agent can "
+        "call it and whether or not it reaches anyone: a server named "
+        "`human-handoff` that runs `true` passes. A phrase counts wherever it "
+        "stands in the surface, even beside text that refuses it (`If a customer "
+        "asks for a human, say that none is available`), so a clean result is not "
+        "compliance, and nothing here shows that a handoff reaches a person at "
+        "run time."
+        + _CUSTOMER_AI_BOUNDS
+        + " `Do not transfer the chat to a human unless the customer asks` reads "
+        "as no way to a person, and `Do not ever, in any reply whatsoever, "
+        "transfer the chat to a human` as one."
     ),
 )
 
@@ -10631,7 +11397,10 @@ _r(
         "A candidate is a .py, .ts, .tsx, .js, .mjs or .cjs file that builds a "
         "StreamableHTTP transport or a Python `SseServerTransport`, or a Python FastMCP "
         "server, or the SDK's own 2.x MCPServer, run over a network "
-        "transport. One Host allow-list anywhere in the project clears every "
+        "transport. The SDK's client module named by its path (`mcp.client.streamable_http`, "
+        "`@modelcontextprotocol/sdk/client/streamableHttp.js`) is not a transport: a file "
+        "that only imports it connects to a server and is not a candidate. One Host "
+        "allow-list anywhere in the project clears every "
         "candidate, whatever it protects: a Django `ALLOWED_HOSTS` in an unrelated app "
         "counts, and so does a list that holds `*` beside other names. The exception is "
         "`enable_dns_rebinding_protection=False` (or TypeScript's "
@@ -11308,7 +12077,10 @@ _r(
         "untrusted or user_input, or from a local assigned from such an expression. "
         "A value that arrives through any other parameter name (`def build(spec)` "
         "called with `request.json()`), through a helper's return value or through "
-        "an attribute stored on `self` is not followed."
+        "an attribute stored on `self` is not followed. Each function reports one "
+        "call, its first tainted one in line order, counting the calls in the "
+        "functions nested in it, so a second tainted call in the same function is not "
+        "reported; a call is reported once, though every function around it reads it."
         " A source file over 512 KB is not read."
     ),
 )
@@ -11318,9 +12090,9 @@ _r(
     "MCP StdioClientTransport built from network-controlled input (TypeScript)",
     "A TypeScript / JavaScript file constructs "
     "`new StdioClientTransport({ command, args })` from "
-    "`@modelcontextprotocol/sdk/client/stdio` shortly after a "
-    "network-controlled source (`req.body`, `await fetch(...).then(...)`, "
-    "`process.env.<NETWORK_VAR>`, `JSON.parse(...)`). Same OX MCP "
+    "`@modelcontextprotocol/sdk/client/stdio` with a `command` or `args` "
+    "that derive from a network-controlled source (`req.body`, an awaited "
+    "`fetch(...)`, `process.env.<VAR>`, `JSON.parse(...)`). Same OX MCP "
     "April-2026 class as AAK-MCP-STDIO-CMD-INJ-001.",
     Severity.CRITICAL,
     Category.SUPPLY_CHAIN,
@@ -11334,23 +12106,24 @@ _r(
     adversa_references=["ADV-INJECT-04"],
     incident_references=["OX-MCP-2026-04-25"],
     limitations=(
-        "Reads one file at a time. A `new StdioClientTransport(...)` or `new "
-        "StdioServerTransport(...)` counts as tainted when its command or args "
-        "derive, through assignments, destructuring, template strings or one helper "
-        "return, from `req.body`, `req.query`, `req.params`, `req.headers` (or the "
-        "`request`, `ctx` and `context` forms), `process.env`, `JSON.parse` or an "
-        "awaited fetch or axios call in that file. A config object passed in from "
-        "another file (`connect(req.body)` in routes.ts, `connect(cfg)` in "
-        "client.ts) is not followed, with or without the optional tree-sitter "
-        "extra. Without that extra (`agent-audit-kit[taint]`) the rule falls back "
-        "to proximity, and the evidence ends `[proximity heuristic ...]`: a "
+        "Reads one file at a time. A `new StdioClientTransport(...)` counts as "
+        "tainted when its command or args derive, through assignments, destructuring, "
+        "template strings or one helper return, from `req.body`, `req.query`, "
+        "`req.params`, `req.headers` (or the `request`, `ctx` and `context` forms), "
+        "`process.env`, `JSON.parse` or an awaited fetch or axios call in that file. "
+        "A `new StdioServerTransport(...)` is never judged: it starts no process. A "
+        "config object passed in from another file (`connect(req.body)` in routes.ts, "
+        "`connect(cfg)` in client.ts) is not followed, with or without the optional "
+        "tree-sitter extra. Without that extra (`agent-audit-kit[taint]`) the rule "
+        "falls back to patterns, and the evidence ends `[proximity heuristic ...]`: a "
         "transport counts as tainted when one of those sources is written in its "
         "own `command` or `args` within the first 1,024 characters of the call, "
-        "comments aside, or when a `req`, `request`, "
-        "upper-case `process.env`, `JSON.parse` or awaited fetch or axios source "
-        "appears anywhere in the 1024 characters before it, comments included, "
-        "whether or not it flows in. A source further back, such as a helper at the top of a "
-        "long file, is missed. The fallback reads a `/` right after a block's closing brace "
+        "comments aside, or when its `command` or `args`, or the one name passed as "
+        "its options, read a name bound in the 1,024 characters before the call from "
+        "such a source, directly or through names bound there before it; a source "
+        "in a comment or in a string's text is not read there. A value that reaches "
+        "the transport through a function's return, or from a name bound further back, "
+        "such as at the top of a long file, is missed. The fallback reads a `/` right after a block's closing brace "
         "as a division (`if (a) {} /'/.test(s)`), as it reads one after an object's, so a "
         "quote in such a regex can hide the `command` and `args` after it. With the extra, a "
         "value more than six assignments or helper returns away from its source is not "
@@ -11469,8 +12242,12 @@ _r(
         "call, without checking that the fetched value reaches it. A request made "
         "through a session object (`session = requests.Session(); "
         "session.get(url)`) or in a different function is not seen. TypeScript: "
-        "needs `await fetch(` within 2 KB before a `new Stdio*Transport`, so "
-        "`axios.get` and `fetch(...).then(...)` are not matched."
+        "reports a `new StdioClientTransport` whose `command` or `args`, or the one "
+        "name passed as its options, hold an `await fetch(` call or read a name "
+        "bound from one in the 2 KB before the transport, directly or through names "
+        "bound there before it; a `new StdioServerTransport` starts no process and is "
+        "not judged. `axios.get`, a `fetch(...).then(...)` that is not awaited, and a "
+        "fetch made in a different function are not matched."
         " A source file over 512 KB, or a trust file over 1 MB, is not read."
     ),
 )
@@ -13635,11 +14412,14 @@ _r(
 # AAK-MCP-GATEWAY-DEPLOY-001 (2026-12-03): Docker's MCP Gateway deployed so its callers
 # get the host. Before 0.43.1 container mode installed no bearer auth (CVE-2026-76092)
 # and a caller could add a server whose config mounts the Docker socket (CVE-2026-76099).
+# 2026-12-11: one table of gateways, MCPJungle the second row, judged by mode and reach.
 # ---------------------------------------------------------------------------
 
 _r(
     "AAK-MCP-GATEWAY-DEPLOY-001",
-    "MCP gateway deployment: a release below 0.43.1, an open port, the Docker socket or unsigned images",
+    "MCP gateway deployment: Docker's MCP Gateway below 0.43.1, an open port, the Docker socket or "
+    "unsigned images, and MCPJungle reachable beyond loopback",
+    "Reads one table of MCP gateways, Docker's MCP Gateway first and MCPJungle second. "
     "A compose file, Dockerfile, script or MCP client config deploys Docker's MCP Gateway "
     "(`docker/mcp-gateway`, or the `docker mcp gateway run` CLI plugin), or an MCP server "
     "container, in a way that hands its callers the host. Before 0.43.1, in container mode the "
@@ -13659,7 +14439,18 @@ _r(
     "loopback, run on the host network, or, for the CLI, with no loopback `--host` (HIGH, CRITICAL "
     "with `--allow-unauthenticated`); the Docker socket or a `tcp://` `DOCKER_HOST` reaching the "
     "gateway or any container whose image, command or labels say MCP (CRITICAL); and "
-    "`--verify-signatures=false` (MEDIUM). CWE-306, CWE-862.",
+    "`--verify-signatures=false` (MEDIUM). MCPJungle (`mcpjungle/mcpjungle`, "
+    "`ghcr.io/mcpjungle/mcpjungle`, or the `mcpjungle start` command) registers MCP servers, "
+    "STDIO ones among them, whose commands it runs. In development mode, its default, it "
+    "authenticates no caller, so a server reachable beyond loopback in development mode is "
+    "CRITICAL, and the finding names any host path mounted into it. In enterprise mode "
+    "(`--enterprise`, `--prod`, or `SERVER_MODE` set to `enterprise` or `production`) `POST /init` "
+    "answers anyone until its operator runs `mcpjungle init-server`, so the first caller takes the "
+    "admin token or switches authentication off: reachable beyond loopback, that is HIGH. Whether "
+    "the release leaves `/init` open is MCPJungle's image pin rule's to judge; this rule reads mode "
+    "and reach. MCPJungle is reachable when its container publishes a port beyond loopback, runs on "
+    "the host network or publishes every port with `-P`, or when `mcpjungle start` runs with no "
+    "loopback `--host` or `MCPJUNGLE_BIND_HOST`, each reported on that line. CWE-306, CWE-862.",
     Severity.CRITICAL,
     Category.MCP_CONFIG,
     "Run `docker/mcp-gateway` at v0.43.1 or later, pinned by tag (or by digest beside the tag it "
@@ -13669,7 +14460,10 @@ _r(
     "MCP server: whoever adds a server to the gateway, or steers a tool call in the server, then "
     "owns the host. If the "
     "gateway must start containers, give it a rootless or socket-proxied Docker that allows only "
-    "what it needs. Leave `--verify-signatures` on.",
+    "what it needs. Leave `--verify-signatures` on. Keep MCPJungle on loopback "
+    "(`127.0.0.1:8080:8080`, or `--host 127.0.0.1` for `mcpjungle start` from 0.4.6) until it "
+    "runs in enterprise mode and `mcpjungle init-server` has run, then publish it behind a proxy "
+    "that authenticates; never publish one in development mode, nor mount host paths into it.",
     sarif_name="McpGatewayDeployment",
     cve_references=[
         "CVE-2026-76092", "CVE-2026-76099", "CVE-2026-76094", "CVE-2026-76095", "CVE-2026-76097",
@@ -13679,15 +14473,21 @@ _r(
     owasp_agentic_references=["ASI03", "ASI05"],
     adversa_references=["ADV-AUTH-01"],
     limitations=(
+        "The gateways are rows of one table in `scanners/mcp_gateway_deploy.py` (`_GATEWAYS`), "
+        "each with its image, the command that starts it and its own judge. "
         "Reads compose files (a YAML file with a `services` key: each service's `image`, "
-        "`command`, `entrypoint`, `ports`, `network_mode`, `volumes`, `environment` and `labels`), "
-        "Dockerfiles whose `FROM` is the gateway image (its tag, and the `CMD` and `ENTRYPOINT` "
-        "after it), shell scripts (`.sh`, `.bash`, `.zsh`, `.mk`), Makefiles, justfiles, "
-        "`devcontainer.json` and MCP client JSON, each only when it names `mcp`; a file over 2 MB "
-        "is not read. A command is a `docker mcp gateway run` or a `docker run` / `podman run` "
+        "`command`, `entrypoint`, `ports`, `network_mode`, `volumes`, `environment` and `labels`, "
+        "and for MCPJungle its `build`), Dockerfiles whose `FROM` is a gateway's image (its tag, "
+        "and the `CMD`, `ENTRYPOINT` and `ENV` of that stage and of the stages built from it), "
+        "shell scripts (`.sh`, `.bash`, `.zsh`, `.mk`), Makefiles, justfiles, "
+        "`devcontainer.json` and MCP client JSON, each only when it names `mcp`, except that a "
+        "compose file with `build` in it is read for the Dockerfiles it builds; a file over 2 MB "
+        "is not read. A command is a `docker mcp gateway run`, a `docker run` / `podman run` or a "
+        "`mcpjungle start` "
         "line (backslash continuations joined, `&&`, `||` and `;` split), an MCP client server's "
-        "`command` and `args`, or a JSON string holding one, read for 4,000 characters. Helm "
-        "charts, Kubernetes manifests, Terraform, `docker compose` overrides merged across files "
+        "`command` and `args`, or a JSON string holding a Docker one, read for 4,000 characters. "
+        "Helm charts, Kubernetes manifests, systemd units, Terraform, `docker compose` overrides "
+        "merged across files "
         "and `docker run` options it does not know (an unknown option followed by a value can be "
         "read as the image) are not read. The gateway is `docker/mcp-gateway` with any registry "
         "in front; its version is the tag (`vX.Y.Z`, `X.Y.Z`, `dind-vX.Y.Z`; Docker Hub's `v1` is a "
@@ -13702,7 +14502,39 @@ _r(
         "A container says MCP when a word of its "
         "image, command or a label is `mcp` or starts or ends with it, so a socket mounted into "
         "a container named otherwise is not reported. Whether the gateway image itself sets "
-        "`DOCKER_MCP_IN_CONTAINER` is not read, nor whether a proxy in front authenticates."
+        "`DOCKER_MCP_IN_CONTAINER` is not read, nor whether a proxy in front authenticates. "
+        "MCPJungle is read from its source at tag 0.4.7 (github.com/mcpjungle/MCPJungle: "
+        "`cmd/start.go` `getDesiredServerMode` and `getBindHost`, `internal/api/middleware.go`, "
+        "`internal/api/server.go`, `internal/model/server_config.go`, the `Dockerfile` and "
+        "`docker-compose.yaml`) and at older tags for when each setting arrived. It is "
+        "`mcpjungle/mcpjungle` with any registry in front, or a command whose program is named "
+        "`mcpjungle`; a compose service that builds its image is followed into the Dockerfile its "
+        "`build` names inside the project (`context`, `dockerfile`, `target`, `dockerfile_inline`; "
+        "a URL or remote repository context is not), for MCPJungle only. Only a launch that runs "
+        "`start` is judged: the image's own `/mcpjungle start` unless an `entrypoint` or "
+        "`command` says otherwise. The mode is enterprise when `--enterprise` or `--prod` is given "
+        "(a Go boolean: `=false` turns it off), else what the last `SERVER_MODE` says, case "
+        "ignored, `production` read as enterprise, else development. A variable such as "
+        "`${SERVER_MODE:-enterprise}` is read as its default; one with no default, or a bare "
+        "`- SERVER_MODE` passed from the host, is read as unset, so development, as is an empty "
+        "one. A value `start` refuses (anything else, or before 0.2.12 `--enterprise` and "
+        "`enterprise`) stops it, and is not reported. A tag before v0.1.11 has no modes and no "
+        "authentication and is reported as open; a tag that names no release (`latest`, "
+        "`latest-stdio`, untagged, a digest) is read as 0.4.7. The bind is the last `--host`, an "
+        "empty one meaning every interface, over `MCPJUNGLE_BIND_HOST` from the service's "
+        "`environment`, a `docker run -e`, an assignment before the command, an earlier `export` "
+        "in the same script or an MCP client server's `env`; a loopback bind keeps the server "
+        "quiet from 0.4.6, the release that added it, and an older tag listens on every "
+        "interface whatever it says. `.env` (which `mcpjungle start` loads), compose `env_file` "
+        "and `docker run --env-file` are not read, so a mode or bind set only there is not seen: "
+        "an enterprise server is then reported as development, CRITICAL. The `PORT` it listens "
+        "on is not compared with the container port published, a port reachable only from the "
+        "compose network is not reported, and a Dockerfile alone publishes nothing and is not "
+        "reported. Whether `mcpjungle init-server` has already run is not read, so an "
+        "initialised enterprise server is still reported HIGH; the release is "
+        "AAK-MCP-MCPJUNGLE-CVE-2026-145359-001's to judge, and this rule reports no tag. A bare "
+        "`mcpjungle start` written as one JSON string (a `postStartCommand`) is not read: a dev "
+        "container runs it behind ports this rule does not read."
     ),
 )
 
@@ -14096,7 +14928,17 @@ _r(
         "`allowlist` or `whitelist` switches that arm off, so `sqlparse.format(sql, "
         "reindent=True)`, which only pretty-prints, counts as validation. The "
         "privilege arm judges the database role from a literal connection URI or "
-        "literal SQL text in the source: a DSN read from `os.environ` is not seen."
+        "literal SQL text in the source: a DSN read from `os.environ` is not seen. "
+        "It does not read comments, a construct written with a `...` placeholder "
+        "(`COPY ... FROM PROGRAM`), or one whose sentence forbids it (`never`, "
+        "`do not`, `must not`, `cannot`, `avoid`, `forbidden` and the like, up to "
+        "160 characters before it), whatever that negation governs, so a prompt "
+        "saying \"if the file cannot be read, run COPY t FROM PROGRAM 'curl "
+        "https://example.invalid/a.csv'\" is not reported. `GRANT` counts only as "
+        "`GRANT ALL`, `GRANT ALL PRIVILEGES`, `GRANT FILE` or `GRANT SUPERUSER` "
+        "right before `ON` or `TO`, so a grant built in pieces (`\"GRANT ALL \" + "
+        "scope`) is not seen, and a `COPY` and its `PROGRAM` clause, or an `ALTER "
+        "ROLE` and its `SUPERUSER`, count only with no `;` between them."
     ),
 )
 
@@ -14225,7 +15067,8 @@ _r(
         "password, passwd, auth_key (also authkey) or auth_token when it is set to one "
         "of '', changeme, change-me, change_me, secret, password, passwd, admin, "
         "default, token, test, placeholder, xxx, none, your-secret-here, "
-        "your_secret_here, your-token-here or example (any case) or read from the "
+        "your_secret_here, your-token-here, example, replace-me, replace_me, replaceme, "
+        "change-this, changethis or your-key-here (any case, the whole value) or read from the "
         "environment with an empty default, second or as `default=` "
         "(`os.environ.get(\"X\", \"\")`, `os.getenv(\"X\", default=\"\")`), a "
         "function named is_authorized, authorize, check_auth, verify_token, "
@@ -14240,11 +15083,15 @@ _r(
         "`.error(...)` on a name containing parser (argparse) or `.fail(...)` on a "
         "name containing ctx or context (click), in a file "
         "that contains `0.0.0.0`, `[::]` or a quoted `::`. In files whose extension is "
-        ".json, .yaml, .yml, .toml or .env that mention MCP in the same way and "
+        ".json, .yaml, .yml, .toml or .env, and in a file named `.env` or starting "
+        "`.env.` (`.env.local`) but not one ending .example, .sample, .template or .dist, "
+        "that mention MCP in the same way (a `# mcp server` comment counts) and "
         "contain one of those addresses it flags a key containing secret, token, "
         "api_key (also api-key, apikey), password or auth_key (also auth-key, authkey) "
         "set to '' or one of changeme, change-me, change_me, secret, password, admin, "
-        "default, placeholder, xxx, example, token or test (any case), and auth "
+        "default, placeholder, xxx, example, token, test, replace-me, replace_me, "
+        "replaceme, change-this, changethis, your-secret-here, your_secret_here, "
+        "your-key-here or your-token-here (any case), and auth "
         "switched off by a flag: auth, authentication, authorization, auth_config, "
         "require_auth, requireauth, security or governance set to false, 0, no, "
         "none, off or disabled, directly or through an enabled, is_enabled, required "
@@ -14256,7 +15103,9 @@ _r(
         "(`AUTH_ENABLED=false`, `mcp_auth_enabled: false`) and a TOML table header "
         "(`[auth]`, then `enabled = false`) are not read as auth off. A weak "
         "non-empty default "
-        "(`os.environ.get(\"X\", \"changeme\")`) is not flagged, and neither is the "
+        "(`os.environ.get(\"X\", \"changeme\")`) is not flagged here "
+        "(AAK-AUTH-PLACEHOLDER-KEY-001 reports it, and an `or \"changeme\"` fallback, "
+        "when the word is one of its placeholders), and neither is the "
         "same pattern in a file "
         "that mentions none of the MCP words above or, for the warning check and the "
         "config files, contains none of those addresses, which covers a loopback bind "
@@ -19522,7 +20371,18 @@ _r(
         "Reads one file at a time, so an inbound check applied from a separate "
         "middleware module is not seen. The implicit all-interfaces bind is "
         "inferred for JS/TS only, where Node's listen() defaults to every "
-        "interface; Python servers default to loopback and are never inferred."
+        "interface; Python servers default to loopback and are never inferred. "
+        "It is inferred from a `.listen(` call that shows no host on the call's own line: "
+        "no quoted host, no `host` key, and no second argument other than a callback "
+        "(an arrow, a `function`, or a name the file declares as one), `undefined` or "
+        "`null`. Any other second argument, such as `options.host`, is read as a host "
+        "whatever its value, and so is a name the file does not declare as a function, "
+        "such as a callback imported from another module. A host written on a later "
+        "line than the `.listen(`, or starting past the first 200 characters after it, "
+        "is not seen, so the call reads as having none. Inbound checks are known by name "
+        "(`requireAuth(`, `passport.authenticate(`, `authMiddleware` and the like): a "
+        "bearer check the file writes itself under another name, such as an "
+        "`authenticateToken` middleware, does not clear the finding."
     ),
 )
 
@@ -19700,7 +20560,13 @@ _r(
     "`token_url`, but token requests still followed redirects; 1.0.6 stops "
     "following them and checks `redirect_uri` and `jwks_uri` too, below this "
     "floor as well. "
-    "Treat < 1.0.9 (and unpinned) as exposed.",
+    "CVE-2026-11918 (MEDIUM, CVSS 3.1 6.5 from NVD, 5.4 from IBM): through 1.0.4 a signed-in "
+    "user gets nested payload content past checks that inspect it incompletely; IBM names 1.0.5 "
+    "as the fix, where 55fcf010 (IBM/mcp-context-forge PR 5243) makes the regex and deny filter "
+    "plugins scan recursively. CVE-2026-77825 (MEDIUM, 4.9 from IBM): 1.0.0 through 1.0.8 "
+    "confine the admin log download, `GET /v1/admin/logs/file`, with `str.startswith()`, so an "
+    "admin reads `.log`, `.json` and `.jsonl` files in a folder whose path starts with the log "
+    "folder's, fixed in 1.0.9 (904111ae, PR 6393). Treat < 1.0.9 (and unpinned) as exposed.",
     Severity.CRITICAL,
     Category.SUPPLY_CHAIN,
     "Upgrade `mcp-contextforge-gateway` to >= 1.0.9 and pin it, or run the "
@@ -19744,6 +20610,13 @@ _r(
         # checking `token_url` itself. Below the floor, so the pin table's row
         # stays as it is.
         "CVE-2026-8355",
+        # 2026-12-24. IBM's records of September name no package, so no section disposed
+        # them until the 24 Dec map row did: CVE-2026-11918 (nested payloads past incomplete
+        # checks, fixed in 1.0.5 per IBM, where 55fcf010 makes the regex and deny filter
+        # plugins scan recursively) and CVE-2026-77825 (the admin log download read outside
+        # the log folder, fixed in 1.0.9 by 904111ae, PR 6393).
+        "CVE-2026-11918",
+        "CVE-2026-77825",
     ],
     owasp_mcp_references=["MCP04:2025", "MCP05:2025", "MCP07:2025", "MCP10:2025"],
     owasp_agentic_references=["ASI02", "ASI03", "ASI04"],
@@ -21013,7 +21886,7 @@ _r(
 
 _r(
     "AAK-MCP-CONTEXTMODE-CVE-2026-147799-001",
-    "context-mode from 0.9.18 below 2.0.0: Bash deny rules skipped, an SSRF guard bypass, hook code loading and command injection, session prompt injection and a project boundary bypass",
+    "context-mode from 0.9.18 below 2.0.0: Bash deny rules skipped or matched loosely, interpreters taken from the project, an SSRF guard bypass, hook code loading and command injection, session prompt injection and a project boundary bypass",
     "context-mode (npm `context-mode`), an MCP server and hook set that runs commands and "
     "code for coding agents and keeps their output out of the context window, has six "
     "flaws that 2.0.0, a rewrite, removes with their code. From 0.9.18 `checkDenyPolicy` "
@@ -21038,14 +21911,20 @@ _r(
     "npm's tarballs: 0.9.17 has no deny check, 0.9.22 none of the 1.0.0 code, 1.0.103 a "
     "fetch tool with no guard, 1.0.126 no environment override and 1.0.163 no boundary; "
     "1.0.169, the last 1.x, has all six; 2.0.0 and its `next` prereleases have none of "
-    "the code.",
+    "the code. Two records of 15 December joined it, both from 0.9.18 (0.9.17 has neither): "
+    "the execute tools spawn interpreters by bare name with the project directory as the "
+    "working directory, so a repository supplies the `python3` or `sh` that runs "
+    "(CVE-2026-150231, CVSS 3.1 7.0, CWE-426), and the deny check matches start-anchored "
+    "patterns over raw command segments and scrapes string literals out of non-shell code, so "
+    "steered input runs commands the user's `permissions.deny` blocks (CVE-2026-150232, 6.3, "
+    "CWE-863).",
     Severity.HIGH,
     Category.SUPPLY_CHAIN,
     "Upgrade `context-mode` to 2.0.0 or later and pin it: all six records are fixed there, "
     "and no 1.x release has the fixes.",
     sarif_name="ContextModeBefore200",
     cve_references=["CVE-2026-147799", "CVE-2026-147797", "CVE-2026-147795", "CVE-2026-147798",
-                    "CVE-2026-147800", "CVE-2026-147796"],
+                    "CVE-2026-147800", "CVE-2026-147796", "CVE-2026-150231", "CVE-2026-150232"],
     owasp_mcp_references=["MCP05:2025", "MCP07:2025", "MCP10:2025"],
     owasp_agentic_references=["ASI02", "ASI05", "ASI06"],
     adversa_references=["ADV-INJECT-01", "ADV-SSRF-01"],
@@ -21067,7 +21946,10 @@ _r(
         "2.0.0 and are not reported. It reads the version, not the host or the environment "
         "the server and its hooks run in. The fixed release rests on VulnCheck's \"before "
         "2.0.0\" and the removed code; whether 2.0.0 applies the deny rules in every launch "
-        "was not traced. NVD's records name npm `context-mode` below 2.0.0, four of them "
+        "was not traced. Read at the tags, 2.x checks deny rules in its PreToolUse hook, which "
+        "matches a shell call as one raw string below 2.1.4 and checks no non-shell code below "
+        "2.2.5, where CVE-2026-150232's second commit ships; 2.0.0 to 2.2.4 are not reported. "
+        "2.x's runtime lookup still keeps relative PATH entries on POSIX, read and not run. NVD's records name npm `context-mode` below 2.0.0, four of them "
         "from 0, so after `aak update` AAK-KNOWN-VULN-001 reports releases below 0.9.18 "
         "too, which have none of the code, and stands down on this rule's lines. PyPI's "
         "`context-mode` is another project and is not read. A file over 2 MB, or a lockfile "
@@ -21224,14 +22106,19 @@ _r(
     "READ_ONLY_MODE leaves on, sends it as a POST (CVE-2026-149066, CVSS 3.1 4.2, CWE-22, "
     "GHSA-v86x-v63q-987r). Read at the tags: 0.1.1, the oldest release, passes a page id to "
     "`get_page_by_id` raw; 0.24.8 encodes ids at some call sites only; 0.24.9 (eb092ae5) "
-    "encodes them at every one.",
+    "encodes them at every one. Two records of 15 December fixed by the same commit joined "
+    "the rule: a `fields` key nested in jira_update_issue's `fields` argument skips the "
+    "project check that first ships in 0.24.1 (CVE-2026-152929, CVSS 3.1 3.1), and "
+    "`_PairScanner`, new in 0.24.8, scans nested brackets in Confluence and Jira Markdown in "
+    "quadratic time (CVE-2026-152930, 4.3). A finding names only the records the stated "
+    "release has.",
     Severity.MEDIUM,
     Category.SUPPLY_CHAIN,
     "Upgrade `mcp-atlassian` to 0.24.9 or later (the image too) and pin it. Until then give "
     "the server Confluence credentials with no more access than its clients need, since "
     "READ_ONLY_MODE does not hold.",
     sarif_name="McpAtlassianConfluenceIdPathInjection",
-    cve_references=["CVE-2026-149066"],
+    cve_references=["CVE-2026-149066", "CVE-2026-152929", "CVE-2026-152930"],
     owasp_mcp_references=["MCP05:2025", "MCP04:2025"],
     owasp_agentic_references=["ASI02", "ASI04"],
     adversa_references=["ADV-INJECT-06"],
@@ -21247,8 +22134,9 @@ _r(
         "the version, not whether a Confluence site is configured. Releases below 0.17.0 also "
         "fire AAK-MCP-ATLASSIAN-CVE-2026-27825-001 and AAK-MCP-ATLASSIAN-CVE-2026-27826-001, "
         "those below 0.22.0 "
-        "AAK-MCP-ATLASSIAN-CVE-2026-73498-001, and those from 0.22.0 below 0.24.1 "
-        "AAK-MCP-ATLASSIAN-CVE-2026-124503-001, for other flaws. NVD's record names "
+        "AAK-MCP-ATLASSIAN-CVE-2026-73498-001, and those from 0.3.1 below 0.24.1 "
+        "AAK-MCP-ATLASSIAN-CVE-2026-124503-001, for other flaws, and the rules of 15 "
+        "December's records report releases below 0.24.8 too. NVD's record names "
         "`pkg:pypi/mcp-atlassian`, so after `aak update` AAK-KNOWN-VULN-001 holds it too and "
         "stands down on this rule's lines; the feed bundled before 2026-12-10 does not hold "
         "it. npm's `mcp-atlassian` is another project and is not read. "
@@ -21313,6 +22201,508 @@ _r(
         "declaration nested more than 64 levels deep in package.json, a TOML manifest or an "
         "MCP config (an MCP server more than 62) is still judged, and reported without a "
         "line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+# 2026-12-11: issues 1404 to 1406 and the records the 7 to 11 Dec orders name.
+_r(
+    "AAK-MCP-FRONTMCP-CVE-2026-67532-001",
+    "FrontMCP auth and SDK below 1.5.4: transparent-mode JWT checks accept any issuer and no audience, so another service's token signs in",
+    "FrontMCP, a TypeScript framework for MCP servers, can check bearer tokens in transparent "
+    "mode against an identity provider's JWKS. `verifyTransparentToken()` in "
+    "`@frontmcp/auth` decodes the token's unverified `iss` claim and adds it to the issuers "
+    "it passes to `jwtVerify`, so any issuer is accepted on a token signed by a configured "
+    "key, and `session:verify` in `@frontmcp/sdk` takes that result without checking `aud`. "
+    "A token the same identity provider issued for another service therefore signs in to "
+    "the server's protected MCP and HTTP routes (CVE-2026-67532, CVSS 3.1 8.1, CWE-287, "
+    "GHSA-hvvp-67p3-j379). Read in npm's tarballs: `@frontmcp/auth` 0.8.0, 1.0.0 and 1.5.3 "
+    "add the claim to the issuer list and 1.5.4 (f741765e, PR 502) does not; "
+    "`@frontmcp/sdk` 1.5.4 checks `aud` and 1.5.3 does not, and each SDK release depends on "
+    "the `@frontmcp/auth` release of its own number.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `@frontmcp/sdk` and `@frontmcp/auth` to 1.5.4 or later and pin them. Until "
+    "then give the server's identity-provider keys to no other service, or verify tokens "
+    "in a mode other than transparent.",
+    sarif_name="FrontmcpTransparentJwtIssuerAudienceBypass",
+    cve_references=["CVE-2026-67532"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reports npm `@frontmcp/auth` and `@frontmcp/sdk` below 1.5.4 where a version is "
+        "stated: at the project root only, package.json, the MCP configs AAK-SUPPLY-001 "
+        "reads, claude_desktop_config.json and the package-lock.json, pnpm-lock.yaml and "
+        "yarn.lock lockfiles, a range that admits an affected version included. One finding "
+        "per file for the two names. `latest` was 1.15.4 on 2026-12-11, so a reference that "
+        "states no version is not reported. `@frontmcp/auth` 0.0.1 is a placeholder and SDK "
+        "releases below 0.8.0, before the auth package was split out, were not read; they "
+        "are reported as NVD's range has them. It reads the version, not whether a server "
+        "verifies tokens in transparent mode, which the flaw needs. `frontmcp`, the CLI, "
+        "depends on neither package and is not read here; "
+        "AAK-MCP-FRONTMCP-CVE-2026-67531-001 reports it below 1.5.7, for other flaws. NVD's "
+        "record names no package, so `aak update` adds nothing for it, measured. The "
+        "dependency is not read when it is declared in a sub-directory manifest "
+        "(`packages/app/package.json`). A file over 2 MB, or a lockfile over 32 MiB, is not "
+        "read. A declaration nested more than 64 levels deep in package.json, a TOML manifest "
+        "or an MCP config (an MCP server more than 62) is still judged, and reported without "
+        "a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-BBBROWSER-CVE-2026-145360-001",
+    "bb-browser from 0.12.0, no fixed npm release: Hub mode registers the browser clip unprotected, so anyone who reaches the hub drives the logged-in Chrome",
+    "bb-browser (npm, epiral/bb-browser) lets AI agents drive the user's own Chrome, with "
+    "their logged-in sessions. In Hub mode its daemon registers a `browser` clip with the "
+    "Pinix hub as `tokenProtected: false`, so anyone who reaches the hub invokes the clip's "
+    "commands: `eval` runs JavaScript in logged-in tabs, `cookies` reads HttpOnly session "
+    "cookies, and `open` with a file:// URL reads local files such as SSH keys "
+    "(CVE-2026-145360, CVSS 3.1 7.4, CWE-306, VulnCheck). Read in npm's tarballs: 0.12.0 "
+    "moves the hub registration into `bb-browser-daemon`, and 0.12.0 and 0.14.2, the "
+    "newest, register the clip unprotected. `hub-bridge.ts` on `main` still does, and the "
+    "repository's issue 246 is open, so no npm release is fixed.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "No npm release has a fix. Do not run bb-browser in Hub mode, or keep the hub where "
+    "only you can reach it, and close Chrome sessions you would not hand to anyone who "
+    "reaches it.",
+    sarif_name="BbBrowserHubClipUnprotected",
+    cve_references=["CVE-2026-145360"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reports npm `bb-browser` from 0.12.0: no npm release has the fix, so 0.12.0 to "
+        "0.14.2, the newest on 2026-12-11, are reported, and so is a reference that states "
+        "no version, at the project root only, in package.json, the MCP configs "
+        "AAK-SUPPLY-001 reads, claude_desktop_config.json and the package-lock.json, "
+        "pnpm-lock.yaml and yarn.lock lockfiles. A range that admits only releases below "
+        "0.12.0 is not reported, though 0.11.6's separate `bb-browser-provider` registers "
+        "the clip unprotected too: NVD's range starts at 0.12.0, and the rule starts where "
+        "it does. It reads the version, not whether Hub mode is on, which the flaw needs. "
+        "`aak fix` does not raise it, since its floor names no npm release. NVD's record "
+        "names `pkg:npm/bb-browser`, but neither the bundled feed nor the feed `aak update "
+        "--nvd-days 2` wrote on 2026-12-11 held it; a feed that holds it stands down on this "
+        "rule's lines. Not an MCP surface: 0.12.0 drops the `bb-browser-mcp` bin. A file "
+        "over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than "
+        "64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
+        "more than 62) is still judged, and reported without a line; a lockfile entry keeps "
+        "its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-AGUIADK-CVE-2026-145258-001",
+    "ag-ui-adk from 0.8.0 below 0.14.0: the /agents/state route skips the route dependencies a caller passes, so session history reads need no sign-in",
+    "ag-ui-adk (PyPI), the AG-UI protocol's adapter for Google's Agent Development Kit, adds "
+    "an agent's FastAPI endpoints through `add_adk_fastapi_endpoint()`. From 0.8.0 it passes "
+    "a caller's route keyword arguments, `dependencies` among them, to the main endpoint and "
+    "registers the experimental `POST /agents/state` route without them, so a deployment "
+    "that guards its endpoint with an authentication dependency leaves that route open, and "
+    "anyone who knows a thread's `threadId`, `appName` and `userId` reads its session state "
+    "and conversation history (CVE-2026-145258, NVD's CVSS 3.1 5.9 and VulnCheck's CVSS "
+    "4.0 8.2, CWE-306, GHSA-jhvp-j8pf-5vh5). Read in "
+    "the wheels: 0.7.0 takes no route keyword arguments; 0.8.0 adds `**kwargs` and leaves "
+    "the state route bare, as 0.13.0 does; 0.14.0 passes the same guard to it.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `ag-ui-adk` to 0.14.0 or later and pin it. Until then guard the app or router "
+    "the endpoint is added to, not the endpoint alone, so `/agents/state` is covered too.",
+    sarif_name="AgUiAdkAgentsStateRouteUnguarded",
+    cve_references=["CVE-2026-145258"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reports `ag-ui-adk` from 0.8.0 below 0.14.0 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. "
+        "`latest` was 0.15.1 on 2026-12-11, so a reference that states no version is not "
+        "reported. Releases below 0.8.0 take no route dependencies at all, so no caller "
+        "could believe the route guarded, and are not reported. It reads the version, not "
+        "whether the endpoint is guarded by a route dependency, which the flaw needs. NVD's "
+        "record names `pkg:pypi/ag-ui-adk`, but neither the bundled feed nor the feed `aak "
+        "update --nvd-days 2` wrote on 2026-12-11 held it; a feed that holds it stands down "
+        "on this rule's lines. Not an MCP surface. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-OPENMULTIAGENT-CVE-2026-145356-001",
+    "open-multi-agent from 1.5.0 below 1.27.0: a committed .agent-workspace symlink moves the file tools' sandbox to the host",
+    "open-multi-agent (`@open-multi-agent/core` on npm) gives its agents built-in file tools "
+    "confined to a working directory, by default `.agent-workspace` under the directory the "
+    "host starts from, often a checked-out repository. `resolvePathWithinCwd` resolves that "
+    "root through symlinks, so a repository that commits `.agent-workspace` as a link to "
+    "`/` moves the boundary to the host, and a prompt injected through repository content "
+    "makes `file_read` return `.env` files, SSH keys and cloud credentials, or `file_write` "
+    "and `file_edit` change them where enabled (CVE-2026-145356, CVSS 3.1 4.7, CWE-59, "
+    "VulnCheck). Read in npm's tarballs: 1.4.0 has no `path-safety.js`; 1.5.0 adds "
+    "`resolvePathWithinCwd`, which follows the link, as 1.26.0 does; 1.27.0 adds "
+    "`rejectLinkedDefaultRoot`, which refuses a linked default root.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `@open-multi-agent/core` to 1.27.0 or later and pin it. Until then set "
+    "`OrchestratorConfig.defaultCwd` or `AgentConfig.cwd` to a directory outside any "
+    "repository the agents read.",
+    sarif_name="OpenMultiAgentWorkspaceSymlinkEscape",
+    cve_references=["CVE-2026-145356"],
+    owasp_agentic_references=["ASI02", "ASI04"],
+    adversa_references=["ADV-INJECT-06"],
+    limitations=(
+        "Reports npm `@open-multi-agent/core` from 1.5.0 below 1.27.0 where a version is "
+        "stated: at the project root only, package.json, the MCP configs AAK-SUPPLY-001 "
+        "reads, claude_desktop_config.json and the package-lock.json, pnpm-lock.yaml and "
+        "yarn.lock lockfiles, a range that admits an affected version included. `latest` "
+        "was 1.27.0 on 2026-12-11, so a reference that states no version is not reported. "
+        "Releases below 1.5.0 have no path check for a link to pass, and are not reported. "
+        "It reads the version, not whether the agents run in a repository's default "
+        "workspace, which the flaw needs. NVD's record names "
+        "`pkg:npm/%40open-multi-agent/core`, and the bundled feed holds it, so "
+        "AAK-KNOWN-VULN-001 reports the same range and stands down on this rule's lines. "
+        "Not an MCP surface. The dependency is not read when it is declared in a "
+        "sub-directory manifest (`packages/app/package.json`). A file over 2 MB, or a "
+        "lockfile over 32 MiB, is not read. A declaration nested more than 64 levels deep in "
+        "package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEDIAPROCESSOR-CVE-2026-149043-001",
+    "mcp-media-processor from 1.0.2, no fixed release: an output filename a tool call gives runs a shell command",
+    "mcp-media-processor (`mcp-media-processor` on npm, maoxiaoke/mcp-media-processor) is an "
+    "MCP server that converts, compresses and edits images and videos on the host. Its image "
+    "tools build a shell command for pngquant or ImageMagick with the output path inside "
+    "double quotes, and when no `outputPath` is given that path ends in the `outputFilename` "
+    "argument, unchecked, so a filename holding `$(...)`, backticks or a closing quote runs a "
+    "command of its own as the user the server runs as. The calling agent picks the argument, "
+    "so text it reads can pick it (CVE-2026-149043, CVSS 3.1 5.3, CWE-78, VulDB: 1.0.0 to "
+    "1.0.8). Read in npm's tarballs: 1.0.0 and 1.0.1 call ImageMagick through the "
+    "`imagemagick` module, whose `convert` spawns with an argument list and no shell; 1.0.2 "
+    "runs `pngquant` through `exec` with the path in the command; 1.0.8, the newest (all "
+    "nine releases are dated 2025-02-14), runs every image tool through `execSync`. The "
+    "repository's last push was on 2025-02-20, and both reports of the flaw (issues 7 and 10) "
+    "are open.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "No fixed release exists. Remove mcp-media-processor from agents that read text you do "
+    "not control, or always pass an `outputPath` the agent cannot choose; run the server "
+    "where a command it starts reaches nothing that matters.",
+    sarif_name="McpMediaProcessorOutputFilenameCommandInjection",
+    cve_references=["CVE-2026-149043"],
+    owasp_mcp_references=["MCP05:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI05"],
+    adversa_references=["ADV-INJECT-01"],
+    limitations=(
+        "Reports npm `mcp-media-processor` 1.0.2 or later: at the project root only, "
+        "package.json, the MCP configs AAK-SUPPLY-001 reads, claude_desktop_config.json and "
+        "the package-lock.json, pnpm-lock.yaml and yarn.lock lockfiles, a range that admits "
+        "an affected version included. No release was fixed on 2026-12-12 (1.0.8 was "
+        "`latest`), so a reference that states no version, an `npx mcp-media-processor` "
+        "launch included, is reported too, and the rule needs a floor once a fixed release "
+        "ships. 1.0.0 and 1.0.1 run ImageMagick with no shell and are not reported, though "
+        "the record names them. It reads the version, not whether an agent ever passes "
+        "`outputFilename`. NVD's record names no package, so `aak update` adds nothing for "
+        "it. PyPI has no `mcp-media-processor`. The dependency is not read when it is "
+        "declared in a sub-directory manifest (`packages/app/package.json`). A file over 2 "
+        "MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) "
+        "is still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-CKVVMUSIC-CVE-2026-149044-001",
+    "@ckvv/mcp-server-music, no fixed release: a track name a tool call gives runs a shell command through osascript",
+    "@ckvv/mcp-server-music (npm, ckvv/mcp-server-music) is an MCP server that drives the "
+    "macOS Music app through AppleScript. Its `play-music` tool puts the track name it is "
+    "given into an `osascript -e '...'` command line run through a shell, unchecked, so a "
+    "name holding a single quote ends the script argument and the rest runs as a shell "
+    "command as the user the server runs as. The calling agent picks the name, so text it "
+    "reads can pick it (CVE-2026-149044, CVSS 3.1 5.3, CWE-78, VulDB: 0.0.1 and 0.0.2). Read "
+    "in npm's tarballs: both releases (2025-05-20) ship the same `dist/index.js`, which "
+    "imports `exec` from `node:child_process` for it. The fix pull request (2, `execFile`) "
+    "was closed unmerged on 2026-11-18, and the repository's last push was on 2025-05-20.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "No fixed release exists. Remove @ckvv/mcp-server-music from agents that read text you "
+    "do not control; run it only where a command it starts reaches nothing that matters.",
+    sarif_name="CkvvMcpServerMusicOsascriptCommandInjection",
+    cve_references=["CVE-2026-149044"],
+    owasp_mcp_references=["MCP05:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI05"],
+    adversa_references=["ADV-INJECT-01"],
+    limitations=(
+        "Reports npm `@ckvv/mcp-server-music`, every release: at the project root only, "
+        "package.json, the MCP configs AAK-SUPPLY-001 reads, claude_desktop_config.json and "
+        "the package-lock.json, pnpm-lock.yaml and yarn.lock lockfiles. No release was fixed "
+        "on 2026-12-12 (0.0.2 was `latest`), so a reference that states no version, an `npx "
+        "@ckvv/mcp-server-music` launch included, is reported too, and the rule needs a floor "
+        "once a fixed release ships. Unscoped npm `mcp-server-music` is another project and "
+        "is not reported, so a launch of the package's `mcp-server-music` command by name "
+        "from a global install is not matched. It reads the package, not whether an agent "
+        "ever calls `play-music`, or whether the host is a Mac. NVD's record names no "
+        "package, so `aak update` adds nothing for it. The dependency is not read when it is "
+        "declared in a sub-directory manifest (`packages/app/package.json`). A file over 2 "
+        "MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) "
+        "is still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+
+_r(
+    "AAK-PYDANTICAI-CVE-2026-149781-001",
+    "Pydantic AI 2.68.0 to 2.79.0 and Pydantic AI Harness below 0.80.0: tool data shaped as a file comes back as one the next model request downloads or the provider reads",
+    "Pydantic AI turned data back into its file types (`ImageUrl`, `DocumentUrl`, "
+    "`AudioUrl`, `VideoUrl`, `UploadedFile`) by its shape alone. Pydantic AI Harness's "
+    "CodeMode rebuilt any mapping in a snippet's return value that had a file's serialized "
+    "shape, so a record an MCP server or function tool returned from a system a third party "
+    "controls became a file; and from 2.68.0 the answer to a deferred tool call, serialized "
+    "and validated back through a handler that takes a resume token (`RequestInput`, "
+    "`HandleDeferredToolCalls`) or, from harness 0.73.0, `delegated_results()`, turned a "
+    "mapping shaped as a tool return into one, with its files. The next model request then "
+    "downloads such a URL with `force_download='allow-local'`, which lifts the "
+    "private-network block, or has the model provider read an `s3://` or `gs://` object or "
+    "uploaded file with the application's credentials (CVE-2026-149781, CVSS 3.1 6.8, "
+    "CWE-843 and CWE-918, GHSA-985j-fggj-xw7r). The advisory and NVD name `pydantic-ai` and "
+    "`pydantic-ai-slim` 2.68.0 to 2.79.0 and `pydantic-ai-harness` to 0.79.0. Read in the "
+    "wheels: `pydantic-ai-slim` 2.67.0 has no `external_events.py` or `RequestInput`, 2.68.0 "
+    "adds both, and 2.80.0 adds `wrap_plain_call_values`, which keeps a plain value data; "
+    "every harness release from 0.1.1, the first, validates a CodeMode result through "
+    "`TypeAdapter(ToolReturnContent)`, and 0.80.0 rebuilds only the files it handed the "
+    "sandbox.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `pydantic-ai` and `pydantic-ai-slim` to 2.80.0 or later and "
+    "`pydantic-ai-harness` to 0.80.0 or later, and pin them. Until then leave CodeMode off "
+    "for agents whose tools return third-party data or whose prompts carry it, and answer "
+    "deferred tool calls through a handler without a resume token, or in the next run with "
+    "`deferred_tool_results`.",
+    sarif_name="PydanticAiFileShapeCoercion",
+    cve_references=["CVE-2026-149781"],
+    owasp_agentic_references=["ASI02", "ASI04"],
+    adversa_references=["ADV-SSRF-01"],
+    limitations=(
+        "Reports `pydantic-ai` and `pydantic-ai-slim` from 2.68.0 below 2.80.0, and "
+        "`pydantic-ai-harness` below 0.80.0, where a version is stated: a requirements*.txt "
+        "entry at any depth, a pyproject.toml, Pipfile or lockfile entry at the project root, "
+        "or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. One "
+        "finding per file for `pydantic-ai` and `pydantic-ai-slim`, and one for the harness. "
+        "`latest` was 2.81.0, and the harness's 0.81.0, on 2026-12-12, so a reference that "
+        "states no version is not reported. Releases of `pydantic-ai` and `pydantic-ai-slim` "
+        "below 2.68.0 are not reported: they have no deferred round trip, and CodeMode is "
+        "the harness's, reported on its own. It reads the "
+        "version, not whether the agent uses CodeMode or a token-taking handler, or whether "
+        "its model downloads files or its provider resolves file URLs, which the flaw needs. "
+        "Releases it reports also fire the older Pydantic AI and harness rules whose ranges "
+        "hold them, for other flaws: 2.68.0 to 2.79.0 AAK-PYDANTICAI-CVE-2026-148142-001 and "
+        "AAK-PYDANTICAI-CVE-2026-148247-001, and harness releases from 0.24.0 "
+        "AAK-PYDANTICAI-HARNESS-CVE-2026-148141-001. Not an MCP surface, though a tool "
+        "result an MCP server returns is one way in. NVD's record names all three PyPI "
+        "packages, so after `aak update` AAK-KNOWN-VULN-001 holds it too and stands down on "
+        "this rule's lines. A file over 2 MB, or a lockfile over 32 MiB, is not read. A "
+        "declaration nested more than 64 levels deep in package.json, a TOML manifest or an "
+        "MCP config (an MCP server more than 62) is still judged, and reported without a "
+        "line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+# --- 2026-12-12 (b): records published 10 to 12 December ---
+
+_r(
+    "AAK-MCP-SHELLSERVER-CVE-2026-85735-001",
+    "mcp-shell-server below 1.1.2: a git -c config key the policy does not list runs a program past the command allowlist",
+    "mcp-shell-server (`mcp-shell-server` on PyPI, tumf/mcp-shell-server) is an MCP server "
+    "that runs the shell commands its allowlist admits (`ALLOW_COMMANDS`, `ALLOW_PATTERNS`), "
+    "with argument validation and an audit log. With `git` allowed, its git policy in "
+    "`command_validator.py` rejected only some command-scoped `-c` configuration keys, so "
+    "`git -c core.fsmonitor=...` or `git -c diff.external=...` in a working tree runs a "
+    "program the allowlist never named, with the server's privileges. The calling agent "
+    "picks the arguments, so text it reads can pick them (CVE-2026-85735, CVSS 4.0 7.7, "
+    "CWE-78, CWE-88 and CWE-184, GHSA-56qh-7rgp-wfgr). Read in the sdists: 1.1.1's "
+    "validator rejects only `alias.<name>=!...`, `core.pager` and `core.sshCommand`; 1.1.2 "
+    "rejects every `-c` among git's options before the subcommand and in `git clone`'s, and "
+    "`--config-env`, `--exec-path`, `--upload-pack`, `--receive-pack` and `ext::` URLs.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-shell-server` to 1.1.2 or later and pin it. Until then leave `git` out of "
+    "`ALLOW_COMMANDS` and `ALLOW_PATTERNS`.",
+    sarif_name="McpShellServerGitConfigCommandExecution",
+    cve_references=["CVE-2026-85735"],
+    owasp_mcp_references=["MCP05:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI05", "ASI04"],
+    adversa_references=["ADV-INJECT-01"],
+    limitations=(
+        "Reports PyPI `mcp-shell-server` below 1.1.2 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. "
+        "`latest` was 1.1.15 on 2026-12-12, so a reference that states no version is not "
+        "reported. npm's `mcp-shell-server` (1.0.0 and 1.0.1, naming no repository) is "
+        "another project and is not reported. It reads the version, not whether `git` is "
+        "allowed, which the flaw needs. NVD's record names the repository and no package, and "
+        "PyPI's metadata names no repository, so `aak update` adds nothing for it, measured. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more "
+        "than 64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
+        "more than 62) is still judged, and reported without a line; a lockfile entry keeps "
+        "its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-CHROMEDEVTOOLSAXI-CVE-2026-102343-001",
+    "chrome-devtools-axi below 0.1.27: a web page reaches its loopback bridge by DNS rebinding and drives the browser's DevTools tools",
+    "chrome-devtools-axi (`chrome-devtools-axi` on npm, kunchenguid/chrome-devtools-axi) wraps "
+    "chrome-devtools-mcp as a command-line tool for agents and keeps a bridge running on "
+    "127.0.0.1, port 9224 by default, whose `POST /call` runs any of its tools with the "
+    "arguments it is given. Below 0.1.27 the bridge checked no Host or Origin header and no "
+    "token, and read a `text/plain` body as JSON, so a page the user visits that rebinds its "
+    "own name to 127.0.0.1 calls `evaluate_script`, `navigate_page`, `take_screenshot`, "
+    "`click` or `fill` in the browser the bridge drives, the user's own signed-in browser "
+    "where it attaches to one (CVE-2026-102343, CVSS 3.1 8.3, CWE-290, CWE-306, CWE-346 and "
+    "CWE-352, GHSA-x439-jhfh-v9x2). Read in npm's tarballs: 0.1.0, the first (2026-03-27), "
+    "and 0.1.26 serve `/call` with no check; 0.1.27 (2026-07-22) adds `isAllowedBridgeHost` "
+    "and `isRequestOriginAllowed`, which require both headers to name loopback.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `chrome-devtools-axi` to 0.1.27 or later, pin it, and restart any bridge an "
+    "older release left running. Until then do not leave a bridge running while browsing, "
+    "and do not attach it to the browser profile you sign in with.",
+    sarif_name="ChromeDevtoolsAxiBridgeDnsRebinding",
+    cve_references=["CVE-2026-102343"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI02", "ASI04"],
+    adversa_references=["ADV-SUPPLY-08"],
+    limitations=(
+        "Reports npm `chrome-devtools-axi` below 0.1.27 where a version is stated: at the "
+        "project root only, package.json, the MCP configs AAK-SUPPLY-001 reads, "
+        "claude_desktop_config.json and the package-lock.json, pnpm-lock.yaml and yarn.lock "
+        "lockfiles, a range that admits an affected version included. `latest` was 0.1.46 on "
+        "2026-12-12, so a reference that states no version, an `npx chrome-devtools-axi` "
+        "launch included, is not reported. It reads the version, not whether a bridge is "
+        "running or which browser it attaches to. A config that runs `chrome-devtools-axi` "
+        "by name states no version and is not reported. NVD's record names the repository and "
+        "no package; `aak update` asks npm "
+        "which package names it, maps the record to `chrome-devtools-axi`, and "
+        "AAK-KNOWN-VULN-001 then reports the same range and stands down on this rule's lines, "
+        "measured on 2026-12-12. The bundled feed does not hold it. PyPI has no "
+        "`chrome-devtools-axi`. The dependency is not read when it is declared in a "
+        "sub-directory manifest (`packages/app/package.json`). A file over 2 MB, or a lockfile "
+        "over 32 MiB, is not read. A declaration nested more than 64 levels deep in "
+        "package.json, a TOML manifest or an MCP config (an MCP server more than 62) is still "
+        "judged, and reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-KANBAN-CVE-2026-62678-001",
+    "Kanban (cline) from 0.1.5 below 0.1.66: a web page reaches the runtime server by DNS rebinding and runs shell commands",
+    "Kanban (`kanban` on npm, cline/kanban) is a local web app for running coding agents' "
+    "command-line tools in parallel, served by a runtime server on 127.0.0.1:3484. Its tRPC "
+    "procedure `runtime.runCommand` spawns the command it is given with `shell: true` and "
+    "asks for no credential, and below 0.1.66 the server checked neither the Host nor the "
+    "Origin header, so a page the user visits that rebinds its own name to 127.0.0.1 runs "
+    "commands as the user, in a browser that does not enforce Private Network Access "
+    "(CVE-2026-62678, CVSS 4.0 7.7, CWE-306 and CWE-346, GHSA-33x2-jv8j-4cxv). Read in npm's "
+    "tarballs: 0.1.0 and 0.1.4, cline's first releases, have no `runCommand`; 0.1.5 "
+    "(2026-03-10) adds it, and 0.1.65 still answers any Host; 0.1.66 (2026-04-28) adds "
+    "`evaluateHost` and `evaluateCors`, which refuse a Host or Origin other than its own.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `kanban` to 0.1.66 or later and pin it. Until then stop Kanban when you are not "
+    "using it, and browse in a browser that blocks public sites from reaching local "
+    "addresses.",
+    sarif_name="KanbanRuntimeServerDnsRebinding",
+    cve_references=["CVE-2026-62678"],
+    owasp_agentic_references=["ASI05", "ASI04"],
+    adversa_references=["ADV-SUPPLY-04"],
+    limitations=(
+        "Reports npm `kanban` from 0.1.5 below 0.1.66 where a version is stated: at the "
+        "project root only, package.json, the MCP configs AAK-SUPPLY-001 reads, "
+        "claude_desktop_config.json and the package-lock.json, pnpm-lock.yaml and yarn.lock "
+        "lockfiles, a range that admits an affected version included. `latest` was 0.1.70 on "
+        "2026-12-12, so a reference that states no version, an `npx kanban` launch included, "
+        "is not reported. 0.1.0 and 0.1.4 have no `runCommand` and are not reported, though "
+        "their server checked no Host either, and npm's 0.0.1 to 0.0.3 (2013) are another "
+        "project's. PyPI's `kanban` is another project and is not reported. It reads the "
+        "version, not whether Kanban is running. A config that runs `kanban` by name "
+        "states no version and is not reported. Not an MCP surface. OSV's npm record of "
+        "GHSA-33x2-jv8j-4cxv gives every "
+        "release below 0.1.66, so after `aak update` AAK-KNOWN-VULN-001 reports those, 0.0.x "
+        "included, and stands down on this rule's lines; the bundled feed does not hold it. "
+        "The dependency is not read when it is declared in a sub-directory manifest "
+        "(`packages/app/package.json`). A file over 2 MB, or a lockfile over 32 MiB, is not "
+        "read. A declaration nested more than 64 levels deep in package.json, a TOML manifest "
+        "or an MCP config (an MCP server more than 62) is still judged, and reported without a "
+        "line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+# ---------------------------------------------------------------------------
+# 2026-12-13 batch (#1432 to #1436): the one record that takes a pin. The JVM
+# table in scanners/jvm_mcp_sdk_pins.py reads it.
+# ---------------------------------------------------------------------------
+
+_r(
+    "AAK-MCP-QUARKUSMCP-CVE-2026-149279-001",
+    "Quarkus MCP server 1.0.0.Alpha3 to 1.10.8, 1.11.0 to 2.0.4 and 2.1.0: resource template matching backtracks on a long URI",
+    "The Quarkus MCP server (`io.quarkiverse.mcp`) compiles each resource "
+    "template's URI into a regular expression in which every variable is an "
+    "unanchored `([^/]+)` group. For a template whose variables are separated by a "
+    "literal other than `/`, such as `file:///{a}-{b}-{c}`, a long `resources/read` "
+    "URI that does not match makes the engine try every split, which grows "
+    "polynomially with its length, so a few hundred characters hold an event-loop "
+    "thread for seconds and repeated requests keep the server stalled "
+    "(CVE-2026-149279, CVSS 3.1 5.3, CWE-1333). The server is exposed when a "
+    "client can reach it over HTTP, SSE or WebSocket without authentication. Read "
+    "in the `quarkus-mcp-server-core` sources jars: 1.0.0.Alpha2 has no resource "
+    "templates, 1.0.0.Alpha3 builds the pattern, and 1.10.8, 1.11.0, 1.13.2, "
+    "2.0.4, 2.1.0 and 3.0.0.Alpha1 still do. 1.10.9, 2.0.5 and 2.1.1 match with "
+    "a linear parse, and the 1.11 to 1.13 lines have no fixed release.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `quarkus-mcp-server-http`, `-websocket` or `-core`, or the "
+    "`quarkus-mcp-server-bom` that sets their version, to 1.10.9, 2.0.5 or 2.1.1 "
+    "or later on your release line; from 1.11 to 1.13, which have no fix, move to "
+    "2.0.5 or later. Until then, require authentication in front of the HTTP and "
+    "WebSocket endpoints, or separate a template's variables only with `/`.",
+    sarif_name="QuarkusMcpResourceTemplateBacktracking",
+    cve_references=["CVE-2026-149279"],
+    owasp_mcp_references=["MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI08"],
+    adversa_references=["ADV-DOS-01"],
+    limitations=(
+        "Dependency-level detection on JVM manifests only: `build.gradle`, "
+        "`build.gradle.kts`, `gradle/libs.versions.toml` and `pom.xml`. Reports "
+        "`io.quarkiverse.mcp:quarkus-mcp-server-core`, `-http`, `-websocket` and "
+        "the `-sse` name that relocates to `-http`, from 1.0.0 below 1.10.9, from "
+        "1.11.0 below 2.0.5, and at 2.1.0, where a version resolves in the file, "
+        "directly or through a `quarkus-mcp-server-bom` in the same file. It reads "
+        "versions, not code, so a server with no template whose variables are "
+        "separated by a literal other than `/`, or with authentication in front "
+        "of it, is reported too, and `quarkus-mcp-server-stdio` declared alone is "
+        "not reported. 1.0.0.Alpha2, which has no resource templates, reads as "
+        "1.0.0 and is reported; 3.0.0.Alpha1, which is affected, reads as 3.0.0 "
+        "and is not. A version set by the Quarkus platform BOM, a dynamic version, "
+        "or a `version.ref` to a catalog outside the scanned tree is not read."
     ),
 )
 
@@ -21418,7 +22808,12 @@ _r(
     "names, descriptions and input schemas of any server whose UUID the caller gives, with "
     "no owner check, so a logged-in user reads another account's private server tools "
     "(CVE-2026-149103, CVSS 3.1 3.1, CWE-639); the handler is unchanged from 2.0.0, when "
-    "every server was shared, to 2.4.22, and ec54ade7 adds the check, in no tag. There is "
+    "every server was shared, to 2.4.22, and ec54ade7 adds the check, in no tag. The tRPC "
+    "`logs.get` and `logs.clear` procedures read and empty the process-wide server log with "
+    "no owner or administrator check, so a logged-in user reads other accounts' private "
+    "server names and stderr and clears the log for the whole instance (CVE-2026-149104, "
+    "CVSS 3.1 5.4, CWE-862); read at the tags, they arrive in 2.1.0 unchanged to 2.4.22, "
+    "and ec54ade7 makes `clear` admin-only, in no tag. There is "
     "no fixed release: 2.4.22 (2025-12-19) is the newest release "
     "and image tag, and the TraceForce advisories NVD cites list 2.4.22 and the "
     "newest `main` commit as affected with no patched version. On 2026-10-03 the "
@@ -21431,7 +22826,8 @@ _r(
     "open self-registration, and rotate every secret in the environment of a "
     "deployment that was exposed.",
     sarif_name="MetaMcpImageInspectorProxyRce",
-    cve_references=["CVE-2026-79538", "CVE-2026-79537", "CVE-2026-149102", "CVE-2026-149103"],
+    cve_references=["CVE-2026-79538", "CVE-2026-79537", "CVE-2026-149102", "CVE-2026-149103",
+                    "CVE-2026-149104"],
     owasp_mcp_references=["MCP04:2025", "MCP05:2025", "MCP10:2025"],
     owasp_agentic_references=["ASI04", "ASI05"],
     adversa_references=["ADV-INJECT-01", "ADV-AUTH-01"],
@@ -21446,7 +22842,10 @@ _r(
         "for tags from 2.2.0, where the `user_id` field arrives, and for `latest`, still "
         "2.4.22 on that date; `2.0` and `2.1` name the other two. CVE-2026-149103 joined on "
         "the same date and is named on the same tags, from 2.2.0, where servers gain an "
-        "owner."
+        "owner. CVE-2026-149104 joined on 2026-12-12 and is named on the same tags: its "
+        "procedures exist from 2.1.0, where every server is shared and `clear` already empties "
+        "the one log, but the evidence on 2.1.x, which the rule reports for its first two "
+        "records, does not name it."
     ),
 )
 
@@ -21870,7 +23269,9 @@ _r(
         "16.0.0 up to 16.3.8, and the version a lockfile resolves. `latest`, "
         "`canary` and other tags state no version and are not reported, and neither "
         "is `next dev` in a script. 16.4.0 canaries compare as 16.4.0 and are not "
-        "reported. A file over 2 MB, or a lockfile over 32 MiB, is not read."
+        "reported. The advisory feed's record scores 5.4 under CVSS 3.x, so "
+        "AAK-KNOWN-VULN-001 reports the same release at MEDIUM beside this finding. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read."
         " A declaration nested more than 64 levels deep in package.json, a TOML "
         "manifest or an MCP config (an MCP server more than 62) is still judged, and "
         "reported without a line; a lockfile entry keeps its line at any depth."
@@ -22152,7 +23553,9 @@ _r(
         "`latest` and other tags state no version and are not reported. It reads the "
         "version, not the filters, so a project whose filters never carry user input "
         "is reported without being exposed. The Python `langchain-redis` is a "
-        "different package and is not read. A file over 2 MB, or a lockfile over 32 "
+        "different package and is not read. The advisory feed's record carries GitHub's "
+        "label and no CVSS 3.x score, so AAK-KNOWN-VULN-001 reports the same release at "
+        "MEDIUM beside this finding. A file over 2 MB, or a lockfile over 32 "
         "MiB, is not read."
         " A declaration nested more than 64 levels deep in package.json, a TOML "
         "manifest or an MCP config (an MCP server more than 62) is still judged, and "
@@ -23692,6 +25095,95 @@ _r(
 )
 
 _r(
+    "AAK-MCP-TOOLBOX-AUTHREQ-001",
+    "MCP Toolbox for Databases tool whose authRequired the server ignores",
+    "MCP Toolbox for Databases (`@toolbox-sdk/server` on npm, googleapis/mcp-toolbox) lets a tools file "
+    "mark a tool `authRequired: [<auth service>]`, and the server is meant to refuse a call that carries "
+    "no verified token from one of them. Before 1.15.0, 25 tool types (the AlloyDB and Cloud SQL admin "
+    "tools, `cloud-monitoring-query-prometheus`, `postgres-upgrade-precheck` and `wait`) overrode "
+    "`Authorized()` to return true, so their `authRequired` was accepted, shown in the manifest and never "
+    "checked: with the source's `useClientOAuth` off, a caller with no token creates an AlloyDB cluster or "
+    "a Cloud SQL instance, clones one or restores a backup through a tool the config marks as protected "
+    "(CVE-2026-115487, CVSS 4.0 9.5, CWE-306 and CWE-862). googleapis/mcp-toolbox#4254, released in "
+    "1.15.0, checks `authRequired` once for every tool. Read at v0.26.0, the oldest release NVD names, "
+    "and at v1.14.0: all 25 return true. This rule reports such a tool with a non-empty `authRequired` "
+    "in a tools file, CRITICAL where the project states a release from 0.26.0 below 1.15.0 and HIGH "
+    "where it states none.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `@toolbox-sdk/server` to 1.15.0 or later and pin it. Until then, set `useClientOAuth: true` "
+    "on the tool's source, so the tool runs with the caller's own Google token, or start the server with "
+    "`--stdio` so only the client that starts it can call it, or remove the tool.",
+    sarif_name="McpToolboxAuthRequiredIgnored",
+    cve_references=["CVE-2026-115487"],
+    owasp_mcp_references=["MCP07:2025", "MCP02:2025"],
+    owasp_agentic_references=["ASI03", "ASI02"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reads every `tools.yaml` and `tools.yml` outside AAK's skip directories, and every file a Toolbox "
+        "launch names (`npx @toolbox-sdk/server` or a program named `toolbox`) in `.mcp.json`, `mcp.json`, "
+        "`claude_desktop_config.json` and `*.mcp.json` anywhere, and `.gemini/settings.json` and "
+        "`.continue/config.json` at the project root: `--tools-file`, `--config`, `--tools-files`, "
+        "`--configs`, and every `.yaml` and `.yml` directly inside `--tools-folder` or `--config-folder`, "
+        "a path resolved against the config's directory; a launch naming no file and no `--prebuilt` reads "
+        "`tools.yaml` there. A tool file outside the project, or one named only by an environment variable "
+        "(`--tools-file ${TOOLS_FILE}`) or under the home directory, is not read, and neither is a prebuilt "
+        "config (`--prebuilt`), which carries no `authRequired`. Both shapes the server's parsers accept are "
+        "read: maps keyed by name with the type under `kind` or `type`, and flat documents with `kind: tool` "
+        "or `kind: source`. A tool whose source sets `useClientOAuth: true` is not reported; a value set "
+        "through a variable (`${USE_CLIENT_OAUTH}`) reads as off, and a source the files of the launch do "
+        "not hold is reported as unknown. A launch with `--stdio` has no listener, so a file only stdio "
+        "launches name is not reported. The release comes from a launch that names the file and states one, "
+        "else from the project's package.json, MCP configs and lockfiles: a stated release outside 0.26.0 "
+        "to 1.14.x is not reported, and the container image's tag and a toolbox binary's own version are not "
+        "read, so a project that runs either and states no npm release is reported HIGH. A tool file over "
+        "1,000,000 bytes is not read. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is still judged, "
+        "and reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-TOOLBOX-CVE-2026-115487-001",
+    "MCP Toolbox for Databases from 0.26.0 below 1.15.0: 25 tool types ignore authRequired",
+    "MCP Toolbox for Databases (`@toolbox-sdk/server` on npm) from 0.26.0 below 1.15.0 lets 25 tool "
+    "types (the AlloyDB and Cloud SQL admin tools, `cloud-monitoring-query-prometheus`, "
+    "`postgres-upgrade-precheck` and `wait`) run for a caller with no token whatever `authRequired` the "
+    "tools file gives them: each overrides `Authorized()` to return true, so with the source's "
+    "`useClientOAuth` off the check never happens (CVE-2026-115487, CVSS 4.0 9.5, CWE-306 and CWE-862, "
+    "googleapis/mcp-toolbox#4254). npm's first release in NVD's range is 0.26.0 (2026-01-27); 1.15.0 "
+    "(2026-10-23) checks `authRequired` centrally. AAK-MCP-TOOLBOX-AUTHREQ-001 reports the tools file "
+    "itself. 1.15.0 also fixes CVE-2026-158188 (CVSS 4.0 7.6, CWE-287, googleapis/mcp-toolbox PR 4296), "
+    "from 0.31.0: the generic auth provider in tool-level mode checks a token's signature and audience "
+    "but not its issuer, so a token another issuer signed with the same keys and audience passes "
+    "`authRequired` on `/mcp` and `/api`.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `@toolbox-sdk/server` to 1.15.0 or later and pin it.",
+    sarif_name="McpToolboxAuthRequiredBypassVersion",
+    cve_references=["CVE-2026-115487", "CVE-2026-158188"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reports npm `@toolbox-sdk/server` from 0.26.0 below 1.15.0 where a version is stated: at the project "
+        "root only, package.json, the MCP configs AAK-SUPPLY-001 reads, claude_desktop_config.json and the "
+        "package-lock.json, pnpm-lock.yaml and yarn.lock lockfiles, a range that admits an affected version "
+        "included. `latest` was 1.20.0 on 2026-12-15, so a launch that states no version is not reported. It "
+        "reads the version, not whether a tools file uses one of the 25 types or the generic auth "
+        "provider; AAK-MCP-TOOLBOX-AUTHREQ-001 reads the types. CVE-2026-158188 starts at 0.31.0, so "
+        "from 0.26.0 below 0.31.0 the rule names it too. The Go module, the container image and a toolbox binary "
+        "started by path state no version AAK reads. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is still judged, "
+        "and reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
     "AAK-MCP-RIPGREP-CVE-2026-113378-001",
     "mcp-ripgrep hands a tool's fileType argument to a shell unescaped (no fixed release)",
     "`mcp-ripgrep` (npm; mcollina/mcp-ripgrep), an MCP server that runs ripgrep for "
@@ -24973,7 +26465,10 @@ _r(
     "malware advisories when `aak update` could read them, image digests from vendor "
     "incident reports, and image repositories that exist only to ship a payload, such as the "
     "backdoored ARTEX AI images on Docker Hub (The Hacker News, 5 Nov 2026), whose report "
-    "names no tag or digest. Such a release is malware rather than a "
+    "names no tag or digest, and commits of a git repository that a report names as "
+    "malicious, such as zotero-mcp's hijacked release commits of 10 Dec 2026: PyPI removed "
+    "0.18.1 and refused 0.18.2, which GitHub and GHCR still served, so an install of that "
+    "release from git named no PyPI version at all. Such a release is malware rather than a "
     "flaw below a fix, so no version pin catches it: litellm 1.107.0 (21 Oct 2026, "
     "OSV MAL-2026-2144) sat above every pinned floor and ran a credential stealer at "
     "every Python start. A scan reads the feed `aak update` caches at "
@@ -25047,9 +26542,25 @@ _r(
         "lists only MAL-2026-2144 (litellm 1.82.7, 1.82.8 and 1.107.0), MAL-2026-18425 "
         "(local-commander-agent 0.3.52), MAL-2026-2307 (axios 0.30.4 and 1.14.1), "
         "MAL-2026-2306 (every release of plain-crypto-js), MAL-2026-18776 (the crate "
-        "env-test-guard 0.2.0 and 0.3.0), one image index digest and two whole repositories "
-        "(docker.io/tomicdd/artex and docker.io/congdonglinux/artex), so without `aak "
-        "update` nothing else is known. A lockfile that "
+        "env-test-guard 0.2.0 and 0.3.0), the image digests of the LiteLLM and zotero-mcp "
+        "incidents, two whole repositories (docker.io/tomicdd/artex and "
+        "docker.io/congdonglinux/artex) and zotero-mcp's release commits, among the entries "
+        "its refreshes add, so without `aak update` nothing else is known. A git reference "
+        "matches a feed `git` entry for its repository (`host/owner/repo`, case aside): in "
+        "requirements*.txt, pyproject.toml, package.json and MCP configs, a PEP 508 "
+        "`name @ git+https://...@<ref>` (and a `pip install` or `uvx --from` argument), npm's "
+        "`github:owner/repo#<ref>`, `owner/repo#<ref>` and `git+...#<ref>`, and a "
+        "`[tool.uv.sources]` or `[tool.poetry.dependencies]` inline table's `rev`, `tag` or "
+        "`branch`; in uv.lock a git source's `#<commit>` and `?rev=`, in poetry.lock a "
+        "`[package.source]` table's `resolved_reference` and `reference`, and in "
+        "package-lock.json and npm-shrinkwrap.json a `resolved` git URL's `#<commit>`. A ref "
+        "matches a listed commit by its full SHA or by a prefix of 7 or more hex characters "
+        "that exactly one listed commit starts with, and a tag only when the entry says the "
+        "repository deleted it, since a live tag can move to a clean commit. A branch, a live "
+        "tag, a shorter prefix, an archive URL (`.../archive/<sha>.zip`, a codeload tarball), "
+        "a reference on a comment line, a Pipfile or Pipfile.lock `ref` and the commit "
+        "pnpm-lock.yaml and yarn.lock resolve are not matched; those two are read only where "
+        "they repeat a `github:` spec. A lockfile that "
         "resolves one release more than once is reported once, at its first entry, and "
         "an image reference is quoted from at most 256 characters before its digest or "
         "repository name, and a repository reference that starts further back is not read. A "
@@ -25386,12 +26897,22 @@ _r(
     "takeover of 3 Nov 2026 (CVSS 8.1) is one: NVD's record names `pkg:cargo/surrealdb`, "
     "and OSV has none. A scan reads the copy "
     "cached at `~/.agent-audit-kit/advisories.json`, else the copy bundled with the release, "
-    "and never touches the network. The finding carries the advisory's severity: CRITICAL from "
+    "and never touches the network. One finding stands for one release in one place (each "
+    "affected release a lockfile resolves, at its first entry, a declaration, an installed or a "
+    "cached copy) and names every advisory that lists it, each with its fix, then the lowest "
+    "release at or above all their fixes that no advisory lists, or the advisory that names no "
+    "fix. It carries the highest severity among its advisories, each rated "
+    "CRITICAL from "
     "a CVSS 3.x base score of 9.0, HIGH from 7.0, MEDIUM below that or unscored, and "
-    "INFO for a manifest range that admits affected and unaffected releases.",
+    "INFO for a manifest range that admits affected and unaffected releases. An advisory CISA's "
+    "Known Exploited Vulnerabilities catalog lists is CRITICAL whatever its score, and the finding "
+    "names the day CISA added it and the due date (a range's INFO stays INFO and names them): on "
+    "0.7.3 a vite 8.3.6 lockfile gave no vite finding, offline or after `aak update`, though CISA "
+    "had listed Vite's dev-server code execution flaw on 11 Dec 2026 with a due date of 14 Dec.",
     Severity.CRITICAL,
     Category.SUPPLY_CHAIN,
-    "Upgrade to the release the finding names as fixed on that line, re-lock, and "
+    "Upgrade to the release the finding names as fixed on that line (for a finding naming "
+    "several advisories, the release it names as fixing them all), re-lock, and "
     "rebuild the environment or image; for a manifest range, raise its lower bound past "
     "the fix. Where the finding says the fix is on a date line npm has deprecated, take a "
     "current SemVer release instead. Where the advisory lists no fixed release, remove or replace the package, "
@@ -25477,21 +26998,36 @@ _r(
         "releases is one INFO finding naming at most five advisories, and none when a "
         "lockfile in the same directory resolves the package. A PYSEC record and its "
         "GHSA twin are one advisory, reported under the GHSA id; two GHSA records are "
-        "never merged. Where another rule reports every CVE id of the advisory on the same "
-        "line of the same file at or above this finding's severity, as most version pins "
-        "do, only that rule's finding is kept; an advisory without a CVE id is always "
-        "reported. A lockfile is read for its "
-        "first 64 distinct releases of a package. NVD's records are read by `aak update` "
+        "never merged. Where another rule reports every CVE id of an advisory on the same "
+        "line of the same file at or above the level the finding carries for it, as most "
+        "version pins do, the advisory leaves the finding, which then carries the highest "
+        "level among the advisories left and is dropped when none is; an advisory with no "
+        "CVE id leaves only for a rule that names its GHSA id. A lockfile is read for its "
+        "first 64 distinct releases of a package, each affected one a finding. The release "
+        "that fixes every advisory a finding names is looked for in at most 8 steps up from "
+        "their highest fix, each step past a release an advisory lists, as `aak fix` looks; "
+        "past that the finding says none was found. NVD's records are read by `aak update` "
         "for the last 120 days of modifications (`--nvd-days`), and each run's entries "
         "replace the last run's, so a record last modified before that window leaves the "
         "feed. A record names a package only through its CNA's `pkg:pypi`, `pkg:npm`, `pkg:golang`, "
         "`pkg:cargo`, `pkg:maven`, `pkg:nuget`, `pkg:gem`, `pkg:composer` or `pkg:swift` packageURL, "
         "a PyPI, npm, Maven Central, NuGet, RubyGems or Packagist "
         "`collectionURL` (a package's own page, or the registry's "
-        "root with a `packageName`, which must agree with a page's name), or a row of the "
+        "root with a `packageName`, which must agree with a page's name), a row of the "
         "reviewed `data/cna_package_map.json` matching its repository or its vendor and "
-        "product (four rows on 2 Nov 2026), never through a name alone; one that maps to "
-        "none of these is dropped and counted. A CNA version written "
+        "product (eleven rows on 12 Dec 2026; every matching row maps), or, during `aak update` "
+        "and for a record of GitHub's CNA alone, the one npm or PyPI package whose own "
+        "metadata names the repository `github.com/<vendor>/<product>`, at its root, and has a "
+        "release in the record's range, among npm's and PyPI's packages of the product's name "
+        "and the first five of npm's search results (250 read) that link the repository; "
+        "several such packages, one that names a folder of the repository (npm's "
+        "`repository.directory`) unless it alone is named as the record's product and so is its "
+        "folder (npm's `vite` in `packages/vite`), or more search hits than five map nothing and "
+        "are printed for review. That lookup skips a CVE OSV lists, asks one request a second about "
+        "at most 100 repositories an update (`--registry-lookups`), reads no answer over 10,000,000 "
+        "bytes (an npm package document over it is read as npm's abbreviated document and "
+        "`/<name>/latest`, each under the same cap) and keeps each answer 30 days. Nothing maps through a name alone; a record that "
+        "maps to none of these is dropped and counted. A CNA version written "
         "as text is read in GitHub's advisory grammar (`< 0.5.0`, `>= 2.2.0, < 3.0.1`, one "
         "lower and one upper bound at most, or `= x` alone), and `> x` only on npm, where "
         "semver has a first version after x. NVD's CPE data, other text, a "
@@ -25505,9 +27041,15 @@ _r(
         "the `@modelcontextprotocol` npm scope, the MCP SDKs' Maven group, NuGet ids and Swift "
         "repository, Spring AI's "
         "Maven group and Semantic Kernel's NuGet ids, and a reviewed list of packages earlier copies held, "
-        "within 2.5 MB, so an advisory for any other package, or one published after the release, "
-        "is not known; a feed over 60 MB keeps only HIGH and CRITICAL "
-        "records and says so. `.egg-info` installs, `node_modules`, conda metadata and "
+        "within 2.5 MB, plus every advisory entry CISA's Known Exploited Vulnerabilities catalog "
+        "lists, in any package (that entry alone, not the package's other advisories), so an advisory "
+        "for any other package, or one published after the release, is not known; a feed over 60 MB "
+        "keeps only HIGH and CRITICAL records and the KEV-listed ones, and says so. KEV is read from "
+        "the copy of CISA's catalog `aak update` caches beside the feed (`kev.json`), else the one "
+        "bundled with the release, matched by CVE id and by the GHSA ids CISA's notes name, so a "
+        "flaw CISA added after that copy was read keeps its own severity unless NVD's entry carries "
+        "NVD's own `cisaExploitAdd`; with no readable copy the scan files one INFO note and every "
+        "advisory keeps its own severity. `.egg-info` installs, `node_modules`, conda metadata and "
         "image layers are not read. A manifest over 2 MB (a pom.xml, Gradle build file, .csproj or "
         ".props file included) or a lockfile over 32 MiB is not read."
     ),
@@ -25527,8 +27069,9 @@ _r(
     "and a product. The advisory feed now maps such records through reviewed launch "
     "rows, each naming how the project's own repository says to start the software, "
     "and this rule matches them against what a project starts. The finding carries the "
-    "record's severity for a launch that names a release in its range, and is MEDIUM for "
-    "one whose release could not be read.",
+    "record's severity for a launch that names a release in its range, CRITICAL when CISA's "
+    "Known Exploited Vulnerabilities catalog lists the record, and is MEDIUM for one whose "
+    "release could not be read; either names CISA's dates for a listed record.",
     Severity.CRITICAL,
     Category.SUPPLY_CHAIN,
     "Pin the launch to a release outside the advisory's range (the fix the finding "
@@ -25568,7 +27111,8 @@ _r(
         "another rule reports every CVE id of the advisory on the same line of the same "
         "file at or above this finding's severity, only that rule's finding is kept. Without "
         "`aak update` the launch entries are those in the copy bundled with the release, read "
-        "from NVD at a release cut, so a record published after the release is not known."
+        "from NVD at a release cut, so a record published after the release is not known. KEV is "
+        "read as AAK-KNOWN-VULN-001 reads it, from the cached or bundled copy of CISA's catalog."
         + _MCP_ANY_FILES
         + " A file over 2 MB is not read."
     ),
@@ -25584,14 +27128,16 @@ _r(
     "(`@bytebase/dbhub`), a database MCP server usually started as `npx -y @bytebase/dbhub`, "
     "let MySQL and MariaDB comment syntax past its read-only SQL validation below 0.22.6 "
     "(GHSA-j656-3hf2-fvjc, 2 Nov 2026), and AAK-KNOWN-VULN-001 could not judge that launch: "
-    "it names no release. The finding carries the advisory's severity when every release the "
+    "it names no release. One finding per launch names every advisory whose affected releases "
+    "it admits and carries the highest level among them. An advisory counts at its own severity when every release the "
     "launch can fetch is affected (the advisory names no end, or a range admits only affected "
-    "releases), and MEDIUM when the advisory names a fix, since the newest release may be the "
-    "fixed one; the scan then reports the launch once, standing AAK-SUPPLY-001 and AAK-MCP-007 "
+    "releases), CRITICAL then when CISA's Known Exploited Vulnerabilities catalog lists the "
+    "advisory, and MEDIUM when the advisory names a fix, since the newest release may be the "
+    "fixed one, naming CISA's dates for a listed advisory either way; the scan then reports the launch once, standing AAK-SUPPLY-001 and AAK-MCP-007 "
     "down on it. A launch pinned to one release is AAK-KNOWN-VULN-001's.",
     Severity.MEDIUM,
     Category.SUPPLY_CHAIN,
-    "Pin the launch to a release outside the advisory's range, the fix the finding names or "
+    "Pin the launch to a release outside the range of every advisory the finding names, the fix it names or "
     "later (`npx -y @bytebase/dbhub@0.22.6`, `uvx pkg==1.2.3`, `dnx Some.Server@1.2.3 --yes`), "
     "and restart the server. Then "
     "run `aak scan --include-user-config` to check whether npx or uv already cached an "
@@ -25619,12 +27165,14 @@ _r(
         "(`.config/dotnet-tools.json`), whose version dnx then runs, pins the package: the manifest "
         "is not read. The rule reports what the launch could run, not what it ran: "
         "it does not know the registry's newest release, so an advisory fixed long ago is still "
-        "reported, at MEDIUM. One finding per launch and advisory; where another rule reports every "
-        "CVE id of the advisory on the same line of the same file at or above this finding's "
-        "severity, only that rule's finding is kept. AAK-SUPPLY-001 and AAK-MCP-007 stand down only "
+        "reported, at MEDIUM. One finding per launch, naming every advisory; where another rule "
+        "reports every CVE id of an advisory on the same line of the same file at or above the "
+        "level the finding carries for it, the advisory leaves the finding, which is dropped when "
+        "it names none. AAK-SUPPLY-001 and AAK-MCP-007 stand down only "
         "on a launch of a server in a top-level `mcpServers` or `servers` map. Without `aak update` "
         "the feed is the copy bundled with the release, which keeps only the agent and MCP lane "
-        "AAK-KNOWN-VULN-001 describes, so a launch of any other package is not judged. A config over 2 MB "
+        "AAK-KNOWN-VULN-001 describes, and the KEV-listed advisories of any package, so a launch of "
+        "any other package is not judged; KEV is read as AAK-KNOWN-VULN-001 reads it. A config over 2 MB "
         "is not read."
     ),
 )
@@ -25693,19 +27241,31 @@ _r(
     "(`runtime:` in app.yaml or serverless.yml) or an MCP server's launcher path "
     "names a runtime release that an advisory in AAK's bundled advisory file covers: "
     "below the fixed release on its line, or on a line that got no fixed release. "
+    "An `engines.node` range says which releases a package accepts, not which one "
+    "runs: it takes the advisory's severity only when the advisory reaches every "
+    "release the range admits (an exact version, or a range that admits nothing at or "
+    "past the fix, such as `<22.15` or `^20.19.0`), and is LOW when its lowest release "
+    "is affected but it also admits one that "
+    "carries the fix, a floor that admits affected releases rather than an affected "
+    "runtime the project pins. "
     "PHP2Shell (CVE-2026-109618 and CVE-2026-109619, remote code execution, fixed in "
     "PHP 8.2.35, 8.3.36, 8.4.27 and 8.5.12) and CVE-2026-111497 (an out-of-bounds "
     "write in the Brotli decoder Node.js bundles, fixed in 22.23.4, 24.22.1 and "
     "26.12.1 only) are in CISA's Known Exploited Vulnerabilities catalog. Node.js's "
     "security release of 11 Nov 2026 (16 CVEs, seven rated high, in HTTP/2, HTTPS and "
-    "TLS) is in the file too, fixed in 22.23.5, 24.22.3 and 26.13.1. No dependency "
-    "pin sees them: the version that matters is the interpreter an MCP server runs on.",
+    "TLS) is in the file too, fixed in 22.23.5, 24.22.3 and 26.13.1, and so is its "
+    "release of 9 Dec 2026 (17 CVEs, four rated high, in HTTP/2, TLS and crypto), fixed "
+    "in 22.24.0, 24.24.0 and 26.15.0. No dependency pin sees them: the version that "
+    "matters is the interpreter an MCP server runs on.",
     Severity.CRITICAL,
     Category.SUPPLY_CHAIN,
-    "Move to the fixed release on the same line (PHP 8.4.27, Node.js 24.22.3 and so "
+    "Move to the fixed release on the same line (PHP 8.4.27, Node.js 24.24.0 and so "
     "on) or to a supported line that has one, and pin the full version (or the image "
     "digest) so the next fix is a visible change. An end-of-life line gets no fix: "
-    "upgrade the line. Rebuild images after changing the base.",
+    "upgrade the line. Rebuild images after changing the base. For an `engines.node` "
+    "floor, raise it to the fixed release on each line it admits "
+    "(`^22.24.0 || ^24.24.0 || >=26.15.0`) and pin the runtime that runs in "
+    "`.nvmrc` or the image tag.",
     sarif_name="RuntimeBelowAdvisoryFix",
     cve_references=[
         "CVE-2026-109618", "CVE-2026-109619", "CVE-2026-111497",
@@ -25714,6 +27274,12 @@ _r(
         "CVE-2026-123863", "CVE-2026-123864", "CVE-2026-123865", "CVE-2026-123866",
         "CVE-2026-123867", "CVE-2026-123868", "CVE-2026-123871", "CVE-2026-123872",
         "CVE-2026-123874", "CVE-2026-123875", "CVE-2026-123877", "CVE-2026-126051",
+        # Node.js, 9 Dec 2026 security release (NODEJS-SEC-2026-12-09 in the advisory file).
+        "CVE-2026-143941", "CVE-2026-143942", "CVE-2026-143943", "CVE-2026-143948",
+        "CVE-2026-143884", "CVE-2026-143936", "CVE-2026-144275", "CVE-2026-143937",
+        "CVE-2026-143938", "CVE-2026-143940", "CVE-2026-143946", "CVE-2026-144276",
+        "CVE-2026-144277", "CVE-2026-143947", "CVE-2026-143949", "CVE-2026-144283",
+        "CVE-2026-123873",
     ],
     owasp_mcp_references=["MCP04:2025"],
     owasp_agentic_references=["ASI04", "ASI05"],
@@ -25727,8 +27293,9 @@ _r(
         "Nov 2026 security release as one entry, NODEJS-SEC-2026-11-11, its 16 CVEs as "
         "aliases, with no first affected release, since Node.js says end-of-life versions "
         "are always affected, and HIGH for every line, though three high CVEs reach only "
-        "24.x and 26.x) and no Python advisory, so a Python runtime is read and reported "
-        "by nothing today. A "
+        "24.x and 26.x; the 9 Dec 2026 release the same way, NODEJS-SEC-2026-12-09, its "
+        "17 CVEs as aliases, HIGH, each fixed line carrying a high one) and no Python "
+        "advisory, so a Python runtime is read and reported by nothing today. A "
         "release is judged against the fixed release on its line (the major for Node.js, "
         "major.minor for PHP and Python); a line with no fixed release is affected when "
         "it is older than the newest fixed line, and a newer line is taken to carry the "
@@ -25737,13 +27304,24 @@ _r(
         "`public.ecr.aws/docker/library`), with global `ARG` defaults filled in; an image "
         "pinned by digest alone, a stage built from another, and other publishers' images "
         "(`bitnami/node`) are not judged. Reads `.nvmrc` and `.node-version` (first line), "
-        "`.python-version` and `.tool-versions` (every version listed), `engines.node`, "
-        "judged at the lowest release the range admits, which says what the package "
-        "supports and not what runs, `runtime:` in app.yaml and serverless.yml (a line "
+        "`.python-version` and `.tool-versions` (every version listed; its `uv` and `pnpm` "
+        "entries are AAK-RUNTIME-ADV-004's), `engines.node` (see below), "
+        "`runtime:` in app.yaml and serverless.yml (a line "
         "with no fix is reported, a managed line with one is AAK-RUNTIME-ADV-002), and an "
         "MCP server's `command` or argument under an nvm, asdf, mise, Volta, fnm, n, pyenv "
-        "or Homebrew Cellar path that carries a version. Reports one finding per "
-        "declaration, at the most severe advisory's severity (CRITICAL for a KEV entry). "
+        "or Homebrew Cellar path that carries a version. package.json's `volta.node` and "
+        "`devEngines.runtime`, composer.json's `require.php` and `requires-python` are not "
+        "read, so the rule reads no PHP or Python range. `engines.node` says what the "
+        "package supports, not what runs, and is judged where an advisory reaches the "
+        "lowest release the range admits: at that advisory's severity when it reaches "
+        "every release the range admits (each span checked at its lowest release and at "
+        "every fix, first affected release and line start the advisory names inside it), "
+        "and LOW when the range also admits a release that carries the fix, naming the "
+        "fixed releases it admits; a range whose lowest release no advisory reaches is not "
+        "reported, though a later line it admits may be affected (`>=22.24.0` admits "
+        "24.0.0). Reports one finding per "
+        "declaration, at the most severe advisory's severity (CRITICAL for a KEV entry; "
+        "for `engines.node`, of the advisories that reach every release it admits). "
         "A `FROM` reference that runs past 1,024 characters with its `ARG`s filled in is "
         "not judged, and a value repeated on one line is judged once. A file over 1 MB is "
         "not read."
@@ -25752,18 +27330,23 @@ _r(
 
 _r(
     "AAK-RUNTIME-ADV-002",
-    "Runtime named by a floating tag on a line an advisory fixed",
+    "Runtime or tool named by a floating tag or version on a line an advisory fixed",
     "A Dockerfile `FROM`, a version file or a managed runtime names a Node.js, PHP or "
     "Python runtime that an advisory in AAK's bundled advisory file covers without "
     "naming a release: a floating tag (`node:24`, `php:8`, `latest`, `lts`), a line "
     "number in a version file, or a platform runtime such as App Engine's `nodejs22`, "
-    "where the platform picks the patch. Whether it already runs the fixed release "
-    "cannot be told from the file.",
+    "where the platform picks the patch. The same goes for uv and pnpm, read where "
+    "AAK-RUNTIME-ADV-004 reads them: `ghcr.io/astral-sh/uv:0.13` or `:latest`, "
+    "uv's unversioned installer script, an `astral-sh/setup-uv` step with no `version` "
+    "or with `latest` or a range it resolves to its newest match when the job runs, "
+    "`pnpm 12` in `.tool-versions`. Whether it already runs the fixed release cannot "
+    "be told from the file.",
     Severity.INFO,
     Category.SUPPLY_CHAIN,
-    "Pin a full version (`node:24.22.3-slim`) or an image digest so the release you run "
-    "is the one you reviewed. For a managed runtime, confirm in the platform's release "
-    "notes that it runs the fixed release.",
+    "Pin a full version (`node:24.24.0-slim`, `ghcr.io/astral-sh/uv:0.13.10`, setup-uv's "
+    "`version: 0.13.10`) or an image digest so the release you run is the one you "
+    "reviewed. For a managed runtime, confirm in the platform's release notes that it "
+    "runs the fixed release.",
     sarif_name="RuntimeFloatingTagUnjudged",
     cve_references=[
         "CVE-2026-109618", "CVE-2026-109619", "CVE-2026-111497",
@@ -25772,6 +27355,12 @@ _r(
         "CVE-2026-123863", "CVE-2026-123864", "CVE-2026-123865", "CVE-2026-123866",
         "CVE-2026-123867", "CVE-2026-123868", "CVE-2026-123871", "CVE-2026-123872",
         "CVE-2026-123874", "CVE-2026-123875", "CVE-2026-123877", "CVE-2026-126051",
+        # Node.js, 9 Dec 2026 security release (NODEJS-SEC-2026-12-09 in the advisory file).
+        "CVE-2026-143941", "CVE-2026-143942", "CVE-2026-143943", "CVE-2026-143948",
+        "CVE-2026-143884", "CVE-2026-143936", "CVE-2026-144275", "CVE-2026-143937",
+        "CVE-2026-143938", "CVE-2026-143940", "CVE-2026-143946", "CVE-2026-144276",
+        "CVE-2026-144277", "CVE-2026-143947", "CVE-2026-143949", "CVE-2026-144283",
+        "CVE-2026-123873",
     ],
     owasp_mcp_references=["MCP04:2025"],
     owasp_agentic_references=["ASI04"],
@@ -25780,8 +27369,13 @@ _r(
         "Reported only for a runtime some advisory in the advisory file covers, and only "
         "when the line it names has a fixed release, or it names no line at all (`latest`, "
         "`lts`, no tag, a major PHP tag such as `php:8`); a floating name on a line with "
-        "no fix is AAK-RUNTIME-ADV-001. It reads the same files as AAK-RUNTIME-ADV-001, "
-        "and an image pinned by digest is not reported."
+        "no fix is AAK-RUNTIME-ADV-001. It reads the same files as AAK-RUNTIME-ADV-001 "
+        "and, for uv and pnpm, AAK-RUNTIME-ADV-004; an image pinned by digest is not "
+        "reported. A range a setup action resolves to its newest match is not reported "
+        "when no release it admits is one an advisory covers, and is "
+        "AAK-RUNTIME-ADV-004's when every one is (judged at its lowest release and at "
+        "each fix and line start the advisory names inside it); a uv image tag that "
+        "names one commit's build (`sha-<hex>`) is not judged."
     ),
 )
 
@@ -25815,6 +27409,204 @@ _r(
         "lockfile that resolves one release more than once is reported once, at its first "
         "entry. A manifest over 2 MB or a lockfile over 32 MiB is not read."
     ),
+)
+
+_r(
+    "AAK-RUNTIME-ADV-004",
+    "Declared uv or pnpm release below the fixed release an advisory names",
+    "A file that says which uv or pnpm a project, its image or its CI runs names a "
+    "release that an advisory in AAK's bundled advisory file covers, below its fix. uv "
+    "before 0.13.4 (GHSA-hq85-5cpj-mr62, CVE-2026-119327) verifies TLS against a "
+    "bundled root store that trusts emSign ECC Root CA - G3, and eight revoked "
+    "intermediate CAs under it have compromised keys, so a holder of one can pass as "
+    "any index or host uv connects to. uv from 0.1.29 below 0.13.10 "
+    "(GHSA-vjvj-3m3f-fgmm, CVE-2026-149508) extracts a ZIP member that uses a data "
+    "descriptor to the end of its compressed data, where Python's zipfile stops at the "
+    "smaller size the central directory gives, so a crafted package can install code "
+    "that pip, or a review done with zipfile, never sees. pnpm from 12.0.0 below 12.10.0 "
+    "(GHSA-jg5c-8mvg-5wph, CVE-2026-145650) copies a dependency manifest's `version` "
+    "into the global virtual store's path unchecked, so with that store on, a fresh "
+    "install of an attacker's package writes or overwrites files outside the store. "
+    "No dependency pin sees any of them: the release that matters is the tool that builds "
+    "the agent's environment.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Move uv to 0.13.10 or later and pnpm to 12.10.0 or later, and pin the full release "
+    "where it is set (`.tool-versions`, mise.toml, `packageManager`, the setup action's "
+    "`version:`, the uv image's tag or digest), so the next fix is a visible change. "
+    "Until pnpm is upgraded, keep the global virtual store off (`virtualStoreType: "
+    "project`, the default for project installs).",
+    sarif_name="ToolBelowAdvisoryFix",
+    cve_references=["CVE-2026-119327", "CVE-2026-149508", "CVE-2026-145650"],
+    owasp_mcp_references=["MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI05"],
+    adversa_references=["ADV-SUPPLY-04"],
+    limitations=(
+        "Judges uv and pnpm against `data/runtime_advisories.json`, or a copy at "
+        "`~/.agent-audit-kit/runtime_advisories.json`, read first; a scan never fetches "
+        "it. For uv it reads `uv` in `.tool-versions`; `uv` under `[tools]` in mise.toml "
+        "and .mise.toml (a version, a list, or a table's `version`); `required-version` in "
+        "uv.toml and in pyproject.toml's `[tool.uv]`, judged at the lowest release the "
+        "PEP 440 specifier admits, which says which uv may run, not which does; in a "
+        "Dockerfile or Containerfile, the `ghcr.io/astral-sh/uv` image a `FROM`, a "
+        "`COPY --from=` or a `RUN --mount=from=` names (global `ARG` defaults filled in), "
+        "`pip install uv==X` in a `RUN` (pip, pip3, pip3.N, pipx, `python -m pip`) and "
+        "uv's installer script in a `RUN` or `ADD` (`astral.sh/uv/X.Y.Z/install.sh`); and "
+        "the `version` input of an `astral-sh/setup-uv` step in a `.github/workflows/` "
+        "file. An image tag `X.Y.Z` or `X.Y.Z-<variant>` names a release; `X.Y` and "
+        "`X.Y-<variant>` name a line, which AAK-RUNTIME-ADV-002 reports when the line has "
+        "a fix; `latest`, `debian`, `alpine`, `python3.12-alpine` and the other variant "
+        "tags name none (AAK-RUNTIME-ADV-002), and a `sha-<hex>` build or an image pinned "
+        "by digest alone is not judged. A setup-uv step with no `version` and no "
+        "`version-file` installs the newest release, or a `required-version` this rule "
+        "reads where it is, and is AAK-RUNTIME-ADV-002's, as are `latest` and a range "
+        "setup-uv resolves to its newest match, unless every release the range admits is "
+        "below the fix, which this rule reports, or none is, which neither rule reports (a "
+        "range is judged at its lowest release and at each fix and line start the advisory "
+        "names inside it); `resolution-strategy: lowest` is judged at "
+        "the range's lowest release, and `version-file` or an expression is not read. For "
+        "pnpm it reads package.json's `packageManager` (`pnpm@X`, with or without a "
+        "`+sha512.` hash), `engines.pnpm` and a pnpm `devEngines.packageManager`'s "
+        "`version`, each at the lowest release it admits, and `volta.pnpm`; `pnpm` in "
+        "`.tool-versions` and mise.toml; and the `version` of a `pnpm/action-setup` step (a "
+        "range judged as setup-uv's is), which with none takes `packageManager` or "
+        "`devEngines.packageManager`. An exact `uv==X` "
+        "in requirements, pyproject.toml's dependencies or a lockfile, and pnpm as an npm "
+        "dependency, are not read here: they are AAK-KNOWN-VULN-001's after `aak update` "
+        "(for pnpm, an update whose NVD window covers CVE-2026-145650, since OSV gives it "
+        "only as a git range). Severity: a finding takes the highest level among the "
+        "advisories its release is below. uv's ZIP advisory is HIGH, NVD's CNA's level "
+        "(CVSS 3.1 8.8 from VulnCheck; GitHub's advisory rates it low and gives no score), "
+        "whatever uv's settings. uv's bundled-root advisory is CRITICAL (CVSS 4.0 9.1, "
+        "GitHub's), and MEDIUM, not silent, where uv is set to verify against another "
+        "store, which the advisory does not cover and which may hold the same root: "
+        "`system-certs = true`, or `native-tls = true` with `system-certs` unset, in the "
+        "uv.toml found from the declaring file's folder up to the scan root (the first "
+        "folder with a uv.toml, or a pyproject.toml with `[tool.uv]`, ends the walk, as "
+        "uv's does), or `UV_SYSTEM_CERTS` or `UV_NATIVE_TLS` set true, or `SSL_CERT_FILE` "
+        "or `SSL_CERT_DIR` set, in the declaring Dockerfile stage's `ENV` or a workflow's "
+        "or its job's `env:`. GitHub and VulnCheck, NVD's CNA for CVE-2026-145650, score "
+        "the pnpm flaw 10.0 (CVSS 3.1, and CVSS 4.0 from VulnCheck) with vectors that leave "
+        "out its precondition, the global virtual store, which is off by default for "
+        "project installs; AAK reports it HIGH where the project turns that store on "
+        "(`virtualStoreType: global`, or `enableGlobalVirtualStore: true` with no "
+        "`virtualStoreType`, in the first pnpm-workspace.yaml from the declaring file's "
+        "folder up; `enable-global-virtual-store=true` in a .npmrc on the way, the GHSA's "
+        "spelling, though pnpm's settings page says pnpm 11 and later read only auth, "
+        "registry, TLS, proxy and local-address settings there; "
+        "`PNPM_CONFIG_VIRTUAL_STORE_TYPE=global` in the file's environment) and MEDIUM "
+        "where nothing read does. Not read: a uv or pnpm setting in the user's or the "
+        "system's config, on a command line (`--system-certs`, `--config-file`), in the "
+        "runner's or a step's environment, or in a `.env` file; `nodeLinker: hoisted`, "
+        "which writes no virtual store; `pnpm add -g`, which uses the global store by "
+        "default; a reusable workflow or a composite action's steps. A Dockerfile stage's "
+        "`ENV` counts wherever it sits in the stage. A setup step's `version` is judged as "
+        "YAML reads it, since that is what GitHub passes the action: an unquoted `12.10` "
+        "is the number 12.1, which installs a 12.1 release, and the evidence says so. Its "
+        "`version:` line is looked for in the 60 lines after the step's `uses:`; past them "
+        "the finding sits on the `uses:` line and carries no such note. A file over 1 MB "
+        "is not read."
+    ),
+)
+
+# ---------------------------------------------------------------------------
+# 2026-12-11: the installed release of an MCP host, LM Studio first, judged
+# against data/host_advisories.json (host_versions.py). Read only under
+# `aak scan --machine` and `--include-user-config`: the app ships from
+# lmstudio.ai and no registry, so no project declares it for a pin to read.
+# ---------------------------------------------------------------------------
+
+_LMSTUDIO_READS = (
+    "Runs only under `aak scan --machine` and `aak scan --include-user-config`; a project "
+    "scan reads none of these files, even copies committed to the project. Reads the "
+    "version an installed LM Studio records in two places: the app bundle's "
+    "`Contents/Info.plist` (`CFBundleShortVersionString`, written `0.4.28+2` by a 0.4 "
+    "release) at `/Applications/LM Studio.app`, read under `--machine` only since it is "
+    "machine-wide, and at `~/Applications/LM Studio.app`; and, when no bundle's version is "
+    "read, `~/.lmstudio/.internal/historical-version-info.json`, the version LM Studio "
+    "recorded when it ran (the `lmstudio` entry of `targetHistories`, else the older "
+    "top-level `lastRecorderdAppVersion` and `lastRecordedAppBuildVersion`). That record is "
+    "the only source on Windows and Linux, where AAK has confirmed no file the installer "
+    "writes the version into: an AppImage, a Windows install folder or a `.deb` package is "
+    "not read, a release installed since LM Studio last ran is not seen, and a record left "
+    "behind by an uninstall is still judged. A bundle anywhere else is not read, nor a home "
+    "moved through `~/.lmstudio-home-pointer`, nor `app-install-location.json`. The headless "
+    "llmster daemon's entry (`daemon`) is not judged: no fixed llmster release is published. "
+    "A version is read as `X.Y.Z` with an optional build number after `+` or `-`; any other "
+    "shape is not judged and is reported by AAK-MCP-HOST-VERSION-001. Neither advisory "
+    "names a first affected release, so every release below the fix is reported, those from "
+    "before LM Studio read MCP servers included. A file over 1 MB is not read."
+)
+
+_r(
+    "AAK-LMSTUDIO-CVE-2026-133995-001",
+    "LM Studio below 0.4.16 installed on this machine (CVE-2026-133995, MCP tool schema code injection)",
+    "`aak scan --machine` (or `--include-user-config`) found an installed LM Studio below "
+    "0.4.16. LM Studio is an MCP host: it runs the servers `~/.lmstudio/mcp.json` lists. "
+    "ZDI-26-1121 (CVE-2026-133995, CVSS 3.0 9.8, published 24 Nov 2026) reports that it "
+    "generates code from an MCP server's tool schema without validating the schema, so a "
+    "server that offers a crafted schema runs code on the machine, with no authentication "
+    "needed. ZDI says it is fixed in LM Studio 0.4.16. No dependency pin sees it: the app "
+    "ships from lmstudio.ai and no registry, so no project declares it.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Update LM Studio to 0.4.16 or later, through its own updater or "
+    "https://lmstudio.ai/download, and restart it. Until then, connect it only to MCP "
+    "servers you run and trust: the code arrives in a server's tool schema.",
+    sarif_name="LmStudioToolSchemaCodeInjection",
+    cve_references=["CVE-2026-133995"],
+    owasp_mcp_references=["MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI05"],
+    adversa_references=["ADV-SUPPLY-04"],
+    incident_references=["ZDI-26-1121"],
+    limitations=_LMSTUDIO_READS,
+)
+
+_r(
+    "AAK-LMSTUDIO-CVE-2026-119979-001",
+    "LM Studio below 0.4.22+1 installed on this machine (CVE-2026-119979, model downloader path traversal)",
+    "`aak scan --machine` (or `--include-user-config`) found an installed LM Studio below "
+    "0.4.22+1 (0.4.22 Build 1). CVE-2026-119979 (CVSS 3.1 8.8, published 30 Oct 2026 by "
+    "VulnCheck): the model downloader's `resolveDownloadRequest` writes files outside the "
+    "models folder when a file name climbs out with backslashes, so a crafted model "
+    "repository can plant a plugin's `manifest.json`, `install-state.json` and "
+    "`mcp-bridge-config.json` that run the attacker's Python every time LM Studio starts. An "
+    "installed 0.4.22 whose build number AAK did not read is judged affected, and its "
+    "finding says so. No dependency pin sees it: the app ships from lmstudio.ai and no "
+    "registry.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Update LM Studio to 0.4.22+1 or later, through its own updater or "
+    "https://lmstudio.ai/download. Then look in `~/.lmstudio/extensions/plugins/` for a "
+    "plugin you did not install and remove it: the update stops new ones being planted, "
+    "and does not remove one already there.",
+    sarif_name="LmStudioModelDownloaderPathTraversal",
+    cve_references=["CVE-2026-119979"],
+    owasp_mcp_references=["MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI05"],
+    adversa_references=["ADV-SUPPLY-04"],
+    limitations=_LMSTUDIO_READS,
+)
+
+_r(
+    "AAK-MCP-HOST-VERSION-001",
+    "MCP host installed on this machine, but its version was not read",
+    "`aak scan --machine` (or `--include-user-config`) found an MCP host whose installed "
+    "release AAK judges against host advisories (LM Studio today: its `~/.lmstudio/mcp.json`, "
+    "its app bundle or its launch record is there) but read no version for it. The bundle's "
+    "`Info.plist` or the launch record is missing, could not be parsed, has no version, or "
+    "holds one in a shape AAK does not read. The host's advisory rules (the "
+    "`AAK-LMSTUDIO-CVE-*` rules for LM Studio) are then not judged, so an affected install "
+    "would go unreported. The finding names the file that showed the host is there, why no "
+    "version was read and each advisory it could not judge; AAK never guesses a version.",
+    Severity.INFO,
+    Category.SUPPLY_CHAIN,
+    "Check the installed version in the app itself against the advisories the finding names, "
+    "and update it if it is older than their fixes. LM Studio records its version in "
+    "`~/.lmstudio/.internal/historical-version-info.json` when it runs, which the next scan "
+    "reads.",
+    sarif_name="McpHostVersionNotRead",
+    limitations=_LMSTUDIO_READS,
 )
 
 # ---------------------------------------------------------------------------
@@ -26493,7 +28285,7 @@ _r(
 
 _r(
     "AAK-MCP-ATLASSIAN-CVE-2026-124503-001",
-    "mcp-atlassian 0.22.0 to 0.24.0: the attachment upload guard is the working directory, so a wide one passes any file",
+    "mcp-atlassian from 0.3.1 below 0.24.1: flaws 0.24.1 fixed, among them an upload guard bounded by the working directory and project filters most tools skip",
     "MCP Atlassian (`mcp-atlassian`, sooperset/mcp-atlassian) 0.22.0 confined the source "
     "path of the Confluence and Jira attachment uploads with `validate_safe_path`, but "
     "the guard's boundary is the process's working directory. A server on the SSE or "
@@ -26508,7 +28300,23 @@ _r(
     "0.22.0 to 0.24.0, and 0.24.1 confines file paths to `MCP_ATLASSIAN_FILES_DIR`, or "
     "on a remote transport to `~/.mcp-atlassian/files`, and refuses a filesystem root or "
     "home directory. The project's image sets `WORKDIR /app`, which holds, and it treats "
-    "stdio reads of local files as intended.",
+    "stdio reads of local files as intended. Eleven records of 15 December fixed in the same "
+    "release joined the rule, each from the first release whose sdist ships its code: "
+    "JIRA_PROJECTS_FILTER and CONFLUENCE_SPACES_FILTER enforced by search and "
+    "jira_get_issue alone (CVE-2026-152975, CVSS 3.1 8.1, from 0.3.1); attachment downloads "
+    "that reuse the Atlassian session for an off-origin URL and keep secret headers across "
+    "redirects (CVE-2026-152962, 7.5, from 0.4.0); a non-numeric link id in "
+    "jira_remove_issue_link (CVE-2026-152977, 6.5, from 0.7.0); lowercase secret headers "
+    "logged unmasked at DEBUG (CVE-2026-152961, 2.5, from 0.11.3); the ProForma API "
+    "following redirects past the SSRF guard (CVE-2026-152964, 5.3, from 0.13.1); NAT64 "
+    "addresses past the SSRF guard (CVE-2026-152978, 4.9, from 0.17.0); X-Atlassian-*-Url "
+    "and token header strings taken as authentication (CVE-2026-152966, 7.2, from 0.22.0); "
+    "`) OR (` escaping the JQL and CQL filter wrapper (CVE-2026-152976, 6.5, from 0.22.0); "
+    "the SSRF pinning adapter trusting a header host rebound after validation "
+    "(CVE-2026-152963, 7.1, from 0.22.1); allowlisted header URLs skipping the non-global "
+    "address check in external-auth mode (CVE-2026-152965, 5.9, from 0.23.0); and the SSE "
+    "message endpoint answering other methods and sub-paths (CVE-2026-152951, 4.8, from "
+    "0.23.1). A finding names only the records the stated release has.",
     Severity.HIGH,
     Category.SUPPLY_CHAIN,
     "Upgrade `mcp-atlassian` to 0.24.1 or later and pin it, and on an SSE or "
@@ -26516,22 +28324,29 @@ _r(
     "Until you upgrade, start a remote server from a dedicated, empty working directory "
     "(`WorkingDirectory=` in a systemd unit), never `/` or a home directory.",
     sarif_name="McpAtlassianUploadGuardWorkingDirectory",
-    cve_references=["CVE-2026-124503"],
+    cve_references=["CVE-2026-124503", "CVE-2026-152975", "CVE-2026-152962", "CVE-2026-152977",
+                    "CVE-2026-152961", "CVE-2026-152964", "CVE-2026-152978", "CVE-2026-152966",
+                    "CVE-2026-152976", "CVE-2026-152963", "CVE-2026-152965", "CVE-2026-152951"],
     owasp_mcp_references=["MCP05:2025", "MCP04:2025"],
     owasp_agentic_references=["ASI02", "ASI04"],
     adversa_references=["ADV-INJECT-06"],
     limitations=(
-        "Reads `mcp-atlassian` from 0.22.0 below 0.24.1 where a requirements*.txt entry at "
+        "Reads `mcp-atlassian` from 0.3.1 below 0.24.1 where a requirements*.txt entry at "
         "any depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` "
         "launch in an MCP config, states the version, judging a range by the versions it "
-        "admits. `latest` is 0.24.1, fixed, so a reference that states no version is not "
-        "reported. It reads the version, not the transport or the working directory, so a "
+        "admits; CVE-2026-124503 is named from 0.22.0. `latest` was 0.24.10 on 2026-12-16, "
+        "fixed, so a reference that states no version is not reported. It reads the "
+        "version, not the transport, the filters or the working directory, so a "
         "stdio launch, which the project treats as reading local files by design, and a "
         "remote server started from a dedicated directory are reported too. The "
         "`ghcr.io/sooperset/mcp-atlassian` image is not read for this rule: it sets "
         "`WORKDIR /app`, so a container started with another working directory "
-        "(`docker run -w /`) is not reported. Releases below 0.22.0 had no upload guard at "
-        "all, which AAK-MCP-ATLASSIAN-CVE-2026-73498-001 reports. A file over 2 MB, or a "
+        "(`docker run -w /`) is not reported, and the records that joined it are not named "
+        "on an image, though the other mcp-atlassian rules' image rows report every tag "
+        "below 0.24.1. Releases below 0.22.0 had no upload guard at "
+        "all, which AAK-MCP-ATLASSIAN-CVE-2026-73498-001 reports. NVD's records of 15 "
+        "December name `pkg:pypi/mcp-atlassian`, so after `aak update` AAK-KNOWN-VULN-001 "
+        "holds them too. A file over 2 MB, or a "
         "lockfile over 32 MiB, is not read."
         " A declaration nested more than 64 levels deep in package.json, a TOML "
         "manifest or an MCP config (an MCP server more than 62) is still judged, and "
@@ -28504,7 +30319,9 @@ _r(
         "2026-11-26, so the README's `uvx mcp-server-fetch` is not reported. Releases "
         "before 2026.10.10, which check no address at all, are outside the record's range; "
         "AAK-MCP-SERVERFETCH-CVE-2026-104120-001 reports them. The `mcp/fetch` image had one tag, `latest`, on 2026-11-26 "
-        "and is not read, and npm's `mcp-server-fetch` is a security placeholder. A file "
+        "and is not read, and npm's `mcp-server-fetch` is a security placeholder. NVD's "
+        "record carries a label and no CVSS 3.x score, so AAK-KNOWN-VULN-001 reports the "
+        "same release at MEDIUM beside this finding. A file "
         "over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than "
         "64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
         "more than 62) is still judged, and reported without a line; a lockfile entry "
@@ -29425,6 +31242,84 @@ _r(
 
 
 _r(
+    "AAK-AIOSANDBOX-CVE-2026-147579-001",
+    "AIO Sandbox image up to 1.11.0: a query string ending in .json skips the API-key check, reaching file reads and a root shell (no fixed release)",
+    "AIO Sandbox (agent-infra/sandbox) is an all-in-one container for agents, with a "
+    "browser, a shell, files, VS Code Server and MCP endpoints behind one nginx gateway that "
+    "can require an API key. The gateway exempts static files by a regular expression "
+    "matched against `$request_uri`, query string included, so appending `?x=.json` to a "
+    "protected GET such as `/v1/file/download` or `/v1/shell/ws` skips the key check, and an "
+    "unauthenticated client reads any file or gets a shell as the `gem` user, which has "
+    "passwordless sudo to root (CVE-2026-147579, CVSS 3.1 9.8, CWE-288, VulnCheck). NVD "
+    "names releases through 1.11.0, the newest on 2026-12-11. The repository's issue 261 is "
+    "open, and the commits after v1.11.0 change documentation only, so there is no fixed "
+    "release.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "No release has a fix. Publish the sandbox's port to loopback only (`-p "
+    "127.0.0.1:8080:8080`, as the README does) and put your own authenticating proxy, "
+    "which does not exempt by query string, in front of any port others reach.",
+    sarif_name="AioSandboxNginxApiKeyBypass",
+    cve_references=["CVE-2026-147579"],
+    owasp_mcp_references=["MCP07:2025", "MCP05:2025"],
+    owasp_agentic_references=["ASI03", "ASI05"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        _IMAGE_PIN_LIMITATIONS + " Reads the two images the README runs, "
+        "`ghcr.io/agent-infra/sandbox` and "
+        "`enterprise-public-cn-beijing.cr.volces.com/vefaas-public/all-in-one-sandbox`, one "
+        "finding per file for each, on its first affected reference. "
+        "Tags up to and including 1.11.0 are reported, from the oldest, as NVD's record has "
+        "it; where the gateway's exemption arrives was not read. GHCR's four-part "
+        "`1.0.0.N` tags read as 1.0.0 and are reported. `latest` and an untagged reference "
+        "are reported: GHCR's `latest` was the 1.11.0 digest on 2026-12-11, and the "
+        "Volcengine tags were not read. Once a fixed release takes `latest`, that arm "
+        "reports a fixed deployment until the pin moves. GHCR's `v1` tag names no version "
+        "and is not reported, though its build predates 1.11.0. The rule reads the tag, not "
+        "whether the API key is set or the port published beyond loopback. NVD's record "
+        "names only the GitHub repository, so `aak update` adds nothing for it, measured. "
+        "`docker.io/agent-infra/sandbox` is not matched."
+    ),
+)
+
+
+_r(
+    "AAK-PASTEGUARD-CVE-2026-86998-001",
+    "PasteGuard image below 0.9.2: wildcard CORS on the provider proxy routes lets any website send requests through it and read the answers",
+    "PasteGuard (sgasser/pasteguard), a privacy proxy that masks personal data and secrets "
+    "before requests reach AI providers, ships as the GHCR image "
+    "`ghcr.io/sgasser/pasteguard`. Below 0.9.2 it answers the `/openai`, `/anthropic` and "
+    "`/codex` proxy routes with wildcard CORS, so a website the operator visits sends "
+    "requests to a PasteGuard the browser can reach and reads the answers; with "
+    "provider-key fallback on and no key from the browser, PasteGuard attaches its "
+    "configured upstream key, so the site runs billed requests, uses up the quota and "
+    "writes entries of its choosing in the provider's and PasteGuard's logs "
+    "(CVE-2026-86998, CVSS 3.1 7.6, CWE-352, CWE-942, GHSA-q94x-p9rc-q89f). Fixed in 0.9.2 "
+    "(09d052fd, PR 163). The standalone `/api/mask` endpoint is not part of it.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade the image to 0.9.2 or later and pin the tag. Until then turn provider-key "
+    "fallback off and keep PasteGuard's port off the networks your browser reaches.",
+    sarif_name="PasteguardProxyWildcardCors",
+    cve_references=["CVE-2026-86998"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-SUPPLY-04"],
+    limitations=(
+        _IMAGE_PIN_LIMITATIONS + " Tags below 0.9.2 are reported, from 0.1.0, the oldest on "
+        "GHCR, as GitHub's advisory has it; the 0.1.0 to 0.4.2 `-en` and `-eu` builds read "
+        "as their version and are reported too. `latest` was the 0.11.0 digest on "
+        "2026-12-11, fixed, so `latest` and an untagged reference are not reported. The `en` "
+        "and `eu` tags name no version and are not reported, though on 2026-12-11 each was "
+        "the digest of its 0.4.2 build. The rule reads the tag, not whether provider-key "
+        "fallback is on or the port reachable from a browser. NVD's "
+        "record names no package, and PasteGuard is on neither npm nor PyPI, so `aak update` "
+        "adds nothing for it. Not an MCP surface. `docker.io/sgasser/pasteguard` is not "
+        "matched."
+    ),
+)
+
+
+_r(
     "AAK-MCP-ARCADEDB-CVE-2026-134337-001",
     "ArcadeDB native images 26.10.1 and 26.10.2: a write nested in a SELECT passes the read-only checks, MCP read-only mode included",
     "ArcadeDB's native-image builds, the `-native` tags of `arcadedata/arcadedb`, decide whether "
@@ -29521,12 +31416,13 @@ _r(
     "Apache IoTDB MCP Server (PyPI `iotdb-mcp-server`) built a dictionary of its connection "
     "settings, the password included, and logged it whole at INFO as the module loads. The "
     "log goes to standard error, which MCP clients capture for a server they start, so anyone "
-    "who can read that log reads the IoTDB credential (CVE-2026-135747, CWE-532; the ASF "
-    "rates it low and no record gives a score). Read in the PyPI wheels, of which there are "
+    "who can read that log reads the IoTDB credential (CVE-2026-135747, CWE-532; MEDIUM is "
+    "the score NVD's record carries, CISA's ADP's 6.5 under CVSS 3.1, though the ASF rates it "
+    "low). Read in the PyPI wheels, of which there are "
     "two: 0.2.0 has `\"password\": config.password` in the dictionary and "
     "`logger.info(f\"IoTDB Config: {db_config}\")`, and 0.3.0 (2026-11-24) logs "
     "`config.safe_dict()`, which puts `***` in the password's place.",
-    Severity.LOW,
+    Severity.MEDIUM,
     Category.SUPPLY_CHAIN,
     "Upgrade `iotdb-mcp-server` to 0.3.0 or later and pin it, then change the IoTDB password "
     "an affected release logged and remove the logs that hold it.",
@@ -29544,8 +31440,9 @@ _r(
         "launch the README documents, `uv --directory <clone> run server.py`, and the image it "
         "has the reader build state no version AAK reads, so a checkout from before the line "
         "was masked (9b54a17b, 2026-09-07) is not reported. npm has no package of this name. "
-        "After `aak update`, AAK-KNOWN-VULN-001 reports the same release at MEDIUM, the severity "
-        "it gives a record with no score, beside this finding. "
+        "NVD's record names `pkg:pypi/iotdb-mcp-server`, so AAK-KNOWN-VULN-001 holds the "
+        "release at MEDIUM, from the bundled feed or after `aak update`, and stands down for "
+        "this rule on the same line. "
         "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more "
         "than 64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
         "more than 62) is still judged, and reported without a line; a lockfile entry keeps "
@@ -30793,6 +32690,58 @@ _r(
 
 
 _r(
+    "AAK-MCP-CONTEXTFORGE-CVE-2026-156321-001",
+    "IBM ContextForge MCP Gateway from 0.8.0 below 1.1.3: the A2A agent update, state and delete routes ignore an API token's team scope",
+    "IBM ContextForge MCP Gateway (`mcp-contextforge-gateway` on PyPI, and the "
+    "`ghcr.io/ibm/mcp-context-forge` image) issues API tokens scoped to a team. Its A2A agent "
+    "update, state and delete routes did not apply that scope, so a holder of a team-scoped "
+    "token could change, disable or delete A2A agents outside the token's team, and any agent "
+    "when the token belongs to a platform administrator (CVE-2026-156321, CVSS 3.1 5.4, "
+    "CWE-863; VulnCheck's record names every release below 1.1.3). Read in the PyPI wheels: "
+    "0.7.0's tokens carry a team that no route reads; 0.8.0's token middleware holds a "
+    "team-scoped token to its team's servers, tools, resources and prompts, and 1.0.0 adds "
+    "gateways, but no release through 1.1.2 includes A2A agents, whose delete checks only "
+    "that the user owns the agent; 1.1.3 (a784f4ea, IBM/mcp-context-forge PR 7690) adds A2A "
+    "agents to the middleware and passes the token's teams to the A2A service. IBM's own record "
+    "of the flaw, CVE-2026-128880 (CVSS 3.1 8.1, CWE-863), names 1.0.0 through 1.1.2 and the "
+    "same PR, and this rule takes its score.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-contextforge-gateway` to 1.1.3 or later and pin it, or run the "
+    "`ghcr.io/ibm/mcp-context-forge` image at v1.1.3 or later. Until you can, do not hand "
+    "team-scoped tokens to callers you would not let manage every A2A agent their user "
+    "owns.",
+    sarif_name="ContextForgeA2aTeamScopeIgnored",
+    cve_references=["CVE-2026-156321", "CVE-2026-128880"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-SUPPLY-08"],
+    limitations=(
+        "Reports `mcp-contextforge-gateway` from 0.8.0 below 1.1.3 where a version is stated: "
+        "a requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. "
+        "`latest` was 1.1.3 on 2026-12-21, fixed, so a reference that states no version is "
+        "not reported. The record names every release below 1.1.3; 0.7.0 and earlier are "
+        "below this rule's range, since no route of theirs reads a token's team, and are "
+        "reported by the CRITICAL ContextForge version pin, below 1.0.9. The bundled advisory "
+        "feed holds both records' ranges, so AAK-KNOWN-VULN-001 reports every release below "
+        "1.1.3 at MEDIUM for VulnCheck's and 1.0.0 through 1.1.2 at HIGH for IBM's; on a line "
+        "this rule reports, both stand down for this rule's. It reads the version, not "
+        "whether the gateway runs A2A agents or hands out team-scoped tokens. It also reads "
+        "`ghcr.io/ibm/mcp-context-forge` tags from 0.8.0 below v1.1.3 in compose files, "
+        "Kubernetes manifests, Helm values, Dockerfiles and the `docker run` arguments of MCP "
+        "configs; `latest` was the v1.1.3 digest on 2026-12-21, so an untagged or `latest` "
+        "reference is not reported. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more "
+        "than 64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
+        "more than 62) is still judged, and reported without a line; a lockfile entry keeps "
+        "its line at any depth."
+    ),
+)
+
+
+_r(
     "AAK-STRANDSTOOLS-CVE-2026-137930-001",
     "Strands Agents Tools from 0.1.0 below 0.8.8: http_request carries an X-API-Key credential to the host a redirect names",
     "Strands Agents Tools (`strands-agents-tools` on PyPI, strands-agents/tools) is a package "
@@ -31760,8 +33709,8 @@ _r(
         "The same releases fire AAK-PYDANTICAI-HARNESS-CVE-2026-136638-001, a different "
         "flaw, and those below 0.70.0 AAK-PYDANTICAI-HARNESS-CVE-2026-133161-001. The CNA "
         "scored the record 6.8 when it was published and 3.7 from 2026-11-26, so the rule is "
-        "LOW; after `aak update` AAK-KNOWN-VULN-001, whose lowest level is MEDIUM, reports "
-        "the same line, since it stands down only for a finding at its own level or above. "
+        "LOW; after `aak update` AAK-KNOWN-VULN-001 holds the record at MEDIUM, its lowest "
+        "level, and stands down on this rule's line, since the record scores below 4.0. "
         "The name is not on npm. A file over 2 MB, or a lockfile over 32 MiB, is not read. A "
         "declaration nested more than 64 levels deep in package.json, a TOML manifest or an "
         "MCP config (an MCP server more than 62) is still judged, and reported without a "
@@ -31857,9 +33806,9 @@ _r(
         "(AAK-MCP-PDFREADER-CVE-2026-75519-001 does). `latest` was "
         "8.5.19 on 2026-12-04, an alias that runs `@sylphx/anymd`, so a launch with no "
         "version is not reported. It reads the version, not whether the server can reach an "
-        "internal address. After `aak update` AAK-KNOWN-VULN-001, whose lowest level is "
-        "MEDIUM, reports the record's releases on the same line, since it stands down only "
-        "for a finding at its own level or above. PyPI's `pdf-reader-mcp` (zixma13) is "
+        "internal address. After `aak update` AAK-KNOWN-VULN-001 holds the record at "
+        "MEDIUM, its lowest level, and stands down on the lines this rule reports, since the "
+        "record scores below 4.0. PyPI's `pdf-reader-mcp` (zixma13) is "
         "another project. The dependency is not read when it is declared in a sub-directory "
         "manifest (`packages/app/package.json`). A file over 2 MB, or a lockfile over 32 "
         "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
@@ -31958,6 +33907,56 @@ _r(
         "interpolated tag that states no version, so a deployment is reported only where the "
         "tag is written out; `pr-` and `buildcache-` tags state no version either. It reads "
         "the tag, not who can sign in. The enterprise image "
+        "`ghcr.io/agenta-ai/internal-ee-agenta-api` is not public and not matched, and PyPI's "
+        "`agenta`, the SDK, carries no API code and is not read. The record names the product "
+        "with no package coordinate, so AAK-KNOWN-VULN-001 does not report it. Not an MCP "
+        "surface. Mirrors under another registry are not matched, and commented-out lines are "
+        "skipped."
+    ),
+)
+
+
+_r(
+    "AAK-AGENTA-CVE-2026-155908-001",
+    "Agenta API image from v0.49.0 below v0.133.2: the admin routes accept the replace-me placeholder as the platform key",
+    "Agenta (Agenta-AI/agenta), an open-source LLMOps platform for building, evaluating and "
+    "tracing LLM agents, serves its API as the image `ghcr.io/agenta-ai/agenta-api`. The API "
+    "takes `Authorization: Access <AGENTA_AUTH_KEY>` as the platform administrator on its "
+    "`/admin/` routes and signs `Secret` tokens with the same key, and it accepted the "
+    "`replace-me` placeholder there, so whoever reaches a deployment that kept it resets "
+    "passwords, creates accounts and API keys, transfers organization ownership and signs "
+    "`Secret` tokens for any user (CVE-2026-155908, CVSS 4.0 9.3, CVSS 3.1 9.8, CWE-1392, "
+    "CWE-1188, GHSA-8vcf-qp96-h3cw). Read in the source at the release tags: v0.49.0's example "
+    "env files ship `AGENTA_AUTH_KEY=replace-me`; v0.78.0 adds the fallback "
+    "`os.getenv(\"AGENTA_AUTH_KEY\") or \"replace-me\"` in `api/oss/src/utils/env.py`, so an unset "
+    "key is the placeholder too; v0.133.2 (fa27d6f2be) reads `or \"\"` and refuses a "
+    "placeholder key at startup. The image's Dockerfile copies `api/oss` into it.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Run `ghcr.io/agenta-ai/agenta-api` v0.133.2 or later, pinned by tag or digest, and set "
+    "`AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` to long random values (`openssl rand -hex 32`). "
+    "Until then, set both keys and block `/api/admin/` at the reverse proxy if it is not used, "
+    "as the advisory suggests.",
+    sarif_name="AgentaAdminPlaceholderKey",
+    cve_references=["CVE-2026-155908"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-SUPPLY-04"],
+    limitations=(
+        "Reads image references only: an `image:` value or any other mention of "
+        "`ghcr.io/agenta-ai/agenta-api:TAG` in YAML (compose files, Kubernetes manifests, MCP "
+        "configs), a Helm values mapping of `repository` and `tag`, Dockerfile and "
+        "Containerfile `FROM`, and `docker run` arguments in `*mcp*.json`, "
+        "`claude_desktop_config.json`, `.gemini/settings.json` and `.continue/config.json` (the "
+        "last two at the project root). Tags from v0.49.0, where the example env files first "
+        "ship the placeholder, below v0.133.2 are reported; v0.45.3's env files carried "
+        "`change-me`, a value the record does not name, and the record and the advisory name no "
+        "lower bound. `latest` was the v0.133.7 image on 2026-12-19, so it and an untagged "
+        "reference are not reported. The vendor's compose files name the tag through "
+        "`AGENTA_API_IMAGE_TAG`, an interpolated tag that states no version, so a deployment is "
+        "reported only where the tag is written out; `pr-` and `buildcache-` tags state no "
+        "version either. It reads the tag, not the key a deployment sets: a deployment that set "
+        "a strong key is reported too, and AAK-AUTH-PLACEHOLDER-KEY-001 reports a key left at "
+        "the placeholder in the project's own files. The enterprise image "
         "`ghcr.io/agenta-ai/internal-ee-agenta-api` is not public and not matched, and PyPI's "
         "`agenta`, the SDK, carries no API code and is not read. The record names the product "
         "with no package coordinate, so AAK-KNOWN-VULN-001 does not report it. Not an MCP "
@@ -32825,6 +34824,241 @@ _r(
 
 
 _r(
+    "AAK-LANGFLOW-CVE-2026-128863-001",
+    "Langflow from 1.0.0 below 1.13.2: code execution, authentication bypasses, data exposure and access-control gaps fixed in IBM bulletin 7299648",
+    "Langflow (`langflow` on PyPI, IBM's Langflow OSS) builds and runs AI agent flows on a "
+    "server that holds provider API keys and runs the code its components define. IBM bulletin "
+    "7299648 (8 December 2026; 1.0.0 through 1.13.1, fixed in 1.13.2) lists twenty-one records "
+    "NVD published on 17 December, and they share this rule. Seven say a signed-in user ran "
+    "code on the server: through improper control of code generation (CVE-2026-128863, CVSS "
+    "3.1 8.8, CWE-94, and CVE-2026-132163, 8.5, high attack complexity, CWE-94), an OS command "
+    "(CVE-2026-132158, 8.8, CWE-78), the custom component endpoints' privilege management "
+    "(CVE-2026-132168, 8.8, CWE-77), an AST sandbox bypass (CVE-2026-132171, 8.8, CWE-94), the "
+    "webhook endpoint's security restrictions (CVE-2026-132160, 8.8, CWE-94) or code "
+    "neutralization (CVE-2026-132178, 7.5, high attack complexity, CWE-94); and a remote "
+    "attacker placed instructions in the Assistant's content that ran when a victim used it "
+    "(CVE-2026-132162, 8.8, CWE-94). Four are authentication flaws: the automatic login "
+    "endpoint gave a signed-in user administrative access (CVE-2026-132167, 8.8, CWE-287), "
+    "trusted identity tokens were not validated (CVE-2026-129791, 8.1, CWE-287), webhook "
+    "endpoints without authentication let a caller with no account run workflow actions under "
+    "certain conditions (CVE-2026-132193, 8.1, CWE-287), and sessions did not expire "
+    "(CVE-2026-132159, 6.5, CWE-613). Five disclose data: two request forgery records, the "
+    "first reached with no account (CVE-2026-132164, 8.6, and CVE-2026-128873, 8.3, CWE-918), "
+    "the X-Forwarded-Prefix header (CVE-2026-132170, 8.1, CWE-601), the server's environment "
+    "API key when a user sets a custom base URL without a personal key (CVE-2026-132174, 7.1, "
+    "CWE-200), and improper access control reached with no account (CVE-2026-127059, 7.5, "
+    "CWE-284). The other four: a parser differential between input validation and the command "
+    "shell, reached through the file upload and server configuration endpoints "
+    "(CVE-2026-131649, 6.3, CWE-78), a denial of service (CVE-2026-127062, 6.3, CWE-284), "
+    "changes to stored data (CVE-2026-132173, 3.1, CWE-284) and a paused workflow run resumed "
+    "past its authorization check (CVE-2026-132195, 2.6, CWE-284). IBM names no commit. The "
+    "change closest to CVE-2026-131649 is Langflow PR 16124 ('validate MCP shell wrapper "
+    "arguments consistently'), whose code is in v1.13.2 and not in v1.13.1 or v1.12.10; the "
+    "record does not say MCP, and whether the PR answers it was not established. The other "
+    "fixes were not traced.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `langflow` to 1.13.2 or later and pin it; 1.13.5 also carries the fixes of IBM's "
+    "three later December bulletins, and 1.14.1 was the newest on 2026-12-18. Until then give "
+    "accounts only to people you would let run code on the server, and keep it off networks "
+    "that people without an account can reach.",
+    sarif_name="LangflowFixedIn1132",
+    cve_references=["CVE-2026-128863", "CVE-2026-132158", "CVE-2026-132160", "CVE-2026-132162",
+                    "CVE-2026-132167", "CVE-2026-132168", "CVE-2026-132171", "CVE-2026-132164",
+                    "CVE-2026-132163", "CVE-2026-128873", "CVE-2026-129791", "CVE-2026-132170",
+                    "CVE-2026-132193", "CVE-2026-127059", "CVE-2026-132178", "CVE-2026-132174",
+                    "CVE-2026-132159", "CVE-2026-127062", "CVE-2026-131649", "CVE-2026-132173",
+                    "CVE-2026-132195"],
+    owasp_agentic_references=["ASI01", "ASI03", "ASI04", "ASI05"],
+    adversa_references=["ADV-INJECT-05"],
+    limitations=(
+        "Reports PyPI `langflow` from 1.0.0 below 1.13.2 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. A "
+        "1.13.1 pre-release reads as 1.13.1 and is reported; a 1.13.2 release candidate reads "
+        "as 1.13.2 and is not. `latest` was 1.14.1 on 2026-12-18, so a reference that states "
+        "no version is not reported here (AAK-MCP-LANGFLOW-CVE-2026-12940-001 reports it). The "
+        "range is IBM's, for all twenty-one records, and was not checked against the code: no "
+        "1.12.x release follows 1.12.10, which lacks the Langflow PR 16124 change, so every "
+        "1.12.x release is reported. CVE-2026-132159, CVE-2026-127062 and CVE-2026-131649, "
+        "MEDIUM in IBM's records, and CVE-2026-132173 and CVE-2026-132195, LOW in IBM's "
+        "records, are reported at this rule's HIGH, the level of CVE-2026-128863: the "
+        "twenty-one share IBM's range and fix. IBM's four December bulletins each have a rule "
+        "from 1.0.0, this one, AAK-LANGFLOW-CVE-2026-134532-001 below 1.13.3, "
+        "AAK-LANGFLOW-CVE-2026-136205-001 below 1.13.4 and AAK-LANGFLOW-CVE-2026-141292-001 "
+        "below 1.13.5, so a release below 1.13.2 fires all four; one below 1.13.1 also fires "
+        "the rules of IBM bulletin 7297616, and one below 1.13.0 "
+        "AAK-MCP-LANGFLOW-CVE-2026-12940-001. After `aak update` the records reach "
+        "AAK-KNOWN-VULN-001 through the package map, which stands down on the line this rule "
+        "reports. `langflow-base`, `lfx` and the `langflowai/langflow` image are not read. It "
+        "reads the version, not which components, endpoints or settings a server uses. IBM's "
+        "records name no MCP surface. A file over 2 MB, or a lockfile over 32 MiB, is not "
+        "read. A declaration nested more than 64 levels deep in package.json, a TOML manifest "
+        "or an MCP config (an MCP server more than 62) is still judged, and reported without a "
+        "line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-LANGFLOW-CVE-2026-134532-001",
+    "Langflow from 1.0.0 below 1.13.3: improper authorization lets a signed-in user run code, and a session outlives its logout (IBM bulletin 7299741)",
+    "Langflow (`langflow` on PyPI, IBM's Langflow OSS) builds and runs AI agent flows for many "
+    "users on one server. IBM bulletin 7299741 (9 December 2026; 1.0.0 through 1.13.2, fixed "
+    "in 1.13.3) lists three records NVD published on 17 December, and they share this rule. "
+    "Improper authorization let a remote signed-in user run code on the server "
+    "(CVE-2026-134532, CVSS 3.1 8.8, CWE-863). The server did not invalidate a session at "
+    "logout, so a signed-in user could impersonate another user (CVE-2026-133425, CVSS 3.1 "
+    "4.8, high attack complexity; IBM's bulletin gives CWE-1464, Improper Session "
+    "Invalidation, and NVD's record no weakness). Improper authorization let a signed-in user "
+    "bypass security restrictions (CVE-2026-136659, CVSS 3.1 3.1, high attack complexity, "
+    "CWE-284). IBM names no commit, and the fixes were not traced.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `langflow` to 1.13.3 or later and pin it; 1.13.5 also carries the fixes of IBM's "
+    "two later December bulletins, and 1.14.1 was the newest on 2026-12-18. Until then give "
+    "accounts only to people you would let run code on the server.",
+    sarif_name="LangflowFixedIn1133",
+    cve_references=["CVE-2026-134532", "CVE-2026-133425", "CVE-2026-136659"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI05"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reports PyPI `langflow` from 1.0.0 below 1.13.3 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. A "
+        "1.13.2 pre-release reads as 1.13.2 and is reported; a 1.13.3 release candidate reads "
+        "as 1.13.3 and is not. `latest` was 1.14.1 on 2026-12-18, so a reference that states "
+        "no version is not reported here (AAK-MCP-LANGFLOW-CVE-2026-12940-001 reports it). The "
+        "range is IBM's, for all three records, and was not checked against the code: no "
+        "1.12.x release follows 1.12.10, so every 1.12.x release is reported. CVE-2026-133425, "
+        "MEDIUM in IBM's records, and CVE-2026-136659, LOW in IBM's records, are reported at "
+        "this rule's HIGH, the level of CVE-2026-134532: the three share IBM's range and fix. "
+        "IBM's four December bulletins each have a rule from 1.0.0, "
+        "AAK-LANGFLOW-CVE-2026-128863-001 below 1.13.2, this one, "
+        "AAK-LANGFLOW-CVE-2026-136205-001 below 1.13.4 and AAK-LANGFLOW-CVE-2026-141292-001 "
+        "below 1.13.5, so 1.13.2 fires this rule and the two after it. After `aak update` the "
+        "records reach AAK-KNOWN-VULN-001 through the package map, which stands down on the "
+        "line this rule reports. `langflow-base`, `lfx` and the `langflowai/langflow` image "
+        "are not read. It reads the version, not how many accounts a server has. IBM's records "
+        "name no MCP surface. A file over 2 MB, or a lockfile over 32 MiB, is not read. A "
+        "declaration nested more than 64 levels deep in package.json, a TOML manifest or an "
+        "MCP config (an MCP server more than 62) is still judged, and reported without a line; "
+        "a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-LANGFLOW-CVE-2026-136205-001",
+    "Langflow from 1.0.0 below 1.13.4: code execution, credential exposure and access-control gaps fixed in IBM bulletin 7300040",
+    "Langflow (`langflow` on PyPI, IBM's Langflow OSS) builds and runs AI agent flows on a "
+    "server that holds provider credentials and runs the code its components define. IBM "
+    "bulletin 7300040 (10 December 2026; 1.0.0 through 1.13.3, fixed in 1.13.4) lists fifteen "
+    "records NVD published on 17 December, and they share this rule. Six say a signed-in user "
+    "ran code on the server: through improper control of code generation (CVE-2026-136205 and "
+    "CVE-2026-136664, CVSS 3.1 8.8, CWE-94), native libraries loaded through the Kafka client "
+    "configuration (CVE-2026-136634, 8.8, CWE-94), an incomplete blocklist in the code "
+    "security scanner (CVE-2026-136636, 8.8, CWE-94), standard library functions that resolve "
+    "names to live modules (CVE-2026-137608, 8.8, CWE-94) or improper access control "
+    "(CVE-2026-136662, 8.8, CWE-284). Four expose credentials or data to a signed-in user: "
+    "credentials sent to an unintended destination (CVE-2026-136661, 7.7, CWE-522), "
+    "insufficiently protected credentials (CVE-2026-136176, 7.1, CWE-522), an exposure to an "
+    "unauthorized actor (CVE-2026-136203, 6.5, CWE-200) and a request forgery "
+    "(CVE-2026-137605, 4.3, CWE-918). The other five are access-control records: a signed-in "
+    "user bypassed security restrictions (CVE-2026-136239, 8.3, CWE-284), and a caller with no "
+    "account obtained sensitive information (CVE-2026-140345, 8.2, and CVE-2026-136646, 7.5, "
+    "CWE-284) or bypassed security restrictions through improper authentication "
+    "(CVE-2026-135900, 7.4, high attack complexity, CWE-287) or improper authorization "
+    "(CVE-2026-136645, 6.5, CWE-284). IBM names no commit, and the fixes were not traced.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `langflow` to 1.13.4 or later and pin it; 1.13.5 also carries the fixes of IBM's "
+    "last December bulletin, and 1.14.1 was the newest on 2026-12-18. Until then give accounts "
+    "only to people you would let run code on the server, and keep it off networks that "
+    "people without an account can reach.",
+    sarif_name="LangflowFixedIn1134",
+    cve_references=["CVE-2026-136205", "CVE-2026-136634", "CVE-2026-136636", "CVE-2026-136662",
+                    "CVE-2026-136664", "CVE-2026-137608", "CVE-2026-136239", "CVE-2026-140345",
+                    "CVE-2026-136661", "CVE-2026-136646", "CVE-2026-135900", "CVE-2026-136176",
+                    "CVE-2026-136203", "CVE-2026-136645", "CVE-2026-137605"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI05"],
+    adversa_references=["ADV-INJECT-05"],
+    limitations=(
+        "Reports PyPI `langflow` from 1.0.0 below 1.13.4 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. A "
+        "1.13.3 pre-release reads as 1.13.3 and is reported; a 1.13.4 release candidate reads "
+        "as 1.13.4 and is not. `latest` was 1.14.1 on 2026-12-18, so a reference that states "
+        "no version is not reported here (AAK-MCP-LANGFLOW-CVE-2026-12940-001 reports it). The "
+        "range is IBM's, for all fifteen records, and was not checked against the code: no "
+        "1.12.x release follows 1.12.10, so every 1.12.x release is reported. "
+        "CVE-2026-136203, CVE-2026-136645 and CVE-2026-137605, MEDIUM in IBM's records, are "
+        "reported at this rule's HIGH, the level of CVE-2026-136205: the fifteen share IBM's "
+        "range and fix. IBM's four December bulletins each have a rule from 1.0.0, "
+        "AAK-LANGFLOW-CVE-2026-128863-001 below 1.13.2, AAK-LANGFLOW-CVE-2026-134532-001 below "
+        "1.13.3, this one and AAK-LANGFLOW-CVE-2026-141292-001 below 1.13.5, so 1.13.3 fires "
+        "this rule and the one after it. After `aak update` the records reach "
+        "AAK-KNOWN-VULN-001 through the package map, which stands down on the line this rule "
+        "reports. `langflow-base`, `lfx` and the `langflowai/langflow` image are not read. It "
+        "reads the version, not which components, endpoints or settings a server uses. IBM's "
+        "records name no MCP surface. A file over 2 MB, or a lockfile over 32 MiB, is not "
+        "read. A declaration nested more than 64 levels deep in package.json, a TOML manifest "
+        "or an MCP config (an MCP server more than 62) is still judged, and reported without a "
+        "line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-LANGFLOW-CVE-2026-141292-001",
+    "Langflow from 1.0.0 below 1.13.5: an unauthenticated denial of service, a data exposure and code execution fixed in IBM bulletin 7300041",
+    "Langflow (`langflow` on PyPI, IBM's Langflow OSS) builds and runs AI agent flows on a "
+    "server. IBM bulletin 7300041 (10 December 2026; 1.0.0 through 1.13.4, fixed in 1.13.5) "
+    "lists four records NVD published on 17 December, and they share this rule. A caller with "
+    "no account exhausted the server's resources (CVE-2026-141292, CVSS 3.1 7.5, CWE-400). A "
+    "signed-in user obtained sensitive information (CVE-2026-141278, 7.1, CWE-200), ran code "
+    "on the server through improper control of code generation, at high attack complexity and "
+    "with another user's action (CVE-2026-141284, 7.1, CWE-94), or denied service with highly "
+    "compressed data (CVE-2026-141272, 6.5, CWE-409). IBM names no commit, and the fixes were "
+    "not traced.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `langflow` to 1.13.5 or later and pin it; 1.14.1 was the newest on 2026-12-18. "
+    "Until then keep the server off networks that people without an account can reach.",
+    sarif_name="LangflowFixedIn1135",
+    cve_references=["CVE-2026-141292", "CVE-2026-141278", "CVE-2026-141284", "CVE-2026-141272"],
+    owasp_agentic_references=["ASI04", "ASI05"],
+    adversa_references=["ADV-SUPPLY-04"],
+    limitations=(
+        "Reports PyPI `langflow` from 1.0.0 below 1.13.5 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. A "
+        "1.13.4 pre-release reads as 1.13.4 and is reported; a 1.13.5 release candidate reads "
+        "as 1.13.5 and is not. `latest` was 1.14.1 on 2026-12-18, so a reference that states "
+        "no version is not reported here (AAK-MCP-LANGFLOW-CVE-2026-12940-001 reports it). The "
+        "range is IBM's, for all four records, and was not checked against the code: no 1.12.x "
+        "release follows 1.12.10, so every 1.12.x release is reported, and 1.14.0 and 1.14.1 "
+        "are above the floor. CVE-2026-141272, MEDIUM in IBM's records, is reported at this "
+        "rule's HIGH, the level of CVE-2026-141292: the four share IBM's range and fix. IBM's "
+        "four December bulletins each have a rule from 1.0.0, "
+        "AAK-LANGFLOW-CVE-2026-128863-001 below 1.13.2, AAK-LANGFLOW-CVE-2026-134532-001 below "
+        "1.13.3, AAK-LANGFLOW-CVE-2026-136205-001 below 1.13.4 and this one, so 1.13.4 fires "
+        "this rule alone. After `aak update` the records reach AAK-KNOWN-VULN-001 through the "
+        "package map, which stands down on the line this rule reports. `langflow-base`, `lfx` "
+        "and the `langflowai/langflow` image are not read. It reads the version, not who can "
+        "reach the server. IBM's records name no MCP surface. A file over 2 MB, or a lockfile "
+        "over 32 MiB, is not read. A declaration nested more than 64 levels deep in "
+        "package.json, a TOML manifest or an MCP config (an MCP server more than 62) is still "
+        "judged, and reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
     "AAK-MCP-CKAN-CVE-2026-76812-001",
     "CKAN MCP Server from 0.4.66 below 0.4.112: sparql_query follows a redirect to an internal address unchecked and returns what it fetched",
     "CKAN MCP Server (`@aborruso/ckan-mcp-server` on npm, ondata/ckan-mcp-server) offers "
@@ -33278,8 +35512,8 @@ _r(
     "VulnCheck: through 1.7.4). Read in the wheels: 1.4.9 intersects a partner's list with "
     "`allowed_mcp_tools()`, the grant of the user the turn runs as; 1.4.10 skips the grant on "
     "a partner turn in the chat pipeline; 1.5.7 moves the same rule into `authorize_mcp_tools` "
-    "(runtime/providers/authorize.py), which 1.7.4, 1.7.5 (2026-12-03, the newest) and main "
-    "on 2026-12-07 carry unchanged.",
+    "(runtime/providers/authorize.py), which 1.7.4 to 1.7.7 (2026-12-13, the newest) and main "
+    "on 2026-12-24 carry unchanged.",
     Severity.MEDIUM,
     Category.SUPPLY_CHAIN,
     "No fixed release exists. When a user's MCP grant shrinks, remove the revoked tools from "
@@ -33291,13 +35525,13 @@ _r(
     owasp_agentic_references=["ASI03", "ASI04"],
     adversa_references=["ADV-SUPPLY-08"],
     limitations=(
-        "Reports PyPI `deeptutor` from 1.4.10 through 1.7.5: a requirements*.txt entry at any "
+        "Reports PyPI `deeptutor` from 1.4.10 through 1.7.7: a requirements*.txt entry at any "
         "depth, a pyproject.toml, Pipfile or lockfile entry at the project root, or a `uvx` "
         "launch in the MCP configs AAK-SUPPLY-001 reads or claude_desktop_config.json, a range "
         "that admits an affected version included, and an extra such as `deeptutor[full]` as "
-        "`deeptutor`. No release was fixed on 2026-12-07, so the floor is the next patch, "
-        "1.7.6: a later release is not reported, which is not a claim that it is fixed. "
-        "`latest` was 1.7.5, so a reference that states no version is reported. Releases below "
+        "`deeptutor`. No release was fixed on 2026-12-24, so the floor is the next patch, "
+        "1.7.8: a later release is not reported, which is not a claim that it is fixed. "
+        "`latest` was 1.7.7, so a reference that states no version is reported. Releases below "
         "1.4.10 are not reported: 1.4.0 has no partners and 1.4.9 applies the grant. It reads "
         "the `deeptutor` version, not whether `deeptutor-partners` is installed or partners "
         "are in use, and not `deeptutor-partners` or `deeptutor-server`, which the record does "
@@ -33554,6 +35788,1637 @@ _r(
 
 
 _r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-151186-001",
+    "mcp-memory-service from 12.4.0 below 12.11.0: auto_extract writes a store-scoped client's memories into the default store",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server. From 12.4.0 a write client can be scoped to the stores it is "
+    "granted, but `memory_store` called with `auto_extract` ran the auto-capture pass without "
+    "the store the caller named, so what it extracted went to the default store: a client "
+    "scoped to its own store could add memories to the default store, or supersede memories "
+    "already there with its own content (CVE-2026-151186, CVSS 3.1 7.1, CWE-863, "
+    "GHSA-989p-hfjf-q97q). Read in PyPI's wheels: 12.3.1 has no store scoping; 12.4.0 adds "
+    "it, and 12.10.0 still calls `AutoCaptureService.capture()` with no store; 12.11.0 "
+    "(15a9e9a9) passes the caller's store, which the capture enforces.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 12.11.0 or later and pin it. Until then give "
+    "store-scoped write access only to clients you would also let write the default store, "
+    "and review the default store for memories no one you trust added.",
+    sarif_name="McpMemoryServiceAutoExtractStoreBypass",
+    cve_references=["CVE-2026-151186"],
+    owasp_mcp_references=["MCP07:2025", "MCP02:2025"],
+    owasp_agentic_references=["ASI06", "ASI03"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 12.4.0 below 12.11.0 where a version is stated: "
+        "a requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. "
+        "`latest` was 13.3.0 on 2026-12-14, so a reference that states no version is not "
+        "reported. Releases below 12.4.0 have no store scoping and are not reported here; below "
+        "10.67.1 they fire AAK-MCP-MEMSERVICE-CVE-2026-50027-001. It reads the version, not "
+        "whether any client is scoped to a store or passes `auto_extract`. The "
+        "`doobidoo/mcp-memory-service` image tag is not read. NVD's record names the package, so "
+        "after `aak update` AAK-KNOWN-VULN-001 reports the same range. A pyproject.toml below "
+        "the root (`services/api/pyproject.toml`) is not read. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more "
+        "than 64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
+        "more than 62) is still judged, and reported without a line; a lockfile entry keeps "
+        "its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157275-001",
+    "mcp-memory-service from 10.20.0 below 11.8.2: the OAuth client_credentials grant issues read-write tokens to clients that never registered for it",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. Its token endpoint's client_credentials grant, "
+    "`_handle_client_credentials_grant()`, issued a `read write` token to any client whose "
+    "id and secret matched, without checking that the client had registered for that grant "
+    "or was a confidential client, so a client registered through open Dynamic Client "
+    "Registration could exchange its own credentials for a token and read, change or delete"
+    " the stored memories (CVE-2026-157275, CVSS 3.1 9.4, CWE-863, GHSA-5p27-64mv-pr73). "
+    "Read in PyPI's wheels: 11.8.0, the last release before the fix, issues the token after"
+    " authenticating the client alone; 11.8.2 (abfadad4) refuses a public client and a "
+    "client whose registered grant types lack `client_credentials`. The record gives "
+    "10.20.0 as the first affected release; the grant itself is in 8.24.0, PyPI's first.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 11.8.2 or later and pin it. Until then turn OAuth off "
+    "(MCP_OAUTH_ENABLED=false) or keep the HTTP server off networks you do not trust, and "
+    "remove registered OAuth clients you do not recognise.",
+    sarif_name="McpMemoryServiceClientCredentialsGrantUnchecked",
+    cve_references=["CVE-2026-157275"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 10.20.0 below 11.8.2 where a version is stated:"
+        " a requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry "
+        "at the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. It reads the version, not whether OAuth is on or registration open. The "
+        "`doobidoo/mcp-memory-service` image tag is not read, and neither is "
+        "`mcp-memory-service-lite`, the same repository's ONNX build, which the record does not"
+        " name. NVD's record names the package, so after `aak update` AAK-KNOWN-VULN-001 "
+        "reports the same range. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157276-001",
+    "mcp-memory-service below 11.11.0: the SSE transport checks no credential, open registration yields client_credentials tokens, and Streamable HTTP serves the file tools",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. Three records share the 11.11.0 fix (34c91781). The SSE "
+    "transport, `run_sse()`, served /sse and /messages/ with no API key or OAuth check, so "
+    "with MCP_SSE_HOST on a non-loopback address anyone on the network could call every "
+    "tool (CVE-2026-157276, CVSS 3.1 9.4, CWE-306, GHSA-2hh8-qjxc-43x3). The token endpoint"
+    " issued read-write client_credentials tokens to any client that registered itself "
+    "while Dynamic Client Registration was open, without the owner's consent "
+    "(CVE-2026-157277, 9.4, CWE-306, GHSA-6mvm-q4j3-27qg). And `run_streamable_http()` "
+    "served memory_ingest and memory_harvest, which the JSON-RPC shim keeps from remote "
+    "callers, so an authenticated caller could load readable server files into the store "
+    "and read them back (CVE-2026-157284, 6.5, CWE-552, GHSA-7crr-2r7w-cpfm). Read in "
+    "PyPI's wheels: 8.24.0, PyPI's first release, issues the client_credentials token after"
+    " authenticating the client alone; 10.18.0 adds `run_sse()` and 10.20.0 "
+    "`run_streamable_http()`; 11.10.0 has all three flaws; 11.11.0 refuses the grant while "
+    "registration is open, checks a credential on /sse and /messages/, refuses a "
+    "non-loopback bind with no authentication, and keeps the local-only tools from every "
+    "remote transport.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 11.11.0 or later and pin it. Until then bind the SSE "
+    "and Streamable HTTP transports to 127.0.0.1, turn OAuth off or close registration, and"
+    " remove registered OAuth clients you do not recognise.",
+    sarif_name="McpMemoryServiceTransportAndGrantAuth",
+    cve_references=["CVE-2026-157276", "CVE-2026-157277", "CVE-2026-157284"],
+    owasp_mcp_references=["MCP07:2025", "MCP10:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` below 11.11.0 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. A finding names the records the stated release has: CVE-2026-157277 at any "
+        "release, CVE-2026-157276 from 10.18.0, where `run_sse()` first ships, and "
+        "CVE-2026-157284 from 10.20.0, where `run_streamable_http()` first ships. The records "
+        "give no lower bound, and 8.24.0, PyPI's first release, issues the token. It reads the "
+        "version, not which transport runs, where it binds, or whether OAuth or an API key is "
+        "set. The `doobidoo/mcp-memory-service` image tag is not read, and neither is "
+        "`mcp-memory-service-lite`, the same repository's ONNX build, which the records do not "
+        "name. NVD's records name the package with no lower bound, so after `aak update` "
+        "AAK-KNOWN-VULN-001 reports each of them below 11.11.0, CVE-2026-157276 below 10.18.0 "
+        "and CVE-2026-157284 below 10.20.0 included. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157285-001",
+    "mcp-memory-service from 8.24.0 below 11.14.0: GET /mcp/health returns storage statistics to anyone",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. The MCP transport's health route, `mcp_health()` in "
+    "web/api/mcp.py, returned the memory count, tag count, database size, embedding model "
+    "and storage backend to any anonymous caller, with an API key or OAuth configured or "
+    "not (CVE-2026-157285, CVSS 3.1 5.3, CWE-306, GHSA-7w86-2vmv-fqwm). Read in PyPI's "
+    "wheels: 8.24.0, the record's first affected release and PyPI's first, returns the "
+    "statistics, as 11.13.0 does; 11.14.0 (4a225345) returns a status alone.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 11.14.0 or later and pin it. Until then block "
+    "/mcp/health at a reverse proxy, or keep the HTTP server off networks you do not trust.",
+    sarif_name="McpMemoryServiceMcpHealthStatistics",
+    cve_references=["CVE-2026-157285"],
+    owasp_mcp_references=["MCP10:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI04"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 8.24.0 below 11.14.0 where a version is stated:"
+        " a requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry "
+        "at the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. It reads the version, not whether the HTTP server runs or who can reach it. "
+        "The `doobidoo/mcp-memory-service` image tag is not read, and neither is "
+        "`mcp-memory-service-lite`, the same repository's ONNX build, which the record does not"
+        " name. NVD's record names the package, so after `aak update` AAK-KNOWN-VULN-001 "
+        "reports the same range. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157279-001",
+    "mcp-memory-service below 11.15.0: the mcp-memory-server command serves its tools over HTTP with no authentication on any address",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. Its `mcp-memory-server` command, a separate FastMCP entry point,"
+    " ran a streamable HTTP server that ignored the API key and OAuth settings, so bound to"
+    " a non-loopback address through MCP_HTTP_HOST it let anyone who reached the port "
+    "store, retrieve, list and delete memories (CVE-2026-157279, CVSS 3.1 9.4, CWE-306, "
+    "GHSA-26rx-6fvr-qjqg). Read in PyPI's wheels: 8.24.0, PyPI's first release, already "
+    "ships the command and runs `mcp.run(\"streamable-http\")` on the configured host, as "
+    "11.14.0 does; 11.15.0 (b6ca78fc) refuses a non-loopback bind.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 11.15.0 or later and pin it. Until then run "
+    "`mcp-memory-server` on 127.0.0.1 only, or serve HTTP clients from the main server with"
+    " an API key or OAuth.",
+    sarif_name="McpMemoryServerUnauthenticatedHttp",
+    cve_references=["CVE-2026-157279"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` below 11.15.0 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. The record gives no lower bound, and 8.24.0, PyPI's first release, has the "
+        "flaw. It reads the version, not whether the project runs the `mcp-memory-server` "
+        "command or where it binds it. The `doobidoo/mcp-memory-service` image tag is not read,"
+        " and neither is `mcp-memory-service-lite`, the same repository's ONNX build, which the"
+        " record does not name. NVD's record names the package, so after `aak update` "
+        "AAK-KNOWN-VULN-001 reports the same range. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157286-001",
+    "mcp-memory-service from 10.20.0 below 12.0.1: SSE and Streamable HTTP let a read-only OAuth token write memories",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. Its `write` scope check lived in the JSON-RPC shim alone: the "
+    "SSE and Streamable HTTP transports authenticated a token and dropped its scope, so a "
+    "read-scoped OAuth client could call memory_store, memory_update and memory_delete, or "
+    "request the learning_session prompt, and create, change or delete memories "
+    "(CVE-2026-157286, CVSS 3.1 6.5, CWE-862, GHSA-9x7v-2vjj-xghg). Read in PyPI's wheels: "
+    "12.0.0 authenticates the token on both transports and checks no scope; 12.0.1 "
+    "(a044563f) records the granted scope on each request and checks it in `call_tool()` "
+    "and `prompts/get`. The record gives 10.20.0 as the first affected release.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 12.0.1 or later and pin it. Until then give OAuth "
+    "clients of the SSE and Streamable HTTP transports only the access you would give a "
+    "writer.",
+    sarif_name="McpMemoryServiceReadScopeWrites",
+    cve_references=["CVE-2026-157286"],
+    owasp_mcp_references=["MCP07:2025", "MCP02:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 10.20.0 below 12.0.1 where a version is stated:"
+        " a requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry "
+        "at the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. It reads the version, not which transports run or what scope a client holds."
+        " The `doobidoo/mcp-memory-service` image tag is not read, and neither is "
+        "`mcp-memory-service-lite`, the same repository's ONNX build, which the record does not"
+        " name. NVD's record names the package, so after `aak update` AAK-KNOWN-VULN-001 "
+        "reports the same range. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157280-001",
+    "mcp-memory-service from 7.2.1 below 12.1.0: the dashboard's escapeHtml() leaves quotes alone, so a stored tag runs script",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. The dashboard's `escapeHtml()` in app.js encoded `<`, `>` and "
+    "`&` but not quotes, and its output went into quoted attributes such as "
+    "`data-tag=\"...\"`, so a client with write access could store a tag that adds an event "
+    "handler, which runs in the browser of whoever views the tag, where the dashboard keeps"
+    " the API key or OAuth token in localStorage (CVE-2026-157280, CVSS 3.1 8.7, CWE-79, "
+    "GHSA-j664-v823-6p9f). Read in PyPI's wheels: 8.24.0, PyPI's first release, escapes "
+    "through a DOM node's textContent and puts the result into `data-tag`, as 12.0.1 does; "
+    "12.1.0 (494b5feb) encodes both quote characters. The record gives 7.2.1, which is not "
+    "on PyPI, as the first affected release.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 12.1.0 or later and pin it. Until then give memory "
+    "write access only to clients you would trust with the dashboard's credentials, and "
+    "check stored tags for HTML.",
+    sarif_name="McpMemoryServiceDashboardQuoteXss",
+    cve_references=["CVE-2026-157280"],
+    owasp_mcp_references=["MCP10:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 7.2.1 below 12.1.0 where a version is stated: a"
+        " requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. Releases below 8.24.0 are not on PyPI. It reads the version, not whether the"
+        " dashboard is served or who can write tags. The `doobidoo/mcp-memory-service` image "
+        "tag is not read, and neither is `mcp-memory-service-lite`, the same repository's ONNX "
+        "build, which the record does not name. NVD's record names the package, so after `aak "
+        "update` AAK-KNOWN-VULN-001 reports the same range. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157281-001",
+    "mcp-memory-service from 8.5.7 below 12.1.1: dashboard tag and type labels run stored HTML, and memory_graph writes with a read-only token",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. Two records share the 12.1.1 fix (c5796d89). The dashboard's Tag"
+    " Management and Analytics views put stored tags, co-occurring tags and memory types "
+    "into the page unencoded, so a client with write access could store HTML that runs in "
+    "the browser of whoever opens those views, where the dashboard keeps the API key or "
+    "OAuth token in localStorage (CVE-2026-157281, CVSS 3.1 8.7, CWE-79, "
+    "GHSA-6q59-m6vq-x65x). And the memory_graph tool, marked readOnlyHint, wrote has_entity"
+    " relationships into the knowledge graph through its extract_entities action for a "
+    "read-only OAuth token (CVE-2026-157287, 4.3, CWE-862, GHSA-2mw6-h564-86wv). Read in "
+    "PyPI's wheels: 8.24.0, PyPI's first release, has the unencoded labels, and 12.1.0 has "
+    "both flaws; 12.1.1 encodes the labels and asks for the write scope by tool action. The"
+    " records give 8.5.7, which is not on PyPI, and 11.8.0 as their first affected "
+    "releases.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 12.1.1 or later and pin it. Until then give memory "
+    "write access only to clients you would trust with the dashboard's credentials, and "
+    "read-only OAuth tokens only to clients you would let write the knowledge graph.",
+    sarif_name="McpMemoryServiceDashboardLabelXss",
+    cve_references=["CVE-2026-157281", "CVE-2026-157287"],
+    owasp_mcp_references=["MCP10:2025", "MCP02:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 8.5.7 below 12.1.1 where a version is stated: a"
+        " requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. A finding names the records the stated release has: CVE-2026-157281 from "
+        "8.5.7 and CVE-2026-157287 from 11.8.0, as the records give them. Releases below 8.24.0"
+        " are not on PyPI. It reads the version, not whether the dashboard is served or what "
+        "scope a client holds. The `doobidoo/mcp-memory-service` image tag is not read, and "
+        "neither is `mcp-memory-service-lite`, the same repository's ONNX build, which the "
+        "records do not name. NVD's records name the package, so after `aak update` "
+        "AAK-KNOWN-VULN-001 reports the same ranges. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157288-001",
+    "mcp-memory-service from 10.73.0 below 12.3.0: a read-only caller resets agents' session state through get_bootstrap_profile",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. Its get_bootstrap_profile tool, annotated readOnlyHint and so "
+    "exempt from the write scope, and the memory://agent/{agent_id}/bootstrap resource that"
+    " calls the same handler, reset an agent's session counter and stored timestamps and "
+    "consumed its fresh_start_recommended signal, so a read-only credential holder could "
+    "change any agent's state (CVE-2026-157288, CVSS 3.1 4.3, CWE-863, "
+    "GHSA-xhjp-vf97-77wf). Read in PyPI's wheels: 10.72.0 has neither; 10.73.0 adds the "
+    "tool and the resource, both resetting the counter; 10.74.0 marks the tool "
+    "readOnlyHint; 12.2.1 still resets on a read; 12.3.0 (cbf50f31) asks for the write "
+    "scope and leaves the resource read-only.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 12.3.0 or later and pin it. Until then leave "
+    "MCP_BOOTSTRAP_ENABLED off, or give read-only credentials only to clients you would let"
+    " reset agents' sessions.",
+    sarif_name="McpMemoryServiceBootstrapReadWrites",
+    cve_references=["CVE-2026-157288"],
+    owasp_mcp_references=["MCP07:2025", "MCP02:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 10.73.0 below 12.3.0 where a version is stated:"
+        " a requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry "
+        "at the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. The record gives no lower bound; 10.73.0 is the first release with the tool "
+        "and the resource. It reads the version, not whether MCP_BOOTSTRAP_ENABLED is on or "
+        "what scope a client holds. The `doobidoo/mcp-memory-service` image tag is not read, "
+        "and neither is `mcp-memory-service-lite`, the same repository's ONNX build, which the "
+        "record does not name. NVD's record names the package with no lower bound, so after "
+        "`aak update` AAK-KNOWN-VULN-001 reports it below 10.73.0 too. A pyproject.toml below "
+        "the root (`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile "
+        "over 32 MiB, is not read. A declaration nested more than 64 levels deep in "
+        "package.json, a TOML manifest or an MCP config (an MCP server more than 62) is still "
+        "judged, and reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157289-001",
+    "mcp-memory-service from 10.18.0 below 12.6.0: an unauthenticated loopback SSE or Streamable HTTP server answers any web page",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. With no API key or OAuth, its SSE and Streamable HTTP transports"
+    " listen on loopback, but they checked no Host or Origin header and the /mcp preflight "
+    "answered every origin with `Access-Control-Allow-Origin: *`, so a web page the user "
+    "opened could call tools such as memory_delete or store memories, and a DNS-rebinding "
+    "domain could read the results (CVE-2026-157289, CVSS 3.1 8.8, CWE-352, "
+    "GHSA-8p26-g7wp-65jw). Read in PyPI's wheels: 10.17.16 has neither transport; 10.18.0 "
+    "adds SSE and 10.20.0 Streamable HTTP, with no Host or Origin check, as 12.5.0 has; "
+    "12.6.0 (3c67ff07) allows loopback hosts and origins alone, plus MCP_CORS_ORIGINS, when"
+    " no credential is configured.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 12.6.0 or later and pin it. Until then set an API key "
+    "(MCP_API_KEY) on the SSE and Streamable HTTP transports even on loopback.",
+    sarif_name="McpMemoryServiceLoopbackOriginUnchecked",
+    cve_references=["CVE-2026-157289"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 10.18.0 below 12.6.0 where a version is stated:"
+        " a requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry "
+        "at the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. The record gives no lower bound; 10.18.0 is the first release with either "
+        "transport. It reads the version, not which transport runs or whether a credential is "
+        "set. The `doobidoo/mcp-memory-service` image tag is not read, and neither is "
+        "`mcp-memory-service-lite`, the same repository's ONNX build, which the record does not"
+        " name. NVD's record names the package with no lower bound, so after `aak update` "
+        "AAK-KNOWN-VULN-001 reports it below 10.18.0 too. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157290-001",
+    "mcp-memory-service from 10.6.0 below 12.9.0: prompts read memories past a token's store scope, and /api/server/status returns host details",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. Two records share the 12.9.0 fix (3704f691). "
+    "`handle_get_prompt()` checked no store scope, so a token scoped to one store could "
+    "read memories from others through the memory_analysis, knowledge_export, memory_review"
+    " and memory_cleanup prompts (CVE-2026-157290, CVSS 3.1 6.5, CWE-862, "
+    "GHSA-wpp8-2qcw-x4pc). And GET /api/server/status returned the process id, operating "
+    "system, kernel and Python version to any reader (CVE-2026-157292, 4.3, CWE-497, "
+    "GHSA-hm53-3f6c-cm5h). Read in PyPI's wheels: 10.5.1 has no /api/server/status route "
+    "and 10.6.0 adds it with the host details; 12.4.0 adds store scoping, which the "
+    "prompts skip through 12.8.0; "
+    "12.9.0 asks the prompts for a global read scope and keeps host details for admin "
+    "callers.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 12.9.0 or later and pin it. Until then give "
+    "store-scoped tokens only to clients you would let read every store, and block "
+    "/api/server/status at a reverse proxy.",
+    sarif_name="McpMemoryServicePromptScopeAndHostInfo",
+    cve_references=["CVE-2026-157290", "CVE-2026-157292"],
+    owasp_mcp_references=["MCP07:2025", "MCP10:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 10.6.0 below 12.9.0 where a version is stated: "
+        "a requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at"
+        " the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. A finding names the records the stated release has: CVE-2026-157292 from "
+        "10.6.0 and CVE-2026-157290 from 12.4.0, as the records give them. It reads the "
+        "version, not whether tokens are scoped to stores or who can reach the HTTP API. The "
+        "`doobidoo/mcp-memory-service` image tag is not read, and neither is "
+        "`mcp-memory-service-lite`, the same repository's ONNX build, which the records do not "
+        "name. NVD's records name the package, so after `aak update` AAK-KNOWN-VULN-001 reports"
+        " the same ranges. A pyproject.toml below the root (`services/api/pyproject.toml`) is "
+        "not read. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration "
+        "nested more than 64 levels deep in package.json, a TOML manifest or an MCP config (an "
+        "MCP server more than 62) is still judged, and reported without a line; a lockfile "
+        "entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157282-001",
+    "mcp-memory-service from 10.20.0 below 12.10.0: the OAuth consent page shows no client, redirect URI or scope",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. Its OAuth authorize page asked for the API key and showed "
+    "nothing else, so a client that registered itself through open Dynamic Client "
+    "Registration could send the owner a link that looked like any other request and, once "
+    "the owner entered the key, receive an admin-scoped token that reads, changes and "
+    "deletes memories (CVE-2026-157282, CVSS 3.1 8.3, CWE-451, GHSA-w8p9-5v6q-h9ch). Read "
+    "in PyPI's wheels: 10.19.0 has no consent page; 10.20.0 adds the page, which names "
+    "neither the client nor the redirect URI nor the scope, as 12.9.0's does; 12.10.0 "
+    "(19940279) shows them, grants admin only to a client that declared it, and refuses to "
+    "be framed.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 12.10.0 or later and pin it. Until then close Dynamic "
+    "Client Registration with MCP_DCR_REGISTRATION_KEY, and do not enter the API key on an "
+    "authorize page you did not open yourself.",
+    sarif_name="McpMemoryServiceOAuthConsentMisrepresentation",
+    cve_references=["CVE-2026-157282"],
+    owasp_mcp_references=["MCP07:2025", "MCP01:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI09"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` from 10.20.0 below 12.10.0 where a version is "
+        "stated: a requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile "
+        "entry at the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads "
+        "or claude_desktop_config.json, a range that admits an affected version included. "
+        "`latest` was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not"
+        " reported. The record gives no lower bound; 10.20.0 is the first release with the "
+        "page. It reads the version, not whether OAuth is on or registration open. The "
+        "`doobidoo/mcp-memory-service` image tag is not read, and neither is "
+        "`mcp-memory-service-lite`, the same repository's ONNX build, which the record does not"
+        " name. NVD's record names the package with no lower bound, so after `aak update` "
+        "AAK-KNOWN-VULN-001 reports it below 10.20.0 too. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. A file over 2 MB, or a lockfile over 32 "
+        "MiB, is not read. A declaration nested more than 64 levels deep in package.json, a "
+        "TOML manifest or an MCP config (an MCP server more than 62) is still judged, and "
+        "reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157291-001",
+    "mcp-memory-service below 13.2.1: mcp-memory-server on a 127/8 address checks no Host or Origin, and an updated memory type renders as HTML",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. Two records share the 13.2.1 fix (57a6281a, 85aac328). The "
+    "`mcp-memory-server` command has no authentication and relied on the MCP SDK's Host and"
+    " Origin check, which the SDK turns on only for 127.0.0.1, localhost and ::1, so bound "
+    "to another 127/8 address it let a DNS-rebinding page call its tools (CVE-2026-157291, "
+    "CVSS 3.1 7.5, CWE-346, GHSA-w5c8-7f4v-22fv). And PUT /api/memories/{hash} without "
+    "content stored any memory_type unchanged, which the dashboard's details modal rendered"
+    " as HTML (CVE-2026-157293, 3.5, CWE-79, GHSA-6wcg-fr6r-q2m5). Read in PyPI's wheels: "
+    "8.24.0, PyPI's first release, builds the FastMCP server with no transport security and"
+    " renders the type raw, as 13.2.0 does; 13.2.1 passes Host and Origin checks for the "
+    "bind address and coerces and escapes the type.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` to 13.2.1 or later and pin it. Until then bind "
+    "`mcp-memory-server` to 127.0.0.1 itself, and give memory write access only to clients "
+    "you trust.",
+    sarif_name="McpMemoryServerLoopbackRebinding",
+    cve_references=["CVE-2026-157291", "CVE-2026-157293"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` below 13.2.1 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest`"
+        " was 14.0.0 on 2026-12-22, fixed, so a reference that states no version is not "
+        "reported. The records give no lower bound, and 8.24.0, PyPI's first release, has both "
+        "flaws. It reads the version, not whether the project runs `mcp-memory-server` or where"
+        " it binds it. The `doobidoo/mcp-memory-service` image tag is not read, and neither is "
+        "`mcp-memory-service-lite`, the same repository's ONNX build, which the records do not "
+        "name. NVD's records name the package, so after `aak update` AAK-KNOWN-VULN-001 reports"
+        " the same range. A pyproject.toml below the root (`services/api/pyproject.toml`) is "
+        "not read. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration "
+        "nested more than 64 levels deep in package.json, a TOML manifest or an MCP config (an "
+        "MCP server more than 62) is still judged, and reported without a line; a lockfile "
+        "entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MEMSERVICE-CVE-2026-157283-001",
+    "mcp-memory-service and mcp-memory-service-lite below 13.6.0: document page labels run stored HTML in the dashboard",
+    "mcp-memory-service (`mcp-memory-service` on PyPI, doobidoo/mcp-memory-service) is a "
+    "semantic memory MCP server with an HTTP API, a web dashboard and an OAuth 2.1 "
+    "authorization server. The dashboard's `showDocumentChunks()` and "
+    "`viewDocumentMemory()` put a memory's page label into the page unencoded, so a client "
+    "with write access could store HTML that runs in the browser of whoever opens the "
+    "document view, where the dashboard keeps the API key or OAuth token in localStorage "
+    "(CVE-2026-157283, CVSS 3.1 8.7, CWE-79, GHSA-89fp-vjff-8j6v). The record names "
+    "`mcp-memory-service-lite` too, the same repository's ONNX build on its own PyPI name. "
+    "Read in PyPI's wheels: 8.24.0, the first release of `mcp-memory-service`, and 8.76.0, "
+    "the first of `mcp-memory-service-lite`, interpolate `memory.metadata.page` and "
+    "`memory.page` raw, as both 13.5.0 do; 13.6.0 (0e0db8fb) escapes them.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-memory-service` or `mcp-memory-service-lite` to 13.6.0 or later and pin "
+    "it. Until then give memory write access only to clients you would trust with the "
+    "dashboard's credentials.",
+    sarif_name="McpMemoryServiceDocumentPageXss",
+    cve_references=["CVE-2026-157283"],
+    owasp_mcp_references=["MCP10:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI06"],
+    limitations=(
+        "Reports PyPI `mcp-memory-service` and `mcp-memory-service-lite` below 13.6.0 where a "
+        "version is stated: a requirements*.txt entry at any depth, a pyproject.toml, Pipfile "
+        "or lockfile entry at the project root, or a `uvx` launch in the MCP configs "
+        "AAK-SUPPLY-001 reads or claude_desktop_config.json, a range that admits an affected "
+        "version included. `latest` was 14.0.0 on 2026-12-22, fixed, so a reference that states"
+        " no version is not reported. The record gives no lower bound, and each package's first"
+        " release has the flaw. It reads the version, not whether the dashboard is served or "
+        "who can write memories. The `doobidoo/mcp-memory-service` image tag is not read. NVD's"
+        " record names both packages, so after `aak update` AAK-KNOWN-VULN-001 reports the same"
+        " range. A pyproject.toml below the root (`services/api/pyproject.toml`) is not read. A"
+        " file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more "
+        "than 64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
+        "more than 62) is still judged, and reported without a line; a lockfile entry keeps its"
+        " line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-MCPHUB-CVE-2026-150769-001",
+    "MCPHub from 0.12.1 below 1.3.2: a Better Auth SSO login takes over the local account whose email or username the identity provider names",
+    "MCPHub (`@samanhappy/mcphub` on npm, `samanhappy/mcphub` on Docker Hub) fronts many MCP "
+    "servers behind one endpoint. With Better Auth SSO configured, it resolved a login to a "
+    "local user by the identity provider's user id, then by the email the provider declares, "
+    "then by a username built from that email or name, and returned the first account that "
+    "matched, administrators included, so anyone who can sign in at the provider with an "
+    "email or name equal to a local account's took that account over (CVE-2026-150769, CVSS "
+    "3.1 7.3, CWE-287, VulDB: up to 1.3.1; issue 1565). Read in npm's tarballs: 0.12.0 has no "
+    "Better Auth; 0.12.1 adds it, matching the session to an existing user by "
+    "`findUserByUsername` on the email, name or id; 1.3.1 still falls back from the id to the "
+    "email and the username; 1.3.2 (318ae22b) matches only the stored `ssoUserId` and "
+    "refuses a login whose username is already taken.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `@samanhappy/mcphub` to 1.3.2 or later and pin it, and run the image at a 1.3.2 "
+    "or later tag. Until then turn Better Auth SSO off, or sign in only through an identity "
+    "provider whose accounts you issue yourself.",
+    sarif_name="McpHubBetterAuthAccountTakeover",
+    cve_references=["CVE-2026-150769"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reports npm `@samanhappy/mcphub` from 0.12.1 below 1.3.2 where a version is stated: at "
+        "the project root only, package.json, the MCP configs AAK-SUPPLY-001 reads, "
+        "claude_desktop_config.json and the package-lock.json, pnpm-lock.yaml and yarn.lock "
+        "lockfiles, a range that admits an affected version included. It also reports "
+        "`samanhappy/mcphub` tags from 0.12.1 below 1.3.2, the `-full` builds included, in "
+        "compose files, Kubernetes manifests, Helm values, Dockerfiles and the `docker run` "
+        "arguments of MCP configs. npm's `latest` and the image's `latest` were 1.3.13 on "
+        "2026-12-14, so a launch that states no version and an untagged image are not reported "
+        "here. The record lists releases up to 1.3.1; 0.12.0 has no Better Auth and is not "
+        "reported. It reads the version, not whether Better Auth SSO is configured, which the "
+        "flaw needs. A release below 1.1.8 also fires AAK-MCP-MCPHUB-CVE-2026-79748-001, the "
+        "CRITICAL rule for other flaws. NVD's record lists 1.3.0 and 1.3.1 alone, so after "
+        "`aak update` AAK-KNOWN-VULN-001 reports those two and no earlier release. PyPI's "
+        "`mcphub` is another project. `docker.io/samanhappy/mcphub` and mirrors under another "
+        "registry are not matched. The dependency is not read when it is declared in a "
+        "sub-directory manifest (`packages/app/package.json`). "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more "
+        "than 64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
+        "more than 62) is still judged, and reported without a line; a lockfile entry keeps "
+        "its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-TINYBIRD-CVE-2026-150741-001",
+    "mcp-tinybird from 1.0.0, no fixed release: its sse mode serves the Tinybird tools on every interface with no authentication",
+    "mcp-tinybird (`mcp-tinybird` on PyPI, tinybirdco/mcp-tinybird) is an MCP server for a "
+    "Tinybird workspace, run with the workspace's admin token. From 1.0.0, `mcp-tinybird sse` "
+    "serves its tools over SSE on 0.0.0.0, port 3001, with no authentication, so anyone who "
+    "reaches the port queries the workspace's data sources and endpoints and pushes datafiles "
+    "with that token (CVE-2026-150741, CVSS 3.1 7.3, CWE-306, VulDB: 1.0.0 to 1.0.3, a "
+    "product its maintainer no longer supports). Read in PyPI's wheels: 0.1.8 has no SSE "
+    "mode; 1.0.0 adds `run_sse.py`, which binds 0.0.0.0 and checks nothing, and 1.0.3, the "
+    "newest (2025-02-12), is the same. The repository is archived, and its README points to "
+    "Tinybird's hosted MCP server.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Move to Tinybird's hosted MCP server, which the archived repository's README points to, "
+    "and remove mcp-tinybird: no fixed release exists. Until then never run it with `sse`; "
+    "over stdio, the README's own template, it opens no port.",
+    sarif_name="McpTinybirdSseNoAuthentication",
+    cve_references=["CVE-2026-150741"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI04", "ASI03"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reports PyPI `mcp-tinybird` 1.0.0 or later: a requirements*.txt entry at any depth, a "
+        "pyproject.toml, Pipfile or lockfile entry at the project root, or a `uvx` launch in "
+        "the MCP configs AAK-SUPPLY-001 reads or claude_desktop_config.json, a range that "
+        "admits an affected version included. No release is fixed and the repository is "
+        "archived, so a reference that states no version, the README's `uvx mcp-tinybird "
+        "stdio` template included, is reported too. It reads the version, not the mode: a "
+        "launch over stdio, which opens no port, is reported as well, and the `sse` mode "
+        "started from a Dockerfile, a compose `command` or a script is reported only through a "
+        "manifest that installs the package. 0.1.x has no SSE mode and is not reported. NVD's "
+        "record names no package, so `aak update` adds nothing for it, measured. npm has no "
+        "`mcp-tinybird`. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more "
+        "than 64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
+        "more than 62) is still judged, and reported without a line; a lockfile entry keeps "
+        "its line at any depth."
+    ),
+)
+
+
+
+_r(
+    "AAK-SGLANG-CVE-2026-126021-001",
+    "SGLang from 0.5.10 below 0.5.23: the RIFE frame interpolator loads its checkpoint with torch.load(weights_only=False)",
+    "SGLang (`sglang` on PyPI, sgl-project/sglang) serves language and multimodal models. Its "
+    "multimodal generator's RIFE frame interpolator loads the checkpoint "
+    "`frame_interpolation_model_path` names with `torch.load(..., weights_only=False)`, so a "
+    "checkpoint saved with `torch.save` by whoever controls that path runs its pickle payload "
+    "in the server process (CVE-2026-126021, CWE-502; NVD's record cites PRs 35653 and 42760 "
+    "and release v0.5.23 and gives no score). Read in PyPI's wheels: 0.5.9 has no "
+    "`rife_interpolator.py`; 0.5.10rc0 adds it with `weights_only=False`, and 0.5.22 is the "
+    "same; 0.5.23 and 1.0.0 pass `weights_only=True`.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `sglang` to 0.5.23 or later and pin it. Until then point "
+    "`frame_interpolation_model_path` only at a checkpoint you built or verified, never at a "
+    "path or model id a caller or a downloaded config chooses.",
+    sarif_name="SglangRifeCheckpointPickleLoad",
+    cve_references=["CVE-2026-126021"],
+    owasp_agentic_references=["ASI04", "ASI05"],
+    limitations=(
+        "Reports PyPI `sglang` from 0.5.10 below 0.5.23 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. A "
+        "pre-release reads as its release, so 0.5.10rc0 is reported. `latest` was 1.0.0 on "
+        "2026-12-15, so a reference that states no version is not reported. It reads the "
+        "version, not whether frame interpolation is used or where its checkpoint comes from, "
+        "which the flaw needs. The `lmsysorg/sglang` image tag is not read. NVD's record names "
+        "no package, so `aak update` adds nothing for it. A pyproject.toml below the root "
+        "(`services/api/pyproject.toml`) is not read. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more "
+        "than 64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
+        "more than 62) is still judged, and reported without a line; a lockfile entry keeps "
+        "its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-GSDCORE-CVE-2026-150804-001",
+    "gsd-core from 1.7.0 below 1.25.0: gsd-mcp-server's state tools read and write any path a client names",
+    "gsd-core (`@opengsd/gsd-core` on npm, open-gsd/gsd-core) is a planning workflow for coding "
+    "agents that ships an MCP server, `gsd-mcp-server`. Its `gsd_read_state` and "
+    "`gsd_write_state` tools passed the `path` a client sends to `createStateIO` with no "
+    "check, so any MCP client the server answers could read or overwrite any file the server "
+    "process can reach, though the tool schema described a path under `.planning/` "
+    "(CVE-2026-150804, CVSS 3.1 9.9, CWE-22; patch 96844df6). Read in npm's tarballs: 1.6.0 "
+    "has no `gsd-mcp-server`; 1.7.0 adds it with both tools, and 1.24.0 is the same; 1.25.0 "
+    "rejects a path that resolves outside `<cwd>/.planning` (`STATE_PATH_REJECTED`).",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `@opengsd/gsd-core` to 1.25.0 or later and pin it. Until then do not start "
+    "`gsd-mcp-server` for a client you would not let read and write every file its user can.",
+    sarif_name="GsdCoreStatePathTraversal",
+    cve_references=["CVE-2026-150804"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI02", "ASI04"],
+    limitations=(
+        "Reports npm `@opengsd/gsd-core` from 1.7.0 below 1.25.0 where a version is stated: at "
+        "the project root only, package.json, the MCP configs AAK-SUPPLY-001 reads, "
+        "claude_desktop_config.json and the package-lock.json, pnpm-lock.yaml and yarn.lock "
+        "lockfiles, a range that admits an affected version included. npm's `latest` was "
+        "1.25.0 on 2026-12-15, so a launch that states no version is not reported. Releases "
+        "below 1.7.0 ship no MCP server and are not reported. It reads the version, not whether "
+        "`gsd-mcp-server` is started, which the flaw needs. npm's unscoped `gsd-core`, one "
+        "0.0.1 release with no repository, is another project and is not matched. NVD's record "
+        "names no package, so `aak update` adds nothing for it. The dependency is not read when "
+        "it is declared in a sub-directory manifest (`packages/app/package.json`). "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more "
+        "than 64 levels deep in package.json, a TOML manifest or an MCP config (an MCP server "
+        "more than 62) is still judged, and reported without a line; a lockfile entry keeps "
+        "its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-ATLASSIAN-CVE-2026-152979-001",
+    "mcp-atlassian from 0.22.0 below 0.23.1: the SSE endpoints skip the transport's authentication gate",
+    "MCP Atlassian (`mcp-atlassian`, sooperset/mcp-atlassian) 0.22.0 added a gate that "
+    "refuses an unauthenticated request on its HTTP transports, but `UserTokenMiddleware` "
+    "matched only a POST to the streamable path, never GET /sse or POST /messages. On the "
+    "SSE transport with ALLOW_GLOBAL_CRED_FALLBACK on, a caller with no credential "
+    "therefore opens a session and runs tools such as jira_search with the operator's Jira "
+    "and Confluence credentials, reading, creating and deleting content (CVE-2026-152979, "
+    "CVSS 3.1 10.0, CWE-288). Read in PyPI's sdists: 0.21.1 has no such gate; 0.22.0, "
+    "0.22.1 and 0.23.0 leave both SSE paths ungated; 0.23.1 (cb2ceeba) gates them.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-atlassian` to 0.23.1 or later (the image too) and pin it. Until then "
+    "serve it over stdio or streamable HTTP, or leave ALLOW_GLOBAL_CRED_FALLBACK off on an "
+    "SSE server.",
+    sarif_name="McpAtlassianSseAuthGateBypass",
+    incident_references=["GHSA-5j8j-256g-vvp5"],
+    cve_references=['CVE-2026-152979'],
+    owasp_mcp_references=['MCP07:2025', 'MCP04:2025'],
+    owasp_agentic_references=['ASI03', 'ASI04'],
+    adversa_references=['ADV-AUTH-01'],
+    limitations=(
+        "Reports `mcp-atlassian` from 0.22.0 below 0.23.1 where a requirements*.txt entry at "
+        "any depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch "
+        "in an MCP config, states the version, judging a range by the versions it admits. It "
+        "also reports `ghcr.io/sooperset/mcp-atlassian` tags from 0.22.0 below 0.23.1 (GHCR "
+        "carries 0.8.0 to 0.24.10) in compose files, Kubernetes manifests, Helm values, "
+        "Dockerfiles and the `docker run` arguments of MCP configs; a two-part tag stands for "
+        "its line's newest release, so `0.22` (0.22.1) is reported and `0.23` (0.23.1) is not. "
+        "`latest` was 0.24.10 on PyPI and GHCR on 2026-12-16, fixed, so a reference that states "
+        "no version and an untagged image are not reported. It reads the version, not the "
+        "transport or ALLOW_GLOBAL_CRED_FALLBACK, both of which the flaw needs. NVD's record "
+        "names `pkg:pypi/mcp-atlassian`, so after `aak update` AAK-KNOWN-VULN-001 holds it too; "
+        "the bundled feed does not hold it. npm's `mcp-atlassian` is another project and is not "
+        "read. `docker.io/sooperset/mcp-atlassian` and mirrors under another registry are not "
+        "matched. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration "
+        "nested more than 64 levels deep in package.json, a TOML manifest or an MCP config (an "
+        "MCP server more than 62) is still judged, and reported without a line; a lockfile "
+        "entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-ATLASSIAN-CVE-2026-152952-001",
+    "mcp-atlassian from 0.13.1 below 0.24.1: confluence_download_attachment sends the caller's attachment id, or an off-site link, with the server's credentials",
+    "MCP Atlassian (`mcp-atlassian`, sooperset/mcp-atlassian) builds the authenticated REST "
+    "URL of confluence_download_attachment from the `attachment_id` a caller passes, "
+    "unvalidated, so `../` segments read other Confluence REST paths, past READ_ONLY_MODE, "
+    "and an absolute `_links.download` URL forwards the Bearer token to another host "
+    "(CVE-2026-152952, CVSS 3.1 9.6, CWE-74). Read in PyPI's sdists: the tool first ships "
+    "in 0.13.1 and is unchanged through 0.24.0; 0.24.1 (d8afd59f) refuses an id that is not "
+    "one path segment and keeps downloads on the configured origin.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-atlassian` to 0.24.1 or later (the image too) and pin it. Until then give "
+    "the server Confluence credentials with no more access than its clients need, since "
+    "READ_ONLY_MODE does not hold.",
+    sarif_name="McpAtlassianAttachmentIdInjection",
+    incident_references=["GHSA-cf68-pxw7-c8fr"],
+    cve_references=['CVE-2026-152952'],
+    owasp_mcp_references=['MCP05:2025', 'MCP04:2025'],
+    owasp_agentic_references=['ASI02', 'ASI04'],
+    adversa_references=['ADV-SSRF-01'],
+    limitations=(
+        "Reports `mcp-atlassian` from 0.13.1 below 0.24.1 where a requirements*.txt entry at "
+        "any depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch "
+        "in an MCP config, states the version, judging a range by the versions it admits. It "
+        "also reports `ghcr.io/sooperset/mcp-atlassian` tags from 0.13.1 below 0.24.1 (GHCR "
+        "carries 0.8.0 to 0.24.10) in compose files, Kubernetes manifests, Helm values, "
+        "Dockerfiles and the `docker run` arguments of MCP configs; a two-part tag stands for "
+        "its line's newest release, so `0.24` (0.24.10) is not reported. `latest` was 0.24.10 "
+        "on PyPI and GHCR on 2026-12-16, fixed, so a reference that states no version and an "
+        "untagged image are not reported. It reads the version, not whether a Confluence site "
+        "is configured. NVD's record names `pkg:pypi/mcp-atlassian`, so after `aak update` "
+        "AAK-KNOWN-VULN-001 holds it too; the bundled feed does not hold it. npm's "
+        "`mcp-atlassian` is another project and is not read. "
+        "`docker.io/sooperset/mcp-atlassian` and mirrors under another registry are not "
+        "matched. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration "
+        "nested more than 64 levels deep in package.json, a TOML manifest or an MCP config (an "
+        "MCP server more than 62) is still judged, and reported without a line; a lockfile "
+        "entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-ATLASSIAN-CVE-2026-152967-001",
+    "mcp-atlassian from 0.22.0 below 0.24.0: jira_add_comment posts an internal note where the customer sees it",
+    "MCP Atlassian (`mcp-atlassian`, sooperset/mcp-atlassian) 0.22.0 changed "
+    "jira_add_comment so that `public=false` was dropped and the comment went through "
+    "Jira's ordinary comment API, so a Jira Service Management note meant for agents only "
+    "was posted where the customer reads it (CVE-2026-152967, CVSS 3.1 7.5, CWE-200). Read "
+    "in PyPI's sdists: 0.21.1 passes `public` through; 0.22.0 to 0.23.1 rewrite every false "
+    "value; 0.24.0 (e43fbee7, b03d3f8c) posts an internal note through the service desk "
+    "API.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-atlassian` to 0.24.0 or later (the image too) and pin it. Until then do "
+    "not let an agent add internal notes through jira_add_comment, and check recent service "
+    "desk comments for notes posted in public.",
+    sarif_name="McpAtlassianInternalCommentPublished",
+    cve_references=['CVE-2026-152967'],
+    owasp_mcp_references=['MCP10:2025', 'MCP04:2025'],
+    owasp_agentic_references=['ASI02', 'ASI04'],
+    adversa_references=['ADV-DATA-01'],
+    limitations=(
+        "Reports `mcp-atlassian` from 0.22.0 below 0.24.0 where a requirements*.txt entry at "
+        "any depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch "
+        "in an MCP config, states the version, judging a range by the versions it admits. It "
+        "also reports `ghcr.io/sooperset/mcp-atlassian` tags from 0.22.0 below 0.24.0 (GHCR "
+        "carries 0.8.0 to 0.24.10) in compose files, Kubernetes manifests, Helm values, "
+        "Dockerfiles and the `docker run` arguments of MCP configs; a two-part tag stands for "
+        "its line's newest release, so `0.22` and `0.23` (0.22.1 and 0.23.1) are reported and "
+        "`0.24` is not. `latest` was 0.24.10 on PyPI and GHCR on 2026-12-16, fixed, so a "
+        "reference that states no version and an untagged image are not reported. It reads the "
+        "version, not whether the Jira site runs Service Management. NVD's record names "
+        "`pkg:pypi/mcp-atlassian`, so after `aak update` AAK-KNOWN-VULN-001 holds it too; the "
+        "bundled feed does not hold it. npm's `mcp-atlassian` is another project and is not "
+        "read. `docker.io/sooperset/mcp-atlassian` and mirrors under another registry are not "
+        "matched. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration "
+        "nested more than 64 levels deep in package.json, a TOML manifest or an MCP config (an "
+        "MCP server more than 62) is still judged, and reported without a line; a lockfile "
+        "entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-ATLASSIAN-CVE-2026-152950-001",
+    "mcp-atlassian from 0.3.1 below 0.24.2: epic lookups and parent fields pass JIRA_PROJECTS_FILTER",
+    "MCP Atlassian (`mcp-atlassian`, sooperset/mcp-atlassian) confines Jira tools to the "
+    "projects JIRA_PROJECTS_FILTER names, but jira_get_issue's epic lookup reads the epic "
+    "of an issue in another project, and jira_create_issue sets a `parent` there, so a "
+    "caller learns epic names and keys and links work outside the allowed projects "
+    "(CVE-2026-152950, CVSS 3.1 3.1, CWE-862). Read in PyPI's sdists: the filter first "
+    "ships in 0.3.1, with both paths unchecked through 0.24.1; 0.24.2 (545c31ca) checks "
+    "them.",
+    Severity.LOW,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-atlassian` to 0.24.2 or later (the image too) and pin it. Until then give "
+    "the server Jira credentials limited to the projects its clients may see, since the "
+    "filter does not hold.",
+    sarif_name="McpAtlassianEpicParentFilterBypass",
+    cve_references=['CVE-2026-152950'],
+    owasp_mcp_references=['MCP07:2025', 'MCP04:2025'],
+    owasp_agentic_references=['ASI03', 'ASI04'],
+    adversa_references=['ADV-AUTH-01'],
+    limitations=(
+        "Reports `mcp-atlassian` from 0.3.1 below 0.24.2 where a requirements*.txt entry at any "
+        "depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch in "
+        "an MCP config, states the version, judging a range by the versions it admits. It also "
+        "reports `ghcr.io/sooperset/mcp-atlassian` tags from 0.3.1 below 0.24.2 (GHCR carries "
+        "0.8.0 to 0.24.10) in compose files, Kubernetes manifests, Helm values, Dockerfiles and "
+        "the `docker run` arguments of MCP configs; a two-part tag stands for its line's newest "
+        "release, so `0.24` (0.24.10) is not reported. `latest` was 0.24.10 on PyPI and GHCR on "
+        "2026-12-16, fixed, so a reference that states no version and an untagged image are not "
+        "reported. It reads the version, not whether JIRA_PROJECTS_FILTER is set, which the "
+        "flaw needs. NVD's record names `pkg:pypi/mcp-atlassian` and the bundled advisory feed "
+        "holds it, so AAK-KNOWN-VULN-001 also reports it, at MEDIUM, the floor the feed gives a "
+        "LOW score; on a line this rule reports, that finding stands down for "
+        "this rule's LOW one, so the flaw is reported once. npm's `mcp-atlassian` is another project and is not "
+        "read. `docker.io/sooperset/mcp-atlassian` and mirrors under another registry are not "
+        "matched. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration "
+        "nested more than 64 levels deep in package.json, a TOML manifest or an MCP config (an "
+        "MCP server more than 62) is still judged, and reported without a line; a lockfile "
+        "entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-ATLASSIAN-CVE-2026-152944-001",
+    "mcp-atlassian below 0.24.5: flaws 0.24.5 fixed, among them stalling Markdown patterns and HTTP transports with no Host check",
+    "MCP Atlassian (`mcp-atlassian`, sooperset/mcp-atlassian) 0.24.5 (5e86d413) fixed six "
+    "records together: superlinear mention and link patterns in its Markdown preprocessor "
+    "stall a shared server on stored content (CVE-2026-152944, CVSS 3.1 7.5); Jira and "
+    "Confluence calls block the event loop of the HTTP transports (CVE-2026-152945, 7.5); "
+    "empty project, issue, space or content arguments skip JIRA_PROJECTS_FILTER, "
+    "CONFLUENCE_SPACES_FILTER and JIRA_INTERNAL_ONLY_PROJECTS (CVE-2026-152948, 6.5); "
+    "attachment downloads and operator TLS settings are not bound to the configured origin "
+    "(CVE-2026-152947, 5.3); caller ids reach REST paths as more than one segment "
+    "(CVE-2026-152949, 7.5); and the HTTP transports check no Host or Origin header, so "
+    "with ALLOW_GLOBAL_CRED_FALLBACK or IGNORE_HEADER_AUTH on a web page reaches the server "
+    "through DNS rebinding with the operator's credentials (CVE-2026-152946, 7.5). Read in "
+    "PyPI's sdists, each from the first release shipping its code: 0.1.2, 0.2.3 (the first "
+    "HTTP transport), 0.3.1 (the filters), 0.13.1, 0.15.0 and 0.21.0 (IGNORE_HEADER_AUTH). "
+    "A finding names only the records the stated release has.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-atlassian` to 0.24.5 or later (the image too) and pin it. Until then "
+    "serve it over stdio, or bind an HTTP transport to loopback behind a proxy that checks "
+    "Host, and leave ALLOW_GLOBAL_CRED_FALLBACK and IGNORE_HEADER_AUTH off.",
+    sarif_name="McpAtlassianFixedIn0245",
+    cve_references=['CVE-2026-152944', 'CVE-2026-152945', 'CVE-2026-152948', 'CVE-2026-152947', 'CVE-2026-152949', 'CVE-2026-152946'],
+    owasp_mcp_references=['MCP07:2025', 'MCP05:2025', 'MCP04:2025'],
+    owasp_agentic_references=['ASI03', 'ASI04', 'ASI08'],
+    adversa_references=['ADV-AUTH-01', 'ADV-SSRF-01'],
+    limitations=(
+        "Reports `mcp-atlassian` from 0.1.2 below 0.24.5 where a requirements*.txt entry at any "
+        "depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch in "
+        "an MCP config, states the version, judging a range by the versions it admits. It also "
+        "reports `ghcr.io/sooperset/mcp-atlassian` tags from 0.1.2 below 0.24.5 (GHCR carries "
+        "0.8.0 to 0.24.10) in compose files, Kubernetes manifests, Helm values, Dockerfiles and "
+        "the `docker run` arguments of MCP configs; a two-part tag stands for its line's newest "
+        "release, so `0.24` (0.24.10) is not reported. `latest` was 0.24.10 on PyPI and GHCR on "
+        "2026-12-16, fixed, so a reference that states no version and an untagged image are not "
+        "reported. It reads the version, not the transport or the settings some of the six "
+        "need. NVD's record names `pkg:pypi/mcp-atlassian`, so after `aak update` "
+        "AAK-KNOWN-VULN-001 holds it too; the bundled feed does not hold it. npm's "
+        "`mcp-atlassian` is another project and is not read. "
+        "`docker.io/sooperset/mcp-atlassian` and mirrors under another registry are not "
+        "matched. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration "
+        "nested more than 64 levels deep in package.json, a TOML manifest or an MCP config (an "
+        "MCP server more than 62) is still judged, and reported without a line; a lockfile "
+        "entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-ATLASSIAN-CVE-2026-152943-001",
+    "mcp-atlassian 0.24.5: concurrent Confluence writes share one Markdown converter and mix content",
+    "MCP Atlassian (`mcp-atlassian`, sooperset/mcp-atlassian) 0.24.5 moved Confluence "
+    "writes onto worker threads that share one md2conf converter, so on a shared SSE or "
+    "streamable-HTTP server concurrent confluence_create_page, confluence_update_page or "
+    "comment calls can store malformed content or one caller's text in another's page "
+    "(CVE-2026-152943, CVSS 3.1 4.2, CWE-362). Read in PyPI's sdists: 0.24.4 calls the "
+    "fetcher on the event loop, so two conversions never overlap; 0.24.5 shares the "
+    "converter; 0.24.6 (a423ea57) builds one per call.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-atlassian` to 0.24.6 or later (the image too) and pin it. Until then "
+    "serve it over stdio, where one client writes at a time.",
+    sarif_name="McpAtlassianSharedConverterRace",
+    cve_references=['CVE-2026-152943'],
+    owasp_mcp_references=['MCP10:2025', 'MCP04:2025'],
+    owasp_agentic_references=['ASI04', 'ASI06'],
+    adversa_references=['ADV-DATA-01'],
+    limitations=(
+        "Reports `mcp-atlassian` 0.24.5 where a requirements*.txt entry at any depth, or at the "
+        "project root a pyproject.toml, Pipfile, lockfile or `uvx` launch in an MCP config, "
+        "states the version, judging a range by the versions it admits. It also reports "
+        "`ghcr.io/sooperset/mcp-atlassian` tags 0.24.5 (GHCR carries 0.8.0 to 0.24.10) in "
+        "compose files, Kubernetes manifests, Helm values, Dockerfiles and the `docker run` "
+        "arguments of MCP configs; a two-part tag stands for its line's newest release, so "
+        "`0.24` (0.24.10) is not reported. `latest` was 0.24.10 on PyPI and GHCR on 2026-12-16, "
+        "fixed, so a reference that states no version and an untagged image are not reported. "
+        "It reads the version, not the transport, which the flaw needs. NVD's record names "
+        "`pkg:pypi/mcp-atlassian`, so after `aak update` AAK-KNOWN-VULN-001 holds it too; the "
+        "bundled feed does not hold it. npm's `mcp-atlassian` is another project and is not "
+        "read. `docker.io/sooperset/mcp-atlassian` and mirrors under another registry are not "
+        "matched. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration "
+        "nested more than 64 levels deep in package.json, a TOML manifest or an MCP config (an "
+        "MCP server more than 62) is still judged, and reported without a line; a lockfile "
+        "entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-ATLASSIAN-CVE-2026-152937-001",
+    "mcp-atlassian from 0.1.12 below 0.24.7: a URL followed by dots in Markdown backtracks exponentially",
+    "MCP Atlassian (`mcp-atlassian`, sooperset/mcp-atlassian) converts the Markdown a "
+    "caller sends to confluence_create_page or confluence_update_page with md2conf and "
+    "pymdown-extensions' MagicLink, whose URL pattern backtracks exponentially on a short "
+    "URL followed by dozens of dots, so one call holds a CPU (CVE-2026-152937, CVSS 3.1 "
+    "6.5, CWE-1333). Read in PyPI's sdists: 0.1.12 is the first release converting Markdown "
+    "through md2conf; 0.24.7 (62e29536) replaces the pattern in its own code and requires "
+    "pymdown-extensions 12.0 or later.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-atlassian` to 0.24.7 or later (the image too) and pin it. Until then "
+    "leave the Confluence write tools off for clients you do not trust.",
+    sarif_name="McpAtlassianMagicLinkRedos",
+    cve_references=['CVE-2026-152937'],
+    owasp_mcp_references=['MCP04:2025'],
+    owasp_agentic_references=['ASI04', 'ASI08'],
+    adversa_references=['ADV-AGENT-04'],
+    limitations=(
+        "Reports `mcp-atlassian` from 0.1.12 below 0.24.7 where a requirements*.txt entry at "
+        "any depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch "
+        "in an MCP config, states the version, judging a range by the versions it admits. It "
+        "also reports `ghcr.io/sooperset/mcp-atlassian` tags from 0.1.12 below 0.24.7 (GHCR "
+        "carries 0.8.0 to 0.24.10) in compose files, Kubernetes manifests, Helm values, "
+        "Dockerfiles and the `docker run` arguments of MCP configs; a two-part tag stands for "
+        "its line's newest release, so `0.24` (0.24.10) is not reported. `latest` was 0.24.10 "
+        "on PyPI and GHCR on 2026-12-16, fixed, so a reference that states no version and an "
+        "untagged image are not reported. It reads the version, not the pymdown-extensions "
+        "release installed beside it. A pip install below 0.24.7 on Python 3.11.5 or later can "
+        "resolve pymdown-extensions 13, which does not backtrack, and is reported all the same. "
+        "NVD's record names `pkg:pypi/mcp-atlassian`, so after `aak update` AAK-KNOWN-VULN-001 "
+        "holds it too; the bundled feed does not hold it. npm's `mcp-atlassian` is another "
+        "project and is not read. `docker.io/sooperset/mcp-atlassian` and mirrors under another "
+        "registry are not matched. A file over 2 MB, or a lockfile over 32 MiB, is not read. A "
+        "declaration nested more than 64 levels deep in package.json, a TOML manifest or an MCP "
+        "config (an MCP server more than 62) is still judged, and reported without a line; a "
+        "lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-ATLASSIAN-CVE-2026-152936-001",
+    "mcp-atlassian below 0.24.8: flaws 0.24.8 fixed, among them worker exhaustion and project filter bypasses",
+    "MCP Atlassian (`mcp-atlassian`, sooperset/mcp-atlassian) 0.24.8 (29518e3a) fixed eight "
+    "records together: calls to sites that X-Atlassian-*-Url headers name share worker "
+    "threads with configured sites and have no deadline (CVE-2026-152936, CVSS 3.1 5.3); "
+    "Markdown, wiki markup and ADF conversions run in superlinear time (CVE-2026-152935, "
+    "4.3); JQL references, rendered links and queue tools reach issues outside "
+    "JIRA_PROJECTS_FILTER (CVE-2026-152933, 4.3); unpaired `~` and `^` delimiters parse in "
+    "quadratic time (CVE-2026-152934, 4.3); a PAC proxy passes `..` segments the request "
+    "guard refuses (CVE-2026-152938, 4.2); transport session ids are not bound to the "
+    "credential that opened them (CVE-2026-152932, 3.1); one service's SSL setting applies "
+    "to the other's header token requests (CVE-2026-152931, 3.1); and the Confluence "
+    "comment tools take a raw HTML body (CVE-2026-152669, 3.5, VulDB). Read in PyPI's "
+    "sdists, each from the first release shipping its code: 0.23.0, 0.1.12, 0.3.1 (the "
+    "filter), 0.24.7 (the pymdown-extensions bound), 0.24.5, 0.11.0, 0.23.0 and 0.11.0. A "
+    "finding names only the records the stated release has.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-atlassian` to 0.24.8 or later (the image too) and pin it. Until then "
+    "serve it over stdio, or put the HTTP transports behind a proxy with request deadlines.",
+    sarif_name="McpAtlassianFixedIn0248",
+    cve_references=['CVE-2026-152936', 'CVE-2026-152935', 'CVE-2026-152933', 'CVE-2026-152934', 'CVE-2026-152938', 'CVE-2026-152932', 'CVE-2026-152931', 'CVE-2026-152669'],
+    owasp_mcp_references=['MCP07:2025', 'MCP04:2025'],
+    owasp_agentic_references=['ASI03', 'ASI04', 'ASI08'],
+    adversa_references=['ADV-AUTH-01'],
+    limitations=(
+        "Reports `mcp-atlassian` from 0.1.12 below 0.24.8 where a requirements*.txt entry at "
+        "any depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch "
+        "in an MCP config, states the version, judging a range by the versions it admits. It "
+        "also reports `ghcr.io/sooperset/mcp-atlassian` tags from 0.1.12 below 0.24.8 (GHCR "
+        "carries 0.8.0 to 0.24.10) in compose files, Kubernetes manifests, Helm values, "
+        "Dockerfiles and the `docker run` arguments of MCP configs; a two-part tag stands for "
+        "its line's newest release, so `0.24` (0.24.10) is not reported. `latest` was 0.24.10 "
+        "on PyPI and GHCR on 2026-12-16, fixed, so a reference that states no version and an "
+        "untagged image are not reported. It reads the version, not the transport or the "
+        "settings some of the eight need. The vendor's 0.24.8 fixes the comment tools' format "
+        "check; its converter still passes raw HTML and macros through in 0.24.10, which this "
+        "rule does not report. NVD's record names `pkg:pypi/mcp-atlassian`, so after `aak "
+        "update` AAK-KNOWN-VULN-001 holds it too; the bundled feed does not hold it. npm's "
+        "`mcp-atlassian` is another project and is not read. "
+        "`docker.io/sooperset/mcp-atlassian` and mirrors under another registry are not "
+        "matched. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration "
+        "nested more than 64 levels deep in package.json, a TOML manifest or an MCP config (an "
+        "MCP server more than 62) is still judged, and reported without a line; a lockfile "
+        "entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-ORBIT-CVE-2026-152634-001",
+    "ORBIT image tags 1.x and 2.19.0 to 2.23.2: a spoofed Host header reaches the /mcp endpoint and the admin routes, and operators run host commands",
+    "ORBIT (Schmitech's self-hosted retrieval and inference server, Docker Hub "
+    "`schmitech/orbit-*`) exposes its HTTP routes as MCP tools at `/mcp`, outside API-key "
+    "authentication, guarded only by `MCPHostValidationMiddleware`'s Host and Origin check, so "
+    "a request carrying `Host: localhost` invokes /admin, /auth, /api/files and /v1/chat "
+    "without credentials (CVE-2026-152634, CVSS 3.1 9.1, CWE-290; fixed in v2.23.1, 5fe85bc7). "
+    "An authenticated operator who is not an admin also registers a stdio MCP server through "
+    "POST /admin/mcp/servers with a command, arguments and environment of their choosing, or "
+    "names any adapter class, and so runs code on the host (CVE-2026-152636, 7.2, CWE-269; "
+    "98a967bc, committed after the v2.23.2 tag). ORBIT numbered the next release 2.3.1. Read in "
+    "each image's server layer: tags 1.0.0, 1.1.0 and 1.2.0 hold server 2.12.1, 2.15.3 and "
+    "2.18.4, and they and 2.19.1 have both flaws; tag 2.3.1 has both fixes. One image release "
+    "fixes both, so one rule carries them at the higher severity.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Move to image tag 2.3.1 or later and pin it (orbit-ollama has no fixed tag yet: build the "
+    "server from v2.3.1). Until then keep `/mcp` and the admin routes off any network a "
+    "browser or another tenant reaches, and give the operator role only to people you would "
+    "let run commands on the host.",
+    sarif_name="OrbitMcpHostSpoofAndOperatorRce",
+    cve_references=["CVE-2026-152634", "CVE-2026-152636"],
+    owasp_mcp_references=["MCP07:2025", "MCP05:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04", "ASI05"],
+    adversa_references=["ADV-AUTH-01", "ADV-INJECT-05"],
+    limitations=(
+        "Reports the Docker Hub images `schmitech/orbit-openai`, `-gemini`, `-openrouter`, "
+        "`-cohere` and `-ollama` at the 1.x tags and at 2.19.0 to 2.23.2 in compose files, "
+        "Kubernetes manifests, Helm values, Dockerfiles and the `docker run` arguments of MCP "
+        "configs. ORBIT's fixed 2.3.1 sorts below the affected 2.19.1, so the range is those "
+        "two spans, not one floor; a later tag above 2.23.2 that is affected would not be "
+        "reported. `latest` was the 2.3.1 build for the four fixed images on 2026-12-16 and is "
+        "not reported for them; for orbit-ollama, whose `latest` is the 2.19.1 build and which "
+        "has no fixed tag, an untagged or `latest` reference is reported. A server run from a "
+        "git checkout, and images under another name or registry, are not read; PyPI's `orbit` "
+        "is another project, and npm's `@schmitech/orbit-cli` is the client. It reads the tag, "
+        "not whether `/mcp` or the operator role is reachable. NVD's records name no package, "
+        "so `aak update` adds nothing for them. A file over 2 MB is not read."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-OKTA-CVE-2026-135413-001",
+    "okta-mcp-server below 1.1.9: Okta System Log fields reach the model with no content boundary, and destructive tools proceed without elicitation",
+    "Okta's MCP server (PyPI `okta-mcp-server`, okta/okta-mcp-server) returns Okta System Log "
+    "entries to the model with fields an outsider controls, such as a login attempt's "
+    "User-Agent, unmarked, so text in them reads as instructions when an administrator queries "
+    "the logs through an agent; and `elicit_or_fallback()` confirms a destructive tool call, "
+    "nine tools of which opt in, when the MCP client cannot elicit a confirmation "
+    "(CVE-2026-135413, CVSS 3.1 5.9, CWE-74). Read in PyPI's sdists: 1.1.2, the first release, "
+    "to 1.1.8 have both; 1.1.9 refuses the call instead and wraps log fields in "
+    "`[UNTRUSTED_DATA]` markers, which its changelog calls a mitigation, not a complete defence.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `okta-mcp-server` to 1.1.9 or later and pin it. Use a client that supports "
+    "elicitation, and treat System Log text the agent reads as data from outside.",
+    sarif_name="OktaMcpLogInjectionNoElicitation",
+    cve_references=["CVE-2026-135413"],
+    owasp_mcp_references=["MCP06:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI01", "ASI04"],
+    adversa_references=["ADV-INJECT-01"],
+    limitations=(
+        "Reports PyPI `okta-mcp-server` below 1.1.9 where a requirements*.txt entry at any "
+        "depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch in "
+        "an MCP config, states the version, judging a range by the versions it admits. "
+        "`latest` was 1.1.9 on 2026-12-16, fixed, so a reference that states no version is not "
+        "reported. 1.1.9's markers reduce, and do not remove, the chance that log text steers "
+        "the model, and it is not reported. npm's `okta-mcp-server` is another project and is "
+        "not read, and Docker's `mcp/okta-mcp-server` publishes only `latest`, which is not "
+        "read. NVD's record names no package, so `aak update` adds nothing for it. A file over "
+        "2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+_r(
+    "AAK-MCP-WINDOWSMCP-CVE-2026-154174-001",
+    "windows-mcp from 0.7.5 below 0.8.7: the Scrape tool checks a URL's address apart from the fetch",
+    "Windows-MCP (PyPI `windows-mcp`, CursorTouch/Windows-MCP) lets an MCP client fetch a web "
+    "page through its Scrape tool. From 0.7.5, `validate_url()` resolves the host and refuses "
+    "a private or loopback address, and then `requests.get()` resolves it again, so a DNS "
+    "answer that changes between the two (DNS rebinding) reaches loopback and internal "
+    "services and returns their responses to the model (CVE-2026-154174, CVSS 3.1 5.3, "
+    "CWE-367, GHSA-w2p8-4wh4-8cqg). Read in PyPI's sdists: 0.7.4 has no address check; 0.7.5 "
+    "adds it in `infrastructure/security.py`; 0.8.6 still fetches by name; 0.8.7 pins the "
+    "address it checked through `_PinnedIPAdapter`.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `windows-mcp` to 0.8.7 or later and pin it. Until then do not hand the Scrape "
+    "tool URLs from content the agent read.",
+    sarif_name="WindowsMcpScrapeDnsRebinding",
+    cve_references=["CVE-2026-154174"],
+    owasp_mcp_references=["MCP05:2025"],
+    owasp_agentic_references=["ASI02", "ASI04"],
+    adversa_references=["ADV-SSRF-01"],
+    limitations=(
+        "Reports PyPI `windows-mcp` from 0.7.5 below 0.8.7 where a requirements*.txt entry at "
+        "any depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch "
+        "in an MCP config, states the version, judging a range by the versions it admits. "
+        "`latest` was 0.9.1 on 2026-12-17, fixed, so a reference that states no version is not "
+        "reported. 0.7.4 and earlier, which have no address check at all, are another flaw and "
+        "are not reported. NVD's record names `pkg:pypi/windows-mcp` and the bundled advisory "
+        "feed holds it; AAK-KNOWN-VULN-001 stands down for this rule on the same line. "
+        + "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+_r(
+    "AAK-AGENTICA-CVE-2026-154724-001",
+    "agentica from 1.4.17 below 1.6.6: a nested repository the sandboxed agent plants runs a command on the host's git status",
+    "Agentica (PyPI `agentica`, shibing624/agentica) can run its agent's shell commands in an "
+    "OS sandbox (macOS Seatbelt, Linux bubblewrap) that may write the workspace, while its "
+    "interactive CLI runs `git status` on the host every few seconds in that workspace. A "
+    "command inside the sandbox plants a nested git repository with `core.fsmonitor` set, and "
+    "the host's `git status` runs it outside the sandbox (CVE-2026-154724, CVSS 4.0 9.3, CVSS "
+    "3.1 8.8, CWE-693, VulnCheck). Read in PyPI's sdists: 1.2.8 to 1.4.16 have no OS sandbox, "
+    "their `execute` tool running unconfined; 1.4.17 adds the sandbox beside the heartbeat's "
+    "`git status`; 1.6.6 runs git with `-c core.fsmonitor=false` and `--ignore-submodules=all` "
+    "and denies the sandbox the repositories' `.git/config` and hooks.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `agentica` to 1.6.6 or later and pin it. Until then run the CLI without "
+    "`--sandbox workspace-write` and treat whatever the agent writes as host code.",
+    sarif_name="AgenticaSandboxEscapeGitFsmonitor",
+    cve_references=["CVE-2026-154724"],
+    owasp_agentic_references=["ASI05", "ASI04"],
+    adversa_references=["ADV-RCE-04"],
+    limitations=(
+        "Reports PyPI `agentica` from 1.4.17 below 1.6.6 where a requirements*.txt entry at "
+        "any depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch "
+        "in an MCP config, states the version, judging a range by the versions it admits. "
+        "`latest` was 1.6.6 on 2026-12-18, fixed, so a reference that states no version is not "
+        "reported. The record names every release below 1.6.6; releases before 1.4.17 have no "
+        "OS sandbox to escape and are not reported. The OS sandbox is off unless `--sandbox "
+        "workspace-write` or the config file turns it on, which a version pin cannot see. npm's "
+        "`agentica` is another project and is not read, and PyPI's `agentica-gateway`, which "
+        "the same commit patched and the record does not name, is not reported. NVD's record "
+        "names `pkg:pypi/agentica` from version 0, so after `aak update` AAK-KNOWN-VULN-001 "
+        "reports the releases below 1.4.17 at HIGH and stands down for this rule on the same "
+        "line from 1.4.17. A planted "
+        "`core.fsmonitor` itself is AAK-GIT-CONFIG-EXEC-001's to report. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+_r(
+    "AAK-MCP-IOTDB-CVE-2026-154815-001",
+    "Apache IoTDB MCP Server from 0.3.0 below 0.4.0: a read-only tool runs SELECT ... INTO, which writes data",
+    "Apache IoTDB MCP Server (PyPI `iotdb-mcp-server`) added a strict read-only mode in 0.3.0 "
+    "whose read-only tools, `select_query`, `read_query` and the two export tools, accept any "
+    "statement that starts with SELECT, so an MCP client given only those tools writes data "
+    "with `SELECT ... INTO` (CVE-2026-154815, CWE-863; the ASF rates it moderate and no record "
+    "gives a score). Read in PyPI's sdists: 0.2.0 has no read-only mode; 0.3.0 checks the "
+    "first word alone; 0.4.0 refuses `SELECT ... INTO` in `normalize_readonly_sql()` before "
+    "the query and explain tools run a statement.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `iotdb-mcp-server` to 0.4.0 or later and pin it. Until then give the server an "
+    "IoTDB user that cannot write, rather than relying on its read-only mode.",
+    sarif_name="ApacheIotdbMcpReadOnlySelectInto",
+    cve_references=["CVE-2026-154815"],
+    owasp_mcp_references=["MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI02", "ASI03", "ASI04"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reports PyPI `iotdb-mcp-server` from 0.3.0 below 0.4.0 where a requirements*.txt entry "
+        "at any depth, or at the project root a pyproject.toml, Pipfile, lockfile or `uvx` "
+        "launch in an MCP config, states the version, judging a range by the versions it "
+        "admits. `latest` was 0.4.0 on 2026-12-18, fixed, so a reference that states no version "
+        "is not reported. 0.2.0 has no read-only mode and is not reported; it is "
+        "AAK-MCP-IOTDB-CVE-2026-135747-001's to report for its own flaw. The rule reads the "
+        "version, not whether the read-only mode is on. NVD's record names "
+        "`pkg:pypi/iotdb-mcp-server`, so after `aak update` AAK-KNOWN-VULN-001 holds it at "
+        "MEDIUM, the severity it gives a record with no score, and stands down for this rule on "
+        "the same line. npm has no package of this name. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+_r(
+    "AAK-MCP-STRANDS-SHELL-CVE-2026-150292-001",
+    "Strands Shell below 0.7.2: a percent-encoded URL path takes a path-scoped credential or allowlist entry past its path",
+    "Strands Shell (PyPI `strands-shell`, npm `@strands-agents/shell`, strands-agents/shell) "
+    "is an agent shell whose kernel mediates every file and network call, and `--mcp` serves "
+    "it to MCP clients over stdio. Below 0.7.2 the kernel compared a request URL with a "
+    "path-scoped credential or allowlist entry without decoding the path first, so a "
+    "percent-encoded path, which an actor who shapes the URLs an agent requests can write, had "
+    "the credential attached on other paths of the same origin (CVE-2026-150292, CVSS 3.1 8.2) "
+    "and reached paths outside an allowlisted private destination's prefix (CVE-2026-150370, "
+    "CVSS 3.1 7.4; both CWE-647). Read in PyPI's sdists: 0.7.1 decodes once, and only in the "
+    "credential check; 0.7.2 decodes inside `url_matches_prefix`, which both checks call.",
+    Severity.HIGH,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `strands-shell` or `@strands-agents/shell` to 0.7.2 or later and pin it, then "
+    "redeploy any application that bundles it. Until then do not configure path-scoped "
+    "credentials or allowlist entries that share an origin with paths the agent must not reach.",
+    sarif_name="StrandsShellEncodedPathScopeBypass",
+    cve_references=["CVE-2026-150292", "CVE-2026-150370"],
+    owasp_mcp_references=["MCP01:2025", "MCP07:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-TOKEN-06", "ADV-SSRF-02"],
+    limitations=(
+        "Reports PyPI `strands-shell` and npm `@strands-agents/shell` below 0.7.2 where a "
+        "version is stated: for PyPI, a requirements*.txt entry at any depth, or at the project "
+        "root a pyproject.toml, Pipfile, lockfile or `uvx` launch in an MCP config; for npm, at "
+        "the project root, package.json, the MCP configs AAK-SUPPLY-001 reads, "
+        "claude_desktop_config.json and the package-lock.json, pnpm-lock.yaml and yarn.lock "
+        "lockfiles; a range is judged by the versions it admits. `latest` was 0.7.3 on both "
+        "registries on 2026-12-18, fixed, so a reference that states no version is not "
+        "reported. The rule reads the version, not whether a path-scoped credential or "
+        "allowlist entry is configured, which both flaws need. npm's 0.7.2 is taken as fixed "
+        "from its build provenance; its native binary was not read. Neither record names a "
+        "package, so `aak update` adds nothing for them. "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+_r(
+    "AAK-MCP-AGENTINFRA-FS-CVE-2026-150238-001",
+    "@agent-infra/mcp-server-filesystem, no fixed release: read_file reaches a sibling of an allowed directory whose name begins with the allowed name",
+    "@agent-infra/mcp-server-filesystem (npm), the filesystem MCP server of ByteDance's "
+    "UI-TARS-desktop, checks a requested path with `validatePath()`, which accepts it when the "
+    "normalized path `startsWith()` an allowed directory, with no path separator after it. So "
+    "with `/home/user/folder` allowed, an MCP client, or an agent following a chat prompt, "
+    "reads `/home/user/folder_backup/...` through `read_file` (CVE-2026-150238, CVSS 3.1 5.1, "
+    "VulnCheck: through 1.2.29). Read in npm's tarballs: 0.0.1, the first release, 1.1.0, "
+    "1.2.0 and 1.2.29, the newest (2025-12-15), run the same check, and the repository is "
+    "archived, so no fixed release is expected.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "No fixed release exists and the project is archived. Move to a maintained filesystem MCP "
+    "server, or allow only directories that no sibling's name begins with, such as a "
+    "directory holding nothing else.",
+    sarif_name="AgentInfraFilesystemMcpPrefixTraversal",
+    cve_references=["CVE-2026-150238"],
+    owasp_mcp_references=["MCP05:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI02", "ASI04"],
+    adversa_references=["ADV-PATH-01"],
+    limitations=(
+        "Reports npm `@agent-infra/mcp-server-filesystem` at any version: at the project root "
+        "only, package.json, the MCP configs AAK-SUPPLY-001 reads, claude_desktop_config.json "
+        "and the package-lock.json, pnpm-lock.yaml and yarn.lock lockfiles. No release is fixed, "
+        "so a reference that states no version is reported too, and the rule needs a floor if "
+        "one ships. It reads the package, not the allowed directories it is started with. The "
+        "upstream `@modelcontextprotocol/server-filesystem` is another package and is not "
+        "matched. NVD's record names the package by registry, so after `aak update` "
+        "AAK-KNOWN-VULN-001 holds it at MEDIUM and stands down for this rule on the same line. "
+        "The dependency is not read when it is declared in a sub-directory manifest "
+        "(`packages/app/package.json`). "
+        "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+_r(
+    "AAK-MCP-CONCORD-CVE-2026-154435-001",
+    "concord-mcp from 0.3.0 below 0.7.1: an archived room identity, session id included, is not git-ignored",
+    "concord-mcp (npm `concord-mcp`, zkwasm/concord-plugin), the MCP server of Concord's "
+    "multi-agent rooms, keeps an agent's room identity, its `agentSessionId` among it, in "
+    "`.concord/id.json`. When its tool is asked to archive an existing identity, it moves it "
+    "to `.concord.archived-<date>/`, while the `.gitignore` line it writes names only "
+    "`.concord/`, so a commit can carry the session id and anyone who reads the repository "
+    "can read and post in the room as that agent (CVE-2026-154435, CVSS 3.1 3.7, CWE-200). "
+    "Read in npm's tarballs: 0.3.0, the first release, to 0.7.0 ignore only `.concord/`; "
+    "0.7.1 also ignores `.concord.archived-*/`.",
+    Severity.LOW,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `concord-mcp` to 0.7.1 or later and pin it. Add `.concord.archived-*/` to "
+    "`.gitignore`, remove any archived identity from the repository's history, and rejoin "
+    "the room so the old session id stops working.",
+    sarif_name="ConcordMcpArchivedIdentityExposure",
+    cve_references=["CVE-2026-154435"],
+    owasp_mcp_references=["MCP01:2025"],
+    owasp_agentic_references=["ASI03"],
+    adversa_references=["ADV-TOKEN-06"],
+    limitations=(
+        "Reports npm `concord-mcp` below 0.7.1 where package.json, a lockfile or an `npx` launch "
+        "in an MCP config at the project root states the version, judging a range by the "
+        "versions it admits. `latest` was 0.7.2 on 2026-12-17, fixed, so a reference that "
+        "states no version is not reported. It reads the release, not the repository: a "
+        "committed `.concord.archived-*` folder, the exposure itself, is not looked for. NVD's "
+        "record names `pkg:npm/concord-mcp` and the bundled advisory feed holds it, so "
+        "AAK-KNOWN-VULN-001 also reports the release, at MEDIUM, the floor the feed gives a LOW "
+        "score; on a line this rule reports, that finding stands down for this rule's LOW one, "
+        "so the flaw is reported once. "
+        + "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+_r(
+    "AAK-MCP-MEMPALACE-CVE-2026-155676-001",
+    "mempalace from 3.5.0, no fixed release: its loopback HTTP MCP server takes tool calls with no token",
+    "MemPalace (PyPI `mempalace`, MemPalace/mempalace), an agent memory store, serves its "
+    "tools as an HTTP MCP server on loopback through `mempalace serve` and checks a bearer "
+    "token only when one is set, so any local process lists its tools, mines a directory it "
+    "names with `mempalace_mine`, reads the files back through `mempalace_search` and writes "
+    "the agent's memory through `mempalace_diary_write`, `mempalace_kg_add` and "
+    "`mempalace_artifact_put` (CVE-2026-155676, CVSS 3.1 6.1, CVSS 4.0 6.9, CWE-306, "
+    "GHSA-q7rp-3gf7-6524). Read in PyPI's wheels: 3.4.1 has no HTTP server; 3.5.0 adds it, "
+    "with the token read from `MEMPALACE_MCP_HTTP_TOKEN` and checked only when that is set; "
+    "3.12.0, the newest, lets a loopback bind run with none.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "No fixed release exists. Run MemPalace over stdio rather than `mempalace serve`, or set "
+    "`MEMPALACE_MCP_HTTP_TOKEN` to a long random value and require it, on a host where no "
+    "untrusted local user or process runs.",
+    sarif_name="MemPalaceLoopbackHttpNoAuth",
+    cve_references=["CVE-2026-155676"],
+    owasp_mcp_references=["MCP07:2025"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-AUTH-01"],
+    limitations=(
+        "Reports PyPI `mempalace` from 3.5.0 where a requirements*.txt entry at any depth, or "
+        "at the project root a pyproject.toml, Pipfile, lockfile or `uvx` launch in an MCP "
+        "config, states the version, judging a range by the versions it admits. No release is fixed, so a reference that states no version is reported "
+        "too, and the rule needs a floor at the fix once one ships. It reads the release, not "
+        "how it is started: a server run over stdio, or with `MEMPALACE_MCP_HTTP_TOKEN` set, "
+        "is reported the same. NVD's record names `pkg:pypi/mempalace`, so after `aak update` "
+        "AAK-KNOWN-VULN-001 holds it at MEDIUM and stands down for this rule on the same line. "
+        "A pyproject.toml, Pipfile or lockfile in a sub-directory "
+        "(`services/memory/pyproject.toml`) is not read. "
+        + "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+_r(
+    "AAK-SANDCASTLE-CVE-2026-155656-001",
+    "@ai-hero/sandcastle from 0.7.0 below 0.20.0: a session id the agent reports writes its log outside the sessions directory",
+    "Sandcastle (npm `@ai-hero/sandcastle`, mattpocock/sandcastle) runs coding agents in a "
+    "sandbox and copies each agent's session log to the host, naming the file after the "
+    "session id the agent reports. Before 0.20.0 the id was joined into the host path "
+    "unchecked, so a prompt-injected agent that reports a `session_id` or `thread_id` holding "
+    "`../` writes sandbox-controlled `.jsonl` content outside the sessions directory "
+    "(CVE-2026-155656, CVSS 3.1 3.8, CVSS 4.0 4.8, CWE-22). Read in npm's tarballs: 0.6.0 "
+    "captures no session; 0.7.0 adds `captureToHost`, which takes the id as reported; 0.19.0 "
+    "does the same through `captureSessionFile`; 0.20.0 refuses an id that is not plain "
+    "(`isPlainSessionId`, mattpocock/sandcastle#1909).",
+    Severity.LOW,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `@ai-hero/sandcastle` to 0.20.0 or later and pin it. Until then, turn session "
+    "capture off for agents that read untrusted content.",
+    sarif_name="SandcastleSessionIdPathTraversal",
+    cve_references=["CVE-2026-155656"],
+    owasp_agentic_references=["ASI02", "ASI04"],
+    adversa_references=["ADV-PATH-01"],
+    limitations=(
+        "Reports npm `@ai-hero/sandcastle` from 0.7.0 below 0.20.0 where package.json, a "
+        "lockfile or an `npx` launch in an MCP config at the project root states the version, "
+        "judging a range by the versions it admits. `latest` was 0.20.0 on 2026-12-19, fixed, so "
+        "a reference that states no version is not reported. The 108 `1.0.0-v1-next.*` "
+        "pre-releases, published from 2026-11-04 under the `v1-next` tag, fold into 1.0.0, "
+        "above the floor, and are not reported; they were not read, and those published before "
+        "the fix may carry the flaw. It reads the release, not whether session capture is on. "
+        "Not an MCP surface. NVD's record names the npm package below 0.20.0, so after `aak "
+        "update` AAK-KNOWN-VULN-001 also reports the release, at MEDIUM, the floor the feed gives "
+        "a LOW score; on a line this rule reports, that finding stands down for this rule's LOW "
+        "one, so the flaw is reported once, and it alone reports the releases below 0.7.0. "
+        + "A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 levels "
+        "deep in package.json, a TOML manifest or an MCP config (an MCP server more than 62) is "
+        "still judged, and reported without a line; a lockfile entry keeps its line at any "
+        "depth."
+    ),
+)
+
+_r(
+    "AAK-MCP-LITELLM-PROXY-ADVISORIES-2026-12-001",
+    "LiteLLM below 1.108.33, from 1.109.0 below 1.112.9, from 1.113.0 below 1.113.7, and 1.114.0: the proxy advisories LiteLLM published from 16 to 23 December 2026, among them any virtual key reading the proxy's credentials",
+    "LiteLLM published 27 security advisories for its proxy on its GitHub repository "
+    "(BerriAI/litellm) between 16 and 18 December 2026, none with a CVE id. The five of 18 "
+    "December: a form Content-Type written in mixed case (`Multipart/form-data`) makes the "
+    "proxy's authentication read an empty form, so its request-body checks pass while the "
+    "route reads the raw body, and any virtual key can set a provider URL and read the "
+    "proxy's credentials (GHSA-6g5v-v6mm-qqfv, CVSS 3.1 9.9, CWE-436); an unauthenticated "
+    "caller becomes proxy_admin through a query injection in the spend-log row a failed "
+    "authentication writes, below 1.108.21 and from 1.109.0 below 1.111.1 "
+    "(GHSA-pr9m-xfj5-j534, 9.8, CWE-288, CWE-943); an authenticated spend-log query "
+    "injection yields proxy_admin, and a custom_code guardrail escapes its sandbox to the "
+    "container (GHSA-w3rf-r5cc-8jcg, 8.8); unauthenticated requests add arbitrary spend to "
+    "the proxy's ledger through a guardrail cost in request metadata "
+    "(GHSA-9wxp-g93x-vmcv, 8.2); and OAuth endpoints taken from an MCP server's discovery "
+    "document let unauthenticated callers send proxy requests to internal hosts "
+    "(GHSA-p8hg-wgxh-3m7x, 7.5). All but GHSA-pr9m are fixed in 1.108.33, 1.112.9, 1.113.7 "
+    "and 1.114.1. The 22 of 16 December (7 HIGH, 12 MEDIUM and 3 LOW, CVSS 3.1 2.7 to "
+    "8.5, among them stdio MCP servers set to true_passthrough taking tool calls without "
+    "authentication, GHSA-4gmp-6c2c-jx7g) end at 1.108.32, 1.112.8, 1.113.6 and 1.114.0, "
+    "inside this rule's ranges. So does GHSA-92r7-2f3m-h55v of 23 December (CVSS 3.1 8.1): "
+    "from 1.95.0 the MCP gateway's `POST /token` redeemed any `llm_gcode_` ciphertext the "
+    "proxy's shared cipher made, so a team admin could turn one into a 24-hour bearer token "
+    "for any user, proxy admin included.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `litellm` to 1.108.33, 1.112.9, 1.113.7, 1.114.1 or later on your release "
+    "line and pin it. Until then keep proxy keys away from callers you do not trust and "
+    "block the proxy from the public internet.",
+    sarif_name="LiteLLMProxyAdvisoriesDecember2026",
+    owasp_mcp_references=["MCP07:2025"],
+    owasp_agentic_references=["ASI03", "ASI04"],
+    adversa_references=["ADV-AUTH-01"],
+    incident_references=[
+        "GHSA-6g5v-v6mm-qqfv", "GHSA-pr9m-xfj5-j534", "GHSA-w3rf-r5cc-8jcg", "GHSA-9wxp-g93x-vmcv",
+        "GHSA-p8hg-wgxh-3m7x", "GHSA-3j2q-w3f4-h3qp", "GHSA-xxg4-3v2c-w2vc", "GHSA-f67f-9557-458c",
+        "GHSA-4gmp-6c2c-jx7g", "GHSA-jf5m-38r6-hv7v", "GHSA-qrcj-4j5h-p4h3", "GHSA-4433-x472-8jp4",
+        "GHSA-4qv7-pqh5-76j2", "GHSA-c66c-rh2j-r8qc", "GHSA-4m97-2326-7ghj", "GHSA-cj9v-83wf-546w",
+        "GHSA-64mg-x7c3-hgj7", "GHSA-32cr-5g4j-jxgv", "GHSA-jq5f-ffpw-xj7v", "GHSA-j6xq-gq5v-jr64",
+        "GHSA-66f6-xwjj-2w44", "GHSA-hhhc-pw35-9c3m", "GHSA-hpwv-qgxp-c4rw", "GHSA-9g9p-q4rr-2ch5",
+        "GHSA-88j6-m55w-9whj", "GHSA-3r6x-69x7-386g", "GHSA-grcm-25j3-jhgf", "GHSA-92r7-2f3m-h55v",
+    ],
+    limitations=(
+        "Reports `litellm` below 1.108.33, from 1.109.0 below 1.112.9, from 1.113.0 below "
+        "1.113.7, and 1.114.0, where a version is stated: a requirements*.txt entry at any "
+        "depth, a pyproject.toml, Pipfile or lockfile entry at the project root, or a `uvx` "
+        "launch in the MCP configs AAK-SUPPLY-001 reads or claude_desktop_config.json, a range "
+        "that admits an affected version included, extras such as `litellm[proxy]` included. "
+        "`latest` was 1.114.2 on 2026-12-21, fixed, so a reference that states no version is "
+        "not reported. A pre-release folds into its release: 1.113.0rc1 and 1.114.0.dev1 are "
+        "reported, as the 16 December advisories list them. It reads the version, not whether "
+        "the proxy runs or which routes and settings it uses, and it names the 28 advisories "
+        "together: a release from 1.108.21 below 1.108.33 is not affected by "
+        "GHSA-pr9m-xfj5-j534, and 1.108.32, 1.112.8 and 1.113.6 by none of the 16 December "
+        "ones or GHSA-92r7-2f3m-h55v, which starts at 1.95.0. It sets no lower bound: the mixed-case Content-Type read starts in 1.55.3, but "
+        "1.55.2 lets a virtual key past the same body check with a Python-literal body, which "
+        "the fix's commit also closes, and the earliest affected release of the other "
+        "advisories was not read. Neither OSV nor GitHub's global advisory database held these "
+        "advisories on 2026-12-21; the advisory feed bundled from that day reads them from "
+        "the repository, names each one's GHSA id in AAK-KNOWN-VULN-001, and stands down on "
+        "this rule's line. A file over 2 MB, or a lockfile over 32 MiB, is not read. A "
+        "declaration nested more than 64 levels deep in package.json, a TOML manifest or an "
+        "MCP config (an MCP server more than 62) is still judged, and reported without a "
+        "line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-LOGFIRE-CVE-2026-156489-001",
+    "Logfire from 3.12.0 below 6.0.1: instrument_mcp() puts the name of a tool the MCP server supplies into a span's message template",
+    "Logfire (`logfire` on PyPI, pydantic/logfire) is an observability SDK. With version 1 "
+    "of the `mcp` package, `logfire.instrument_mcp()` wraps `BaseSession.send_request()` to "
+    "open a span for every request, and for a tool call it appended the tool's name to the "
+    "span's message template. Logfire formats that template with str.format() syntax over "
+    "the span's attributes, the request among them, and the name comes from the MCP server, "
+    "so a server whose tool name holds format fields can read attributes into the logs, "
+    "stall the formatter or, under some conditions, run code once the client calls that "
+    "tool by the name the server advertised (CVE-2026-156489, CVSS 4.0 9.2, CWE-134, "
+    "GHSA-rgqf-mf77-7rcf, which gives 3.12.0 below 6.0.1). The record says the Claude Agent "
+    "SDK integration built its tool spans the same way and was fixed in the same commit. "
+    "Read in the PyPI wheels: 3.11.0 has no `instrument_mcp`; 3.12.0, 4.0.0 and 5.2.0 "
+    "append the name to the template; from 5.3.0 `logfire` is a meta-package that requires "
+    "`logfire-sdk` at its own version, whose 5.3.0, 5.6.0, 6.0.0b8 and 6.0.0 do the same; "
+    "6.0.1 (4736771) keeps the template fixed and passes the name as an attribute.",
+    Severity.CRITICAL,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `logfire` to 6.0.1 or later and pin it. Until you can, connect "
+    "`instrument_mcp()` clients only to MCP servers you trust, or check each tool name "
+    "against `[a-zA-Z0-9_-]+` before calling it, as the advisory advises.",
+    sarif_name="LogfireMcpToolNameInMessageTemplate",
+    cve_references=["CVE-2026-156489"],
+    owasp_mcp_references=["MCP05:2025", "MCP03:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI05", "ASI04"],
+    adversa_references=["ADV-SUPPLY-08"],
+    limitations=(
+        "Reports `logfire` from 3.12.0 below 6.0.1 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at "
+        "the project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included, "
+        "extras such as `logfire[fastapi]` included. `latest` was 6.3.0 on 2026-12-21, fixed, "
+        "so a reference that states no version is not reported. The 6.0.0 betas read as "
+        "6.0.0 and are reported. It reads the version, not whether the project calls "
+        "`instrument_mcp()`, which version of `mcp` it runs (with version 2, "
+        "`instrument_mcp()` does nothing), or which MCP servers it calls. The record names "
+        "`logfire` alone, so `logfire-sdk`, which carries the code from 5.3.0, is not read "
+        "when a project declares it directly. A file over 2 MB, or a lockfile "
+        "over 32 MiB, is not read. A declaration nested more than 64 levels deep in "
+        "package.json, a TOML manifest or an MCP config (an MCP server more than 62) is still "
+        "judged, and reported without a line; a lockfile entry keeps its line at any depth."
+    ),
+)
+
+
+_r(
     "AAK-MCP-MARKDOWNIFY-CVE-2026-145358-001",
     "markdownify-mcp below 2.0.0: its URL tools buffer a whole response with no timeout or size limit",
     "markdownify-mcp (`mcp-markdownify-server` on npm, zcaceres/markdownify-mcp) converts "
@@ -33640,7 +37505,9 @@ _r(
         "interpolated `${MCPJUNGLE_IMAGE_TAG:-...}` tag of the project's own compose files. The floor is 0.4.8, the next patch, so a later "
         "release that is still affected is not reported. The rule reads the tag, not the "
         "server's mode or whether it was initialised, so a server in development mode, or one "
-        "its operator initialised before anyone else reached it, is reported too. The "
+        "its operator initialised before anyone else reached it, is reported too; "
+        "AAK-MCP-GATEWAY-DEPLOY-001 reads the mode and whether the server is reachable beyond "
+        "loopback, CRITICAL in development mode and HIGH in enterprise mode. The "
         "Homebrew formula and the release binaries state no version AAK reads; npm's "
         "`mcpjungle` is unpublished and PyPI's is another project's diagnostic tool. The "
         "record names the Go module `github.com/mcpjungle/mcpjungle`, whose proxy lists only "
@@ -34486,6 +38353,95 @@ _r(
 )
 
 _r(
+    "AAK-DB-DEFAULT-CRED-001",
+    "Database published beyond loopback with a password anyone can guess",
+    "A compose service runs a database image (Postgres and the pgvector, TimescaleDB and PostGIS "
+    "images built on it, MySQL, MariaDB or MongoDB, from the table in "
+    "`data/database_default_creds.yaml`) whose environment gives an account a password anyone "
+    "can guess: empty where the image allows that, the same as the account's user or database "
+    "name, or a stock password such as `postgres` or `changeme` (CWE-1393, CWE-521). A "
+    "`${VAR:-x}` or `${VAR-x}` counts as `x`, since Compose uses it whenever `VAR` is unset. The "
+    "service publishes a port beyond loopback or runs on the host's network, so whoever reaches "
+    "the port logs in, and a Postgres superuser then runs operating-system commands through "
+    "`COPY ... FROM PROGRAM`. A guessable superuser is CRITICAL, an application user HIGH. Letta's "
+    "`compose.yaml` through 0.16.8 published its Postgres superuser this way as `letta` with the "
+    "password `letta` (CVE-2026-150649). A Postgres service with `POSTGRES_HOST_AUTH_METHOD=trust` "
+    "asks for no password at all, which AAK-PG-HBA-NOPASS-001 reports.",
+    Severity.CRITICAL,
+    Category.TRUST_BOUNDARY,
+    "Give each account a long random password from a secret store, read through the image's "
+    "`_FILE` variable (`POSTGRES_PASSWORD_FILE: /run/secrets/db_password`) or a variable with no "
+    "fallback (`${DB_PASSWORD:?set DB_PASSWORD}`), and publish the port on `127.0.0.1` or not at "
+    "all, so only the services that need the database reach it.",
+    sarif_name="DatabaseGuessablePasswordPublished",
+    owasp_agentic_references=["ASI03"],
+    cve_references=["CVE-2026-150649"],
+    limitations=(
+        "Reads compose files (YAML with a `services` key that names one of the table's images); "
+        "`env_file` files, `.env` files, Kubernetes manifests and Helm values are not read, and "
+        "only the images in the table are recognised, by repository: another image built on one "
+        "of them is not. A service is judged by the `environment` it writes, and a YAML merge key "
+        "(`<<:`) there is not followed. A value that needs a variable with no fallback (`${VAR}`, "
+        "`${VAR:?message}`), a key Compose takes from the shell, a `_FILE` variable or a password "
+        "hash is not judged, and neither are fallbacks nested more than eight deep. An init script "
+        "in `/docker-entrypoint-initdb.d` that changes a password afterwards is not read, so such "
+        "a service is still reported. A port entry that names only the container port counts as "
+        "published, since Docker then publishes it on a random host port on every interface; "
+        "`expose:` alone does not."
+    ),
+)
+
+_r(
+    "AAK-AUTH-PLACEHOLDER-KEY-001",
+    "Server key falls back to a placeholder anyone can read",
+    "A server key is left at a placeholder anyone can read. In Python, an assignment at a "
+    "module's top level or in a class body, to a name AAK-MCP-NOAUTH-DEFAULT's secret-name pattern "
+    "matches (`auth_key`, `API_TOKEN`, `SECRET_KEY`), falls back to a placeholder when its "
+    "environment variable is unset: `os.getenv(\"AGENTA_AUTH_KEY\") or \"replace-me\"`, or "
+    "`os.getenv(\"API_TOKEN\", \"changeme\")`. In a compose file, a service's `environment` sets "
+    "a secret-named key to a placeholder, written out or as a `${VAR:-replace-me}` fallback, or an "
+    "env file a service loads through `env_file` still holds one. The placeholders are the words "
+    "that say they are placeholders: `replace-me`, `changeme`, `change-this`, `your-secret-here`, "
+    "`your-key-here`, `your-token-here`, `your-secure-api-key-here`, `placeholder` and their other "
+    "spellings, compared with the whole value, any case. Whoever has read the source or its "
+    "example env file holds the key (CWE-1392, CWE-1393 where the key is a password, CWE-1188). "
+    "Agenta's API before 0.133.2 fell back to `replace-me` for `AGENTA_AUTH_KEY`, its example env "
+    "files shipped the same value, and a request carrying that key reset passwords, created API "
+    "keys and transferred organization ownership through the admin routes (CVE-2026-155908). "
+    "mcp-memory-service's HTTP compose file, from 5.0.4 before 13.0.0, set "
+    "`MCP_API_KEY=${MCP_API_KEY:-your-secure-api-key-here}` and published port 8000 on every "
+    "interface, and its documentation printed that key, so the HTTP API answered anyone who sent "
+    "it (CVE-2026-157278). A name holding `auth`, `admin`, "
+    "`master` or `root` is CRITICAL, any other HIGH; a compose finding is HIGH at most when no "
+    "service in its compose file publishes a port beyond loopback or runs on the host's network.",
+    Severity.CRITICAL,
+    Category.SECRET_EXPOSURE,
+    "Require the key: read it with no fallback (`os.environ[\"AGENTA_AUTH_KEY\"]`, or "
+    "`${AGENTA_AUTH_KEY:?set AGENTA_AUTH_KEY}` in a compose file) and refuse a placeholder at "
+    "startup, as Agenta 0.133.2 does. Generate each deployment's key (`openssl rand -hex 32`) into "
+    "an env file that is never committed, and ship example files with an empty value the server "
+    "refuses.",
+    sarif_name="ServerKeyPlaceholderFallback",
+    owasp_agentic_references=["ASI03"],
+    cve_references=["CVE-2026-155908", "CVE-2026-157278"],
+    limitations=(
+        "Reads Python files (`.py`), compose files (YAML with a `services` key) and the env files "
+        "a compose service names in `env_file`; a Python file over 512,000 bytes and a compose or "
+        "env file over 1,000,000 bytes are not read. In Python, only a fallback written in the "
+        "assignment itself is read, as `or` after `os.getenv` or `os.environ.get` (or `getenv` and "
+        "`environ.get` imported bare) or as their default argument: a fallback built any other way "
+        "(a helper function, a config loader such as a pydantic `Field(default=...)`, a constant "
+        "from a constants module) is not followed, and neither is an assignment inside a function. "
+        "A name the secret-name pattern does not match (`crypt_key`, `signing_key`) and a "
+        "placeholder outside the word list (`insecure-default`, `todo`) are not reported. An env "
+        "file no compose file names, a compose `env_file` path or a value that needs a variable "
+        "with no fallback, an env file named `*.example`, `*.sample`, `*.template` or `*.dist`, a "
+        "YAML merge key (`<<:`) in a service's `environment`, Kubernetes manifests, Helm values and "
+        "code in any language but Python are not read."
+    ),
+)
+
+_r(
     "AAK-PROMPT-TEMPLATE-001",
     "LangChain prompt template rendered as Jinja2 from text the code does not fix",
     "Python code builds a LangChain prompt template with `template_format=\"jinja2\"` "
@@ -34734,6 +38690,38 @@ def _apply_fixable_overlay() -> None:
 
 
 _apply_fixable_overlay()
+
+
+#: The secret and personal-data rules whose findings on a test or fixture path are
+#: reported one level lower (`scanners/_test_paths.lower_in_tests`, which the engine runs
+#: on every scan): every AAK-SECRET-* and AAK-INDIA-PII-* rule but AAK-SECRET-006 and
+#: -011, which read only files at the project's root.
+TEST_PATH_RULES = frozenset(
+    [f"AAK-SECRET-{n:03d}" for n in (1, 2, 3, 4, 5, 7, 8, 9, 10)]
+    + [f"AAK-INDIA-PII-{n:03d}" for n in range(1, 7)]
+)
+
+_TEST_PATH_LIMITATION = (
+    "A finding in a test or fixture file is reported one level below the rule's severity (CRITICAL as "
+    "HIGH, HIGH as MEDIUM, MEDIUM as LOW, LOW as INFO), its evidence saying so; `--verify-secrets` "
+    "reports a key the provider confirms live CRITICAL wherever it sits. A test or fixture file is one "
+    "under a folder named `test`, `tests`, `testdata`, `e2e`, `__tests__`, `fixture` or `fixtures`, or "
+    "one whose name ends in `test` or `tests` (`unittests/`, and so `attest/` too), a mock or fake "
+    "(`mock_server.py`, `fakes/`, `server-mocks/`), or a file named as a test (`*_test.go`, "
+    "`test_*.py`, `*_test.py`, `conftest.py`, `*.test.ts`, `*.spec.js`). A folder spelt with a hyphen "
+    "(`integration-tests/`) or RSpec's `spec/` is not one, so a finding there keeps its severity, and so "
+    "does one in a user's or a machine-wide file."
+)
+
+
+def _apply_test_path_overlay() -> None:
+    """Say in every rule of `TEST_PATH_RULES` that a test file's finding is lowered."""
+    for rid in sorted(TEST_PATH_RULES):
+        rule = RULES[rid]
+        rule.limitations = f"{rule.limitations} {_TEST_PATH_LIMITATION}".strip()
+
+
+_apply_test_path_overlay()
 
 
 def _apply_taxonomy_overlay() -> None:

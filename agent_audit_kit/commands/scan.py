@@ -10,6 +10,7 @@ one way only.
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -28,6 +29,7 @@ from agent_audit_kit.commands._common import (
     DEFAULT_FAIL_ON,
     EXIT_ERROR,
     EXIT_FINDINGS,
+    EXIT_PASS,
     FAIL_ON_CHOICES,
     SARIF_SUPPRESSED_CHOICES,
     SEVERITY_MAP,
@@ -38,7 +40,7 @@ from agent_audit_kit.commands._common import (
 from agent_audit_kit.engine import run_scan
 from agent_audit_kit.live.options import LiveOptions
 from agent_audit_kit.malicious_feed import DEFAULT_MAX_FEED_AGE_DAYS, stale_feed_warnings
-from agent_audit_kit.models import Finding
+from agent_audit_kit.models import Finding, ScanResult, Severity
 from agent_audit_kit.output.frameworks import COMPLIANCE_CHOICES
 from agent_audit_kit.output.notices import advisory_hidden_line, no_agent_surface_notice, policy_line
 from agent_audit_kit.policy.merge import layered_config
@@ -115,15 +117,28 @@ def _parse_extra_reports(values: tuple[str, ...]) -> tuple[tuple[str, str], ...]
     ),
 )
 @click.option(
+    "--airlock-policy-out",
+    "airlock_policy_out",
+    type=click.Path(dir_okay=False),
+    default=None,
+    metavar="FILE",
+    help=(
+        "Also write a starter agent-airlock policy (TOML) from this run's findings to FILE, which must not exist: "
+        "deny entries for the tools and capabilities the scan flagged, and an empty allowlist for you to fill. "
+        "It never allows a tool or a server. Command line only."
+    ),
+)
+@click.option(
     "--include-user-config", is_flag=True, default=False,
     help="Also read this user's agent configs for every client `aak discover --list-surfaces` lists, "
-         "the npx and uv launcher caches, and the editor extension folders.",
+         "the npx and uv launcher caches, the editor extension folders, and the version of this "
+         "user's LM Studio.",
 )
 @click.option(
     "--machine", is_flag=True, default=False,
     help="Scan this machine's agent configs instead of a project: every client's user configs and "
-         "the machine-wide ones `aak discover --list-surfaces` lists, the launcher caches and the "
-         "extension folders. Offline; takes no PATH.",
+         "the machine-wide ones `aak discover --list-surfaces` lists, the launcher caches, the "
+         "extension folders and the installed LM Studio's version. Offline; takes no PATH.",
 )
 @click.option("--ignore-paths", default=None, help="Comma-separated paths to skip.")
 @click.option(
@@ -165,7 +180,7 @@ def _parse_extra_reports(values: tuple[str, ...]) -> tuple[tuple[str, str], ...]
     default=None,
     help=(
         "Alias for --preset — a curated readiness profile. "
-        "Example: --profile mcp-2026-07-28 (the 07-28 final auth-profile check)."
+        "Example: --profile mcp-2026-07-28 (the checks for the MCP 2026-07-28 revision)."
     ),
 )
 @click.option(
@@ -441,6 +456,7 @@ def scan_cmd(
     min_severity: str,
     output_file: str | None,
     extra_report: tuple[tuple[str, str], ...],
+    airlock_policy_out: str | None,
     include_user_config: bool,
     machine: bool,
     ignore_paths: str | None,
@@ -522,6 +538,7 @@ def scan_cmd(
                 "--include-user-config": include_user_config, "--preset": bool(preset),
                 "--profile": bool(profile), "--score": show_score, "--live": live,
                 "--custom-rules": bool(custom_rules), "--extra-report": bool(extra_report),
+                "--airlock-policy-out": bool(airlock_policy_out),
                 "--org-policy": bool(org_policy), "--allow-policy-fetch": allow_policy_fetch,
                 "--require-policy-sha256": bool(require_policy_sha256),
                 "--list-configs": list_configs, "--split-by-config": split_by_config,
@@ -555,6 +572,7 @@ def scan_cmd(
                 min_severity=min_severity,
                 output_file=output_file,
                 extra_reports=extra_report,
+                airlock_policy_out=airlock_policy_out,
                 include_user_config=include_user_config,
                 machine=machine,
                 ignore_paths=ignore_paths,
@@ -727,6 +745,7 @@ def _run_scan(
     include_advisory: bool = False,
     custom_rules: tuple[str, ...] = (),
     extra_reports: tuple[tuple[str, str], ...] = (),
+    airlock_policy_out: str | None = None,
     org_policy: str | None = None,
     allow_policy_fetch: bool = False,
     require_policy_sha256: str | None = None,
@@ -755,6 +774,7 @@ def _run_scan(
         output_file = output_file or "agent-audit-results.sarif"
     if output_file and any(Path(p).absolute() == Path(output_file).absolute() for _, p in extra_reports):
         raise click.UsageError(f"--extra-report names {output_file}, which -o (or --ci) already writes")
+    _check_airlock_target(airlock_policy_out, output_file, extra_reports, list_configs=list_configs)
 
     # --- Config file loading ---
     config = _load_config(config_path, project_root) if config_path or not machine else {}
@@ -859,7 +879,7 @@ def _run_scan(
 
     from agent_audit_kit.pinning import live_pins_compared
 
-    started = datetime.now(timezone.utc)
+    started = _report_time()
     with live_pins_compared() if live is not None else _no_context():
         result = run_scan(
             project_root=project_root,
@@ -1051,12 +1071,21 @@ def _run_scan(
     # Every report of this run, the main one and each --extra-report, is written by
     # `output.FORMATTERS` from the same result and context, so they hold the same
     # findings. --owasp-report and --compliance replace the main report only.
+    # The exit code is decided here, before any report is written, so SARIF's
+    # `exitCode` is the code this process exits with; the exit paths below print
+    # why and exit with it.
+    exit_code, exit_reason = _exit_decision(
+        result, fail_on=fail_on, fail_on_stale_feed=fail_on_stale_feed,
+        allow_scanner_failure=allow_scanner_failure, create_baseline=bool(create_baseline),
+    )
+    writes_sarif = output_format == "sarif" or any(fmt == "sarif" for fmt, _ in extra_reports)
     report_ctx = ReportContext(
         min_severity=severity, project_root=project_root, line_cache=line_cache, fail_on=fail_on,
-        fail_on_stale_feed=fail_on_stale_feed, started=started, finished=datetime.now(timezone.utc),
+        fail_on_stale_feed=fail_on_stale_feed, started=started, finished=_report_time(),
         fingerprint_strategy=fingerprint_strategy, include_suppressed=sarif_suppressed == "include",
         show_score=show_score, quiet=quiet, show_suppressed=show_suppressed, fingerprints=verbose,
-        group_by=group_by, split_by_config=split_by_config,
+        group_by=group_by, split_by_config=split_by_config, exit_code=exit_code,
+        version_control=_version_control(project_root) if writes_sarif else None,
     )
     if owasp_report:
         from agent_audit_kit.output.owasp_report import format_results as fmt_owasp
@@ -1083,6 +1112,8 @@ def _run_scan(
         Path(extra_path).write_text(render(extra_format, result, report_ctx), encoding="utf-8")
         if verbose:
             click.echo(f"{extra_format} report written to {extra_path}", err=True)
+    if airlock_policy_out:
+        _write_airlock_policy(Path(airlock_policy_out), result, severity, verbose=verbose)
 
     # A stale feed's NOTE or WARNING line is in the console report's footer. Any other
     # report, one written to a file, and --quiet carry none on the terminal (the
@@ -1151,14 +1182,14 @@ def _run_scan(
     # After the report is written, so the run still leaves its SARIF, and ahead of
     # the findings checks: the question it answers ("was the scan checked against
     # current data?") comes before how bad the findings are, as #743's does.
-    if fail_on_stale_feed and stale:
+    if exit_reason == _STALE_FEED:
         click.echo("", err=True)
         click.echo(
             f"STALE FEED: {len(stale)} feed(s) older than --max-feed-age {max_feed_age} day(s), or of "
             "unknown age; exiting 2 because of --fail-on-stale-feed. Run `agent-audit-kit update`.",
             err=True,
         )
-        sys.exit(EXIT_ERROR)
+        sys.exit(exit_code)
 
     # --- Scanner-failure exit path (issue #743) ---
     #
@@ -1178,7 +1209,7 @@ def _run_scan(
     failures = result.scanner_failures
     gaps = result.llm_gaps
     live_gaps = result.live_gaps
-    if (failures or gaps or live_gaps) and not allow_scanner_failure:
+    if exit_reason == _INCOMPLETE:
         click.echo("", err=True)
         if failures:
             click.echo(
@@ -1210,11 +1241,11 @@ def _run_scan(
             hint += (". A refused file is named with the reason; please file a crash at "
                      "https://github.com/sattyamjjain/agent-audit-kit/issues")
         click.echo(hint, err=True)
-        sys.exit(EXIT_FINDINGS)
+        sys.exit(exit_code)
 
     # `--create-baseline` is an adoption command: every open finding was just
     # accepted into the file, so the threshold below has nothing to judge.
-    if create_baseline:
+    if exit_reason == _BASELINE:
         return
 
     # --- Fail-on threshold check ---
@@ -1249,7 +1280,97 @@ def _run_scan(
                 click.echo(f"  {_finding_line(f)}", err=True)
             if fail_on_default:
                 click.echo(DEFAULT_FAIL_ON_LINE, err=True)
-            sys.exit(EXIT_FINDINGS)
+        if exit_reason == _FAIL_ON:
+            sys.exit(exit_code)
+
+
+_STALE_FEED, _INCOMPLETE, _BASELINE, _FAIL_ON, _PASSED = "stale-feed", "incomplete", "baseline", "fail-on", "passed"
+
+
+def _exit_decision(
+    result: ScanResult, *, fail_on: str, fail_on_stale_feed: bool, allow_scanner_failure: bool,
+    create_baseline: bool,
+) -> tuple[int, str]:
+    """The code `aak scan` exits with, and why, from the settled result.
+
+    In the order the exit paths take: a stale feed under `--fail-on-stale-feed`
+    (2) comes before an incomplete scan (1, unless `--allow-scanner-failure`),
+    which comes before `--create-baseline` (0: every open finding was just
+    accepted) and the `--fail-on` threshold, where a held rule's finding does not
+    count (1). Decided before any report is written, so SARIF's `exitCode` says it.
+    """
+    if fail_on_stale_feed and stale_feed_warnings(result.data_feeds):
+        return EXIT_ERROR, _STALE_FEED
+    if (result.scanner_failures or result.llm_gaps or result.live_gaps) and not allow_scanner_failure:
+        return EXIT_FINDINGS, _INCOMPLETE
+    if create_baseline:
+        return EXIT_PASS, _BASELINE
+    if fail_on != "none":
+        from agent_audit_kit.rules.gating import gates_build
+
+        threshold = SEVERITY_MAP[fail_on]
+        if any(f.severity >= threshold and gates_build(f.rule_id) for f in result.findings):
+            return EXIT_FINDINGS, _FAIL_ON
+    return EXIT_PASS, _PASSED
+
+
+def _report_time() -> datetime:
+    """Now, or `SOURCE_DATE_EPOCH` when it is a whole number of seconds.
+
+    The scan's start and end times go into the SARIF, JUnit, GitLab SAST and HTML
+    reports; under `SOURCE_DATE_EPOCH` both are that instant, so a rebuild of one
+    commit writes the same bytes. Any other value is ignored, as `aak discover`
+    ignores it: a scan does not fail over a build variable.
+    """
+    epoch = os.environ.get("SOURCE_DATE_EPOCH", "").strip()
+    if epoch.isdigit():
+        try:
+            return datetime.fromtimestamp(int(epoch), tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            pass
+    return datetime.now(timezone.utc)
+
+
+def _version_control(project_root: Path) -> dict[str, object] | None:
+    """The checkout SARIF names, read from its files (`agent_audit_kit.vcs`)."""
+    from agent_audit_kit.vcs import version_control
+
+    return version_control(project_root)
+
+
+def _check_airlock_target(
+    target: str | None, output_file: str | None, extra_reports: tuple[tuple[str, str], ...], *, list_configs: bool,
+) -> None:
+    """Refuse `--airlock-policy-out` before the scan: an existing file (a starter
+    policy is meant to be edited, so it is never overwritten), a path another report
+    of the run writes, or a run that scans nothing."""
+    if not target:
+        return
+    if list_configs:
+        raise click.UsageError("--list-configs scans nothing, so there is no finding for --airlock-policy-out")
+    others = [output_file] if output_file else []
+    if any(Path(p).absolute() == Path(target).absolute() for p in [*others, *(p for _, p in extra_reports)]):
+        raise click.UsageError(f"--airlock-policy-out names {target}, which another report of this run writes")
+    if os.path.lexists(target):
+        raise click.UsageError(
+            f"{target} exists; --airlock-policy-out writes only a new file, so a policy you edited is never "
+            "overwritten. Move it or name another file"
+        )
+
+
+def _write_airlock_policy(target: Path, result: ScanResult, severity: Severity, *, verbose: bool) -> None:
+    """The starter agent-airlock policy from the findings the reports list
+    (`output/airlock_policy.py`), written to a new file."""
+    from agent_audit_kit.output import airlock_policy
+    from agent_audit_kit.output._common import reported
+
+    text = airlock_policy.render(airlock_policy.build(reported(result, severity)), __version__)
+    try:
+        airlock_policy.write_new(target, text)
+    except FileExistsError:
+        raise click.UsageError(f"{target} appeared during the scan; it was left as it is") from None
+    if verbose:
+        click.echo(f"agent-airlock starter policy written to {target}", err=True)
 
 
 @contextmanager

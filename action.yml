@@ -1,5 +1,5 @@
 name: 'AgentAuditKit MCP Security Scan'
-description: 'AgentAuditKit — MCP Security Scan (779 rules, OWASP Agentic Top 10 + MCP Top 10)'
+description: 'AgentAuditKit — MCP Security Scan (856 rules: 427 detection rules, 429 per-CVE version pins)'
 author: 'sattyamjjain'
 
 branding:
@@ -29,7 +29,7 @@ inputs:
     default: ''
     deprecationMessage: 'upload-sarif never uploaded and is deprecated; it will be removed in 0.9.0. Rename it to write-sarif, which takes the same values, and upload the sarif-file output with github/codeql-action/upload-sarif.'
   include-user-config:
-    description: 'Also read user-level state outside the project: ~/.claude.json, ~/.claude/settings.json, the npx and uv launcher caches, and the editor extension folders'
+    description: 'Also read user-level state outside the project: the runner user''s agent configs for every client `aak discover --list-surfaces` lists, the npx and uv launcher caches, the editor extension folders, and the version of an installed LM Studio'
     required: false
     default: 'false'
   rules:
@@ -103,6 +103,10 @@ inputs:
     description: 'The SHA-256 the org policy in force must have; the scan exits 2 when it differs or no policy is in force, so a repository cannot drop or swap the policy its config names. Empty skips the check.'
     required: false
     default: ''
+  no-suppressions:
+    description: '`true` passes `--no-suppressions`: the scan ignores the repository''s aak-ignore comments and the waivers and baseline in its .agent-audit-kit.yml, and the baseline input with them, so a pull request cannot accept its own findings. Set it in a workflow that gates pull requests from people you do not review first. The config''s other keys still apply; hold them with org-policy. Default `false` keeps the repository''s suppressions.'
+    required: false
+    default: 'false'
 
 outputs:
   findings-count:
@@ -146,3 +150,4 @@ runs:
     - ${{ inputs.org-policy }}
     - ${{ inputs.allow-policy-fetch }}
     - ${{ inputs.require-policy-sha256 }}
+    - ${{ inputs.no-suppressions }}

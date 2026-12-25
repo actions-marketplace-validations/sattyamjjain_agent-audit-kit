@@ -26,9 +26,10 @@ answer and a test can check it against the registry:
   (``--live``), ``AAK-PQC-PROBE-001``
   (``--probe-tls``), ``AAK-RUGPULL-001`` to ``-003`` (``aak pin``),
   ``AAK-AGENT-COMPOSE-002`` (``--sessions``), ``AAK-MCP-CARD-001`` to ``-004``
-  (the ``AAK_FETCH_SERVER_CARD_URL`` environment variable), the keys
-  ``--verify-secrets`` checks, and the rules that read a feed ``aak update``
-  refreshes. Every other rule is ``static``. ``rule_mode`` is what the rule
+  (the ``AAK_FETCH_SERVER_CARD_URL`` environment variable), the installed
+  MCP host rules (``--machine``: ``AAK-LMSTUDIO-CVE-*``, ``AAK-MCP-HOST-VERSION-001``),
+  the keys ``--verify-secrets`` checks, and the rules that read a feed
+  ``aak update`` refreshes. Every other rule is ``static``. ``rule_mode`` is what the rule
   pages, ``docs/coverage.json`` and ``aak rule show`` print.
 * ``OUT_OF_SCOPE`` is the register of things considered and recorded rather
   than built, with what AAK offers instead. ``scripts/gen_coverage.py`` renders
@@ -131,6 +132,10 @@ OPT_IN_MODES: dict[str, OptInMode] = {
         "flag", "Reads an organization's policy file and reports the MCP servers, hosts and packages its "
         "allow and deny lists name",
     ),
+    "--machine": OptInMode(
+        "flag", "Scans this machine instead of a project and reads which release of an MCP host "
+        "is installed (LM Studio today); `--include-user-config` reads the user's own install too",
+    ),
     "aak pin": OptInMode(
         "command", "Records tool definitions, so later scans report a definition "
         "that changed, appeared or went away",
@@ -195,6 +200,12 @@ _LIVE = RuleDetection(
     "connects to the https ones to list what they offer.",
 )
 
+_HOST_VERSION = RuleDetection(
+    "--machine",
+    note="Reported only by `aak scan --machine`, or `aak scan --include-user-config`, which read "
+    "the installed LM Studio's version on this machine; a project scan never does.",
+)
+
 _ORG_POLICY = RuleDetection(
     "--org-policy",
     note="Reported only under an org policy (`aak scan --org-policy`, `AAK_ORG_POLICY` or a config's "
@@ -234,6 +245,9 @@ RULE_DETECTION: dict[str, RuleDetection] = {
     "AAK-MALICIOUS-EXTENSION-001": _FEED,
     "AAK-SKILL-INSTALL-MALICIOUS-001": _FEED,
     "AAK-SUPPLY-006": _FEED,
+    "AAK-LMSTUDIO-CVE-2026-133995-001": _HOST_VERSION,
+    "AAK-LMSTUDIO-CVE-2026-119979-001": _HOST_VERSION,
+    "AAK-MCP-HOST-VERSION-001": _HOST_VERSION,
     **{f"AAK-ORGPOLICY-{kind}-001": _ORG_POLICY for kind in (
         "SERVER-DENIED", "SERVER-UNAPPROVED", "HOST-DENIED", "HOST-UNAPPROVED", "PACKAGE-DENIED",
         "PACKAGE-UNAPPROVED",
@@ -1076,6 +1090,57 @@ OUT_OF_SCOPE: tuple[OutOfScope, ...] = (
         "The MCP Security Index keeps grading public servers.",
     ),
     OutOfScope(
+        "runtime",
+        "Whether an authorization server sends `iss` and advertises "
+        "`authorization_response_iss_parameter_supported` (MCP 2026-07-28, SEP-2468)",
+        "It is the authorization server's answer at run time, most often from a hosted identity "
+        "provider whose configuration is not in the repository.",
+        "AAK-OAUTH-006, AAK-OAUTH-009 and AAK-OAUTH-010 read the client's half of the check.",
+    ),
+    OutOfScope(
+        "runtime",
+        "Whether Gemini CLI sends a configured `oauth.clientSecret` only to the issuer it was "
+        "meant for (MCP 2026-07-28, SEP-2352)",
+        "Gemini CLI's documentation does not say whether the secret is bound to the issuer it "
+        "discovers, and the client decides that at run time.",
+        "The MCP SDK pins AAK-MCP-TSSDK-CVE-2026-104850-001 and AAK-MCP-SDK-CVE-2026-115563-001 "
+        "report the SDK releases that did not bind credentials.",
+        "Gemini CLI documents the binding, or a release is shown to lack it.",
+    ),
+    OutOfScope(
+        "runtime",
+        "Whether a client's own credential store keeps the issuer beside each saved OAuth "
+        "token and checks it before the token is used again (a custom `TokenStorage` or "
+        "`OAuthClientProvider`)",
+        "The fixed MCP SDK releases record the issuer and drop credentials saved for another "
+        "one when they load them, at run time. A custom store keys its entries in code that "
+        "seldom names the issuer, and Claude Code keeps the OAuth client secret out of "
+        "`.mcp.json`, so a config shows a client id and nothing about how tokens are kept.",
+        "AAK-MCP-TSSDK-CVE-2026-104850-001 and AAK-MCP-SDK-CVE-2026-115563-001 report the "
+        "SDK releases that did not bind credentials to their issuer.",
+        "A precise shape is found: a custom store that drops the issuer the SDK hands it.",
+    ),
+    OutOfScope(
+        "runtime",
+        "Shared caches that key a `cacheScope: \"private\"` result without the caller "
+        "(MCP 2026-07-28, SEP-2549)",
+        "The key is built in a cache or gateway that is set up per deployment and seldom names "
+        "MCP, so a rule reading it would mostly see unrelated caches.",
+        "AAK-MCP-CACHE-SCOPE-001 reports server code that marks a result depending on the "
+        "caller as publicly cacheable.",
+    ),
+    OutOfScope(
+        "runtime",
+        "State handles that replace protocol sessions: their entropy and whether each call "
+        "checks the caller (MCP 2026-07-28, SEP-2567)",
+        "The specification calls its advice on handles guidance, not a requirement, whether a "
+        "handle is checked against its caller is decided in the server's logic, and a tool "
+        "that returns a random id for any other reason has the same shape in source.",
+        "AAK-MCP-STATELESS-001 and AAK-MCP-STATELESS-003 report code that still relies on the "
+        "removed session.",
+        "A precise shape is found: a handle minted and looked up by tools of one server.",
+    ),
+    OutOfScope(
         "stance",
         "A hosted dashboard or fleet console",
         "AAK runs offline and keeps results on the machine that ran it; a hosted service "
@@ -1116,6 +1181,15 @@ OUT_OF_SCOPE: tuple[OutOfScope, ...] = (
         "They cost context on every turn and are an injection surface themselves.",
         "`aak integrate` adds a one-sentence pointer to an instruction file only when you "
         "pass `--with instructions`.",
+    ),
+    OutOfScope(
+        "stance",
+        "`application_type` missing from a Dynamic Client Registration request (MCP 2026-07-28, "
+        "SEP-837)",
+        "It prevents OpenID Connect redirect-URI conflicts, an interoperability matter rather "
+        "than a security one, and AAK reports security findings, not conformance.",
+        "AAK-MCP-DEPRECATED-005 reports registration used with no Client ID Metadata Document, "
+        "the replacement the same revision names.",
     ),
     OutOfScope(
         "waiting",
@@ -1172,9 +1246,10 @@ OUT_OF_SCOPE: tuple[OutOfScope, ...] = (
         "Native EDR plugins, apt and yum repositories, CodeClimate and SonarQube formats",
         "Niche for this audience.",
         "JSON, SARIF, JUnit, GitLab SAST, CSV and HTML output; standalone binaries for "
-        "Linux, macOS and Windows on each GitHub release; MDM scripts and an osquery pack "
-        "for fleet inventory. Planned: Homebrew, Scoop and winget packages, which the "
-        "release workflow writes and which open once their repositories and listings exist.",
+        "Linux, macOS and Windows on each GitHub release, also published to a Homebrew tap "
+        "and a Scoop bucket and listed in aqua's registry, none of the three verified by an "
+        "install yet; MDM scripts and an osquery pack for fleet inventory. Planned: a winget "
+        "package, whose first version is in Microsoft's review.",
         "Demand appears.",
     ),
     OutOfScope(
@@ -1187,10 +1262,42 @@ OUT_OF_SCOPE: tuple[OutOfScope, ...] = (
     ),
     OutOfScope(
         "waiting",
+        "Tool-schema validators that treat an unresolved external `$ref` as permissive, and "
+        "Ajv `loadSchema` resolvers (MCP 2026-07-28, SEP-2106)",
+        "The first is a SHOULD on how a validator library fails, inside code AAK does not read; "
+        "how often MCP clients resolve server schemas through Ajv's `loadSchema` has not been "
+        "measured.",
+        "AAK-MCP-SCHEMA-001 reports a network `$ref` in a tool schema, and "
+        "AAK-MCP-TOOL-SCHEMA-REF-FETCH-001 a Python or json-schema-ref-parser client that "
+        "fetches one.",
+        "An MCP client is found resolving server schemas through `loadSchema`.",
+    ),
+    OutOfScope(
+        "waiting",
         "NIST COSAIS agent overlays",
         "Not published yet.",
         "A watch item.",
         "Publication.",
+    ),
+    OutOfScope(
+        "waiting",
+        "A mapping to the proposed 2027 SOC 2 criteria",
+        "They are proposed, not final, and a mapping to a draft would have to be redone, "
+        "with any audit evidence filed under it.",
+        "The `soc2` framework maps the Trust Services Criteria in use today (CC6, CC7 and CC8).",
+        "The final criteria are published.",
+    ),
+    OutOfScope(
+        "waiting",
+        "The same credential value, or the same credential variable, given to two or more "
+        "servers in one MCP config",
+        "A file decides it, but a rule would report configs that the MCP Security Index grades "
+        "and the State of MCP report counts, and what the Index shows does not change until "
+        "its owner decides (kb/decisions/2026-12-19-index-output-unchanged.md).",
+        "AAK-MCP-003 and AAK-SECRET-007 report each literal secret in a server's `env` block, "
+        "however many servers repeat it.",
+        "Waiting on the Index decision (R4): revisit once the owner has decided what the Index "
+        "may show (kb/decisions/2026-12-20-reused-credential-rule-waits-on-index.md).",
     ),
 )
 

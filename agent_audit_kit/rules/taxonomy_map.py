@@ -201,6 +201,8 @@ _HOOK_COMMANDS = (
     "AAK-HOOK-001",
     "AAK-HOOK-003",
     "AAK-HOOK-004",
+    "AAK-HOOK-REPO-SCRIPT-001",
+    "AAK-GIT-CONFIG-EXEC-001",
     "AAK-HOOK-005",
     "AAK-HOOK-008",
     "AAK-HOOK-009",
@@ -245,9 +247,10 @@ EXPLICIT: dict[str, dict[str, tuple[str, ...]]] = {
     **_rows(_HOOK_COMMANDS, atlas=("AML.T0050", "AML.T0142")),
     "AAK-HOOK-002": {ATLAS: ("AML.T0142",)},
     "AAK-HOOK-006": {ATLAS: ("AML.T0142",)},
-    # Instruction files are agent configuration an attacker can plant; two of
-    # these rules read a shell payload in them as well.
-    **_rows(("AAK-AGENT-001", "AAK-AGENT-TRUST-004"), atlas=("AML.T0050", "AML.T0051", "AML.T0081")),
+    # Instruction files are agent configuration an attacker can plant; three of
+    # these rules read a command to run in them as well.
+    **_rows(("AAK-AGENT-001", "AAK-AGENT-REPO-SCRIPT-001", "AAK-AGENT-TRUST-004"),
+            atlas=("AML.T0050", "AML.T0051", "AML.T0081")),
     **_rows(_INSTRUCTION_FILES, atlas=("AML.T0051", "AML.T0081")),
     # A credential in an instruction file sits in what the model is told.
     "AAK-AGENT-004": {LLM: ("LLM02:2025", "LLM07:2025")},
@@ -290,6 +293,14 @@ EXPLICIT: dict[str, dict[str, tuple[str, ...]]] = {
     "AAK-RAG-VECTORDB-001": {
         ATLAS: ("AML.T0080", "AML.T0132"), LLM: ("LLM08:2025",), MAESTRO_FIELD: ("MAESTRO-L2", "MAESTRO-L4"),
     },
+    # A database a compose file publishes with a guessable password: an unsecured
+    # credential on an exposed service, in the data and deployment layers.
+    "AAK-DB-DEFAULT-CRED-001": {
+        ATLAS: ("AML.T0055", "AML.T0132"), MAESTRO_FIELD: ("MAESTRO-L2", "MAESTRO-L4"),
+    },
+    # A server key that falls back to a placeholder printed in its source or example
+    # env file: an unsecured credential, in the deployment layer.
+    "AAK-AUTH-PLACEHOLDER-KEY-001": {ATLAS: ("AML.T0055",), MAESTRO_FIELD: ("MAESTRO-L4",)},
     # Logging and audit trails.
     "AAK-LOGINJ-001": {MAESTRO_FIELD: ("MAESTRO-L3", "MAESTRO-L5")},
     "AAK-ROUTINE-003": {MAESTRO_FIELD: ("MAESTRO-L3", "MAESTRO-L5")},
@@ -301,7 +312,8 @@ EXPLICIT: dict[str, dict[str, tuple[str, ...]]] = {
     "AAK-TELEMETRY-OFF-001": {MAESTRO_FIELD: ("MAESTRO-L3", "MAESTRO-L5")},
     # Statutory duties that match a NIST AI 600-1 risk.
     **_rows(("AAK-AIACT50-001", "AAK-HEALTHCARE-AI-001", "AAK-HEALTHCARE-AI-002",
-             "AAK-HEALTHCARE-AI-003", "AAK-HEALTHCARE-AI-004"), nist=("NIST-600-1-07",)),
+             "AAK-HEALTHCARE-AI-003", "AAK-HEALTHCARE-AI-004", "AAK-CUSTOMER-AI-001",
+             "AAK-CUSTOMER-AI-002"), nist=("NIST-600-1-07",)),
     **_rows(("AAK-AIACT50-002", "AAK-AIACT50-003"), nist=("NIST-600-1-08",)),
     "AAK-HEALTHCARE-AI-005": {NIST: ("NIST-600-1-03",)},
     **_rows(("AAK-STATE-PRIVACY-001", "AAK-STATE-PRIVACY-002", "AAK-STATE-PRIVACY-003"),

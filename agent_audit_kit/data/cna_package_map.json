@@ -50,6 +50,78 @@
       "name": "@tsparticles/mcp-server",
       "reviewed": "2026-11-07",
       "checked": "npm's registry record for @tsparticles/mcp-server, which its npmjs.com page renders (the page answers a script with a bot check), names git+https://github.com/tsparticles/tsparticles.git, directory integrations/mcp-server, the repository and path NVD's records of CVE-2026-76892 and CVE-2026-76893 name. This row carries no `repo` on purpose: that monorepo publishes other packages, and a CNA record naming only the repository must not map to this one. The same records' tsparticles/tsparticles block maps to nothing."
+    },
+    {
+      "vendor": "CircleCI-Public",
+      "product": "mcp-server-circleci",
+      "repo": "https://github.com/CircleCI-Public/mcp-server-circleci",
+      "ecosystem": "npm",
+      "name": "@circleci/mcp-server-circleci",
+      "reviewed": "2026-12-11",
+      "checked": "npm's registry record for @circleci/mcp-server-circleci names git+https://github.com/CircleCI-Public/mcp-server-circleci.git and lists releases 0.1.0 to 0.21.0. GitHub's reviewed advisories of CVE-2026-95854, -95855 and -95856 (GHSA-8xjg-jpfh-5257, GHSA-jwj7-74jh-p5c4, GHSA-m9x7-h9px-p447) name this package; those of -95857 and -95858 (GHSA-4pxc-9x5p-39fc, GHSA-xv5j-cwgj-22r4) were not in GitHub's reviewed database on 2026-12-11. Two other npm packages name the same repository, @iflow-mcp/mcp-server-circleci (0.14.1, 0.14.2) and @mseep/mcp-server-circleci (0.1.10), published by other maintainers; no advisory names them, and this row does not map to them."
+    },
+    {
+      "vendor": "agentfront",
+      "product": "enclave",
+      "repo": "https://github.com/agentfront/enclave",
+      "ecosystem": "npm",
+      "name": "@enclave-vm/core",
+      "reviewed": "2026-12-11",
+      "checked": "The advisories' files are this package's. GitHub's advisories of CVE-2026-85282, -85283 and -129311 (GHSA-grmc-r8vw-226r, GHSA-6mpw-63xj-mghh, GHSA-7h2h-f5h3-mjg5) cite libs/core/src/ (double-vm/parent-vm-bootstrap.ts, value-sanitizer.ts, safe-runtime.ts, secure-proxy.ts), and those of -103934 and -129310 (GHSA-r2vf-x7cg-3g52, GHSA-j3v4-xfqw-7r96) name @enclave-vm/core in their titles. libs/core/package.json is @enclave-vm/core at the tags v2.15.0 and v2.18.0, and npm's registry record for @enclave-vm/core names git+https://github.com/agentfront/enclave.git and lists 0.0.1 and 2.8.0 to 2.21.4. The repository publishes other packages too (@enclave-vm/ast, /types, /browser, /stream, /broker, /runtime, /client, /react, ast-guard), and a record that names only agentfront/enclave maps here and to enclave-vm whichever of them it concerns: read the next such record before relying on these two rows for it."
+    },
+    {
+      "vendor": "agentfront",
+      "product": "enclave",
+      "repo": "https://github.com/agentfront/enclave",
+      "ecosystem": "npm",
+      "name": "enclave-vm",
+      "reviewed": "2026-12-11",
+      "checked": "The same files were published as enclave-vm through 2.7.0: at the tag enclave-vm@2.7.0 libs/enclave-vm/package.json is named enclave-vm and its src/ holds double-vm/, value-sanitizer.ts, secure-proxy.ts and safe-runtime.ts; at v2.9.0 that package.json is named @enclave-vm/core, and from v2.14.1 the folder is libs/core. npm's registry record for enclave-vm names git+https://github.com/agentfront/enclave.git and lists 0.0.1 to 2.7.0. GitHub's reviewed advisories of CVE-2026-85282 and -85283 name enclave-vm, below 2.15.0."
+    },
+    {
+      "vendor": "opena2a-org",
+      "product": "agent-identity-management",
+      "repo": "https://github.com/opena2a-org/agent-identity-management",
+      "ecosystem": "npm",
+      "name": "@opena2a/aim-sdk",
+      "reviewed": "2026-12-11",
+      "checked": "npm's registry record for @opena2a/aim-sdk names git+https://github.com/opena2a-org/agent-identity-management.git, directory sdk/typescript, and lists releases 1.0.0 to 1.3.1. GitHub's reviewed advisory of CVE-2026-82400 (GHSA-m735-6r63-9h7q) names this package, from 1.0.0 below 1.0.3. The repository also publishes PyPI aim-sdk (sdk/python; pypi.org names the repository) and Maven org.opena2a:aim-sdk (sdk/java), and a record that names only the repository maps here whichever SDK it concerns."
+    },
+    {
+      "vendor": "vitejs",
+      "product": "vite",
+      "repo": "https://github.com/vitejs/vite",
+      "ecosystem": "npm",
+      "name": "vite",
+      "reviewed": "2026-12-12",
+      "checked": "npm's https://registry.npmjs.org/vite/latest (8.4.2) names git+https://github.com/vitejs/vite.git, directory packages/vite, and npm's abbreviated document for vite lists 774 releases, 4.0.0 to 8.4.2 among them, with 6.4.5, 6.4.6, 7.3.7, 7.3.8, 8.1.7, 8.3.6 and 8.3.7 and no 8.2.5. GitHub's repository advisory GHSA-p4f5-76q4-ffq7 (CVE-2026-140097, vitejs/vite, read through the API on 2026-12-12) names npm vite: >=4.0.0 <=6.4.5, >=7.0.0 <=7.3.7, >=8.0.0 <=8.1.6, >=8.2.0 <=8.2.4 and >=8.3.0 <=8.3.6, patched in 6.4.6, 7.3.8, 8.1.7, 8.2.5 and 8.3.7, which NVD's record writes as vitejs / vite. The repository also publishes create-vite (packages/create-vite), which npm's search links to it, and a record that names only vitejs / vite maps here whichever package it concerns. The same advisory names npm vite-plus below 1.5.1, which NVD writes as vitejs / vite-plus; npm's vite-plus names git+https://github.com/voidzero-dev/vite-plus.git (packages/cli), not a repository of vitejs, and github.com/vitejs/vite-plus answers 404, so no row maps it."
+    },
+    {
+      "vendor": "PrefectHQ",
+      "product": "fastmcp",
+      "repo": "https://github.com/PrefectHQ/fastmcp",
+      "ecosystem": "PyPI",
+      "name": "fastmcp",
+      "reviewed": "2026-12-23",
+      "checked": "pypi.org's record for fastmcp (4.2.11) names https://github.com/PrefectHQ/fastmcp as its Repository project URL. VulDB's CVE-2026-156830 (22 Dec 2026) names vendor PrefectHQ and product fastmcp with no package, and cites that repository's commit 3152cc0 and release v4.2.8. The code it names is under fastmcp_slim/, which PyPI fastmcp-slim ships and fastmcp requires at the same version; a record that names fastmcp maps to fastmcp alone."
+    },
+    {
+      "vendor": "IBM",
+      "product": "ContextForge MCP Gateway",
+      "repo": "https://github.com/IBM/mcp-context-forge",
+      "ecosystem": "PyPI",
+      "name": "mcp-contextforge-gateway",
+      "reviewed": "2026-12-24",
+      "checked": "pypi.org's record for mcp-contextforge-gateway (1.1.4) names https://github.com/IBM/mcp-context-forge as its Repository project URL. IBM's records for the gateway (11 published on 23 Dec 2026, among them CVE-2026-127068) name vendor IBM and product ContextForge MCP Gateway with a version range and no packageURL, collectionURL or repository. The same project ships the image ghcr.io/ibm/mcp-context-forge, which no row maps: the image pins report it."
+    },
+    {
+      "vendor": "MongoDB",
+      "product": "MongoDB MCP Server",
+      "repo": "https://github.com/mongodb-js/mongodb-mcp-server",
+      "ecosystem": "npm",
+      "name": "mongodb-mcp-server",
+      "reviewed": "2026-12-24",
+      "checked": "npm's registry record for mongodb-mcp-server (3.6.0, its latest) names https://github.com/mongodb-js/mongodb-mcp-server.git as repository.url. MongoDB's CVE-2026-159017 (23 Dec 2026) names vendor MongoDB and product MongoDB MCP Server in four blocks with no packageURL or collectionURL, whose packageName fields read npm mongodb-mcp-server, npm @mongodb-js/mcp-cli, npm @mongodb-js/mcp-tools-mongodb and Docker mongodb/mongodb-mcp-server, each 3.0.0 below 3.6.0. This row maps every block to mongodb-mcp-server alone: the other two npm packages and the image are not reported by it."
     }
   ],
   "launch": [

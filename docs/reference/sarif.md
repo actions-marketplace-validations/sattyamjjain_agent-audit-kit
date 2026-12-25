@@ -13,7 +13,8 @@ knows what it can read. For uploading to GitHub, see
 |---|---|
 | `tool.driver` | `name` `AgentAuditKit`, `version` and `semanticVersion` the release, `informationUri` the repository, `rules` the rules that have a result in this run |
 | `automationDetails` | `id` is `agent-audit-kit/`; GitHub reads the part before the final `/` as the analysis category |
-| `invocations` | One invocation: `executionSuccessful`, `toolExecutionNotifications` and, when there is one, `toolConfigurationNotifications` (below) |
+| `invocations` | One invocation: `executionSuccessful`, `toolExecutionNotifications`, `exitCode`, `startTimeUtc`, `endTimeUtc` and, when there is one, `toolConfigurationNotifications` (below) |
+| `versionControlProvenance` | The checkout the scan read, when its repository can be named (below) |
 | `properties` | The run's property bag: `agentSurfaceFiles`, `dataFeeds`, `aakAnalysis`, `advisoryHidden` and `policy` (below) |
 | `results` | One result per reported finding, then, unless `--sarif-suppressed omit`, one per suppressed finding (below) |
 
@@ -23,8 +24,9 @@ and one for each nested config, every run written whether or not it has
 results, so a package's alerts close when its last finding is fixed. Each
 finding is in the run of the config that governs its file. A nested config's
 run has `automationDetails.id` `agent-audit-kit/<directory>/`, an invocation
-with `executionSuccessful` and no notifications, and a property bag holding
-only `aakConfig`, its config file. The notifications, the configuration
+with `executionSuccessful`, the same exit code and times and no notifications,
+the same `versionControlProvenance`, and a property bag holding only
+`aakConfig`, its config file. The notifications, the configuration
 notifications and the properties above stay on the root's run, the first. Do
 not set the upload step's `category` input with it: that names one category
 for every run.
@@ -34,6 +36,16 @@ for every run.
 `executionSuccessful` is `false` when the scan was incomplete: a scanner crashed
 or refused a file, or `--llm-scan` left a tool unanalyzed. The same run exits 1
 unless `--allow-scanner-failure` is set.
+
+`exitCode` is the code `aak scan` exits with. The scan decides it before it
+writes any report, in the order the exit paths take: 2 for a stale feed under
+`--fail-on-stale-feed`, then 1 for an incomplete scan, then 0 under
+`--create-baseline`, then 1 for a finding at or above `--fail-on` from a rule
+that gates the build, else 0. `startTimeUtc` and `endTimeUtc` are when the scan
+started and when it finished, before the reports were written, in UTC to the
+millisecond; under `SOURCE_DATE_EPOCH` both are that instant, so a rebuild of one
+commit writes the same bytes. `aak check-file` writes none of the three; `aak evidence create`
+writes its `createdAt` as both times and no exit code.
 
 `toolExecutionNotifications` holds facts about the run that are not findings in
 the code. Each notification has a `level`, a `message` with its `text`, and
@@ -65,7 +77,29 @@ baseline](../how-to/suppress-and-baseline.md)). Each has a `level`, a `message`,
 | `waiver-long` | `note` | A waiver ends more than 365 days out |
 | `waiver-unused` | `note` | A waiver matched no finding (not raised when `--rules`, `--exclude-rules`, `--diff` or a preset narrowed the run) |
 | `baseline-stale` | `note` | Baseline entries no longer match a finding |
+| `baseline-no-reason` | `note` | Findings the baseline accepted come from entries with no `reason` (a SARIF baseline has no place for one) |
 | `custom-rule-cap` | `note` | A [custom rule](../custom-rules.md) stopped at its 100 findings in one file, or the custom rules at 10,000 in the scan |
+
+### `versionControlProvenance`
+
+One `versionControlDetails` object (SARIF 2.1.0, section 3.23), read from the
+checkout's files: the scan runs no git, as it runs no other program
+([What a scan runs](../trust/what-runs.md)).
+
+| Key | Value |
+|---|---|
+| `repositoryUri` | The `url` of `[remote "origin"]` in the repository's `config`, with any user name, password or token, query and fragment dropped; git's `user@host:path` form is written `ssh://host/path`. Only `https`, `http`, `ssh` and `git` URLs qualify, so a path or `file:` remote names none |
+| `revisionId` | The commit HEAD names: a detached commit id, or the commit of its branch from a loose ref or `packed-refs` |
+| `branch` | The branch HEAD names; left out for a detached checkout |
+| `mappedTo` | `uriBaseId` `%SRCROOT%`, written only when the scanned directory is the checkout's top, where result paths start |
+
+Inside GitHub Actions, for a scanned directory inside `GITHUB_WORKSPACE`,
+`GITHUB_SHA`, `GITHUB_SERVER_URL` with `GITHUB_REPOSITORY`, and a branch
+`GITHUB_REF` fill what the files do not give, only when `GITHUB_SHA` is a commit
+id and the checkout is that commit or names none. The object is left out when no
+repository URI can be given, since SARIF requires one. Git's `include`,
+`includeIf` and `insteadOf` are not followed, and whether the working tree
+differs from the commit is not recorded.
 
 ### Run `properties`
 
@@ -82,8 +116,12 @@ was built), `source` (where its data came from) and `origin` (`bundled` or
 `cached`) for every feed; for the malicious-release feed `entries` (how many) and,
 on the bundled copy, `checkedAt` (when its refresh last checked every advisory);
 for the advisory feed `nvdWindow` (the dates of the NVD records it holds),
-`severityFloor` (the lowest severity kept, when a large feed was cut) and
-`bundledLists` (lists an older cached copy lacks, read from the bundled one);
+`severityFloor` (the lowest severity kept, when a large feed was cut),
+`bundledLists` (lists the cached copy lacks, read from the bundled one:
+`repo_advisories`, which `aak update` does not write, and `nvd` or `launch` for a
+copy written before AAK read them) and
+`kevCatalog` (the copy of CISA's Known Exploited Vulnerabilities catalog read
+beside it: its version, which copy and when CISA released it, or `not read (...)`);
 and for those two feeds `ageDays` (such as `6.1`, or `unknown`, counted from the
 later of `generatedAt` and `checkedAt`) and `stale` (`true` past
 `--max-feed-age`). A feed that could not be read has `error` in place of
@@ -94,18 +132,18 @@ object.
 
 Each rule in `tool.driver.rules` (a SARIF `reportingDescriptor`) has `id`,
 `name` (the rule's SARIF name), `shortDescription` (the title),
-`fullDescription`, `helpUri`, `help` (`text` and `markdown`: the remediation and
-the rule's references), `defaultConfiguration.level` and a `properties` bag:
+`fullDescription`, `helpUri`, `help` (`text` and `markdown`: the remediation, the
+rule's documented limitations, then its references), `defaultConfiguration.level`
+and a `properties` bag:
 
 | Key | Value |
 |---|---|
 | `security-severity` | The rule's severity as a score GitHub reads: `9.5` critical, `7.5` high, `5.0` medium, `2.0` low, `0.5` info |
-| `precision` | `high` for every rule today |
+| `precision` | Written only for a rule a benchmark measured on 10 or more adjudicated findings: `high` at a point precision of 80% or more, `low` below it. `agent_audit_kit/rules/precision.py` lists those rules and the results file each count comes from. A rule held out of the gate never claims `high`, and every other rule, most of them, has no `precision` key |
 | `tags` | `security`, the category, then each CVE id and `OWASP-Agentic-<id>`, `Adversa-<id>`, `incident-<id>`, `AICM-<id>`, `OWASP-MCP-<id>`, `OWASP-AST-<id>`, `OWASP-LLM-<id>`, `ATLAS-<id>`, `CoSAI-<id>` and the NIST AI 600-1 and MAESTRO ids for the rule's references ([encoding](../rule-schema.md#sarif-tag-encoding)), at most 20: GitHub rejects a file with more on one rule, so surplus CVE tags are dropped first (each CVE stays in the help text's references) |
 
 `helpUri` is the rule's own page, `https://sattyamjjain.github.io/agent-audit-kit/docs/rules/<id>/`.
-A rule id the registry does not hold gets only `id`, `shortDescription` and
-`properties.precision`.
+A rule id the registry does not hold gets only `id` and `shortDescription`.
 
 A [custom rule](../custom-rules.md) (a `CUSTOM-` id from a rule file) gets the
 same descriptor from its rule file: its `helpUri` is the rule's `help-uri`, left
@@ -140,7 +178,7 @@ after the open results with one entry in `suppressions`:
 |---|---|
 | `kind` | `inSource` for an `aak-ignore` comment, `external` for a waiver or the baseline |
 | `status` | `accepted`; `rejected` on an open result whose waiver expired |
-| `justification` | The comment's or the waiver's reason; for the baseline, which file accepted it |
+| `justification` | The comment's or the waiver's reason; for the baseline, the entry's `reason`, or which file accepted it when the entry has none |
 | `location` | For a comment only: its `physicalLocation` (`artifactLocation` with `uri` and `uriBaseId`, and a `region` with `startLine`) |
 | `properties` | `aakKind` (`inline`, `waiver` or `baseline`) and `source` (the comment's `path:line`, `.agent-audit-kit.yml waivers[N]` or the baseline's path); for a waiver also `owner`, `expires` and `ticket` |
 

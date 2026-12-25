@@ -379,10 +379,11 @@ available) before shipping:
     upstream credential, identity headers skip the per-gateway setting, and the jq
     guard misses `halt` and the loop built-ins. HIGH, fixed only in 1.1.1. A stated
     version is required)
-  - mcp-atlassian                  0.22.0 <= v < 0.24.1  (CVE-2026-124503; the upload
+  - mcp-atlassian                  0.3.1 <= v < 0.24.1  (CVE-2026-124503; the upload
     guard's boundary is the working directory, so an SSE or HTTP server started from
     `/` or a home directory reads any file there. Its own rule beside the 0.22.0
-    row. A stated version is required)
+    row; eleven records of 15 December fixed in the same release joined it, from 0.3.1.
+    A stated version is required)
   - fast-agent-mcp                 0.3.18 <= v < 0.7.21  (CVE-2026-102610; `fast-agent
     serve` listens on 0.0.0.0 with no authentication, and with `--shell` the agent
     runs commands for any caller. `serve` arrives in 0.3.18; a stated version is
@@ -628,8 +629,8 @@ available) before shipping:
     DBHub rows; the image is a row in container_image_pins. A stated version required)
   - deeptutor                      >= 1.4.10, no fix  (CVE-2026-142227; a partner turn's MCP
     tools were judged by the partner's saved list alone, so a revoked grant stayed usable.
-    The floor is the next patch after 1.7.5, the newest, so an unversioned reference is
-    reported; PyPI only)
+    The floor is the next patch after 1.7.7, the newest on 2026-12-24, so an unversioned
+    reference is reported; PyPI only)
   - @gomission/mcp                 0.2.0 <= v < 0.2.2  (CVE-2026-142158; compound tool names
     such as get_and_send_email were classed as reads and skipped the hold. npm only, a stated
     version required; 0.3.0-beta.1 reads as 0.3.0 and is not reported)
@@ -680,12 +681,50 @@ available) before shipping:
     dimension check fetches any address and follows redirects. npm only, a stated version
     required)
   - mcp-atlassian                  < 0.24.9  (CVE-2026-149066; unencoded Confluence ids reach
-    other REST sub-resources. PyPI only, a stated version required; the image is a row in
-    container_image_pins)
+    other REST sub-resources, and two records of 15 December fixed by the same commit. PyPI
+    only, a stated version required; the image is a row in container_image_pins)
   - pydantic-ai, pydantic-ai-slim  1.106.0 <= v < 1.107.12 and 2.0.0 <= v < 2.80.0, and
     pydantic-ai-harness 0.65.0 <= v < 0.80.0  (CVE-2026-148247; client-submitted file URLs
     that the model provider resolves with the application's credentials. PyPI only, a
     stated version required)
+  - mcp-memory-service             12.4.0 <= v < 12.11.0  (CVE-2026-151186; `auto_extract`
+    wrote a store-scoped client's memories into the default store. Its own rule beside the
+    10.67.1 row; PyPI only, a stated version required)
+  - mcp-memory-service             one row per fix release of the records of 22 December:
+    10.20.0 <= v < 11.8.2 (CVE-2026-157275, CRITICAL), < 11.11.0 (three records, CRITICAL),
+    8.24.0 <= v < 11.14.0 (CVE-2026-157285), < 11.15.0 (CVE-2026-157279, CRITICAL),
+    10.20.0 <= v < 12.0.1 (CVE-2026-157286), 7.2.1 <= v < 12.1.0 (CVE-2026-157280),
+    8.5.7 <= v < 12.1.1 (two records, HIGH), 10.73.0 <= v < 12.3.0 (CVE-2026-157288),
+    10.18.0 <= v < 12.6.0 (CVE-2026-157289), 10.6.0 <= v < 12.9.0 (two records),
+    10.20.0 <= v < 12.10.0 (CVE-2026-157282), < 13.2.1 (two records, HIGH) and < 13.6.0
+    (CVE-2026-157283, which also names `mcp-memory-service-lite`). PyPI only, a stated
+    version required)
+  - @samanhappy/mcphub             0.12.1 <= v < 1.3.2  (CVE-2026-150769; a Better Auth SSO login
+    was matched to the local account whose email or username the identity provider names.
+    The image is a row in container_image_pins; a stated version required)
+  - mcp-tinybird                   >= 1.0.0, no fixed release  (CVE-2026-150741; the `sse` mode
+    serves the tools on every interface with no authentication. PyPI only)
+  - @toolbox-sdk/server            0.26.0 <= v < 1.15.0  (CVE-2026-115487; 25 tool types
+    overrode `Authorized()` to return true, so `authRequired` was never checked. The tool
+    files are read by mcp_toolbox_authreq; a stated version required)
+  - sglang                         0.5.10 <= v < 0.5.23  (CVE-2026-126021; the RIFE frame
+    interpolator loads its checkpoint with `torch.load(weights_only=False)`. PyPI only, a
+    stated version required)
+  - @opengsd/gsd-core              1.7.0 <= v < 1.25.0  (CVE-2026-150804; `gsd-mcp-server`'s
+    `gsd_read_state` and `gsd_write_state` read and write any path. npm's unscoped `gsd-core`
+    is another project; a stated version required)
+  - mcp-atlassian                  one row per fix release of the records of 15 December:
+    0.22.0 <= v < 0.23.1 (CVE-2026-152979, CRITICAL; the SSE endpoints skip the transport's
+    authentication gate), 0.13.1 <= v < 0.24.1 (CVE-2026-152952, CRITICAL;
+    confluence_download_attachment's id and links), 0.22.0 <= v < 0.24.0 (CVE-2026-152967;
+    internal notes posted in public), 0.3.1 <= v < 0.24.2 (CVE-2026-152950, LOW), < 0.24.5
+    (six records, HIGH), 0.24.5 (CVE-2026-152943), 0.1.12 <= v < 0.24.7 (CVE-2026-152937) and
+    < 0.24.8 (eight records, MEDIUM). The records fixed in 0.24.1 and 0.24.9 joined the rows
+    above. PyPI only, a stated version required; each has an image row in
+    container_image_pins)
+  - okta-mcp-server                < 1.1.9  (CVE-2026-135413; System Log fields reach the model
+    with no boundary, and destructive tools proceed when the client cannot elicit. PyPI
+    only, a stated version required)
 
 CVEs without a pinnable PyPI/npm artifact (aerostack-mcp SSRF, MaxKB stdio
 command-injection, mastergo-magic-mcp path-traversal/SSRF with no vendor fix,
@@ -1497,7 +1536,9 @@ _PINS: tuple[_Pin, ...] = (
     # (1.0.2), CVE-2026-78573 (1.0.8), CVE-2026-53709 (a published default JWT key
     # and the platform-admin bootstrap, fixed 1.0.2), CVE-2026-53711 (an Admin UI
     # stored XSS, fixed 0.3.1) and CVE-2026-8355 (OAuth gateway registration posts
-    # to a caller's token URL, fixed 1.0.6). No `introduced`, so every one of them
+    # to a caller's token URL, fixed 1.0.6); on 2026-12-24 IBM's CVE-2026-11918 (nested
+    # payloads past the filter plugins, fixed 1.0.5) and CVE-2026-77825 (admin log download
+    # outside the log folder, fixed 1.0.9). No `introduced`, so every one of them
     # fires. The image the README runs has a row in `container_image_pins`.
     _Pin("AAK-MCP-CONTEXTFORGE-CVE-2026-77822-001", "mcp-contextforge-gateway",
          ("mcp-contextforge-gateway",), (1, 0, 9),
@@ -2292,6 +2333,19 @@ _PINS: tuple[_Pin, ...] = (
          fix_label="1.5.0 (affected 1.2.0 to 1.4.0), once allowedBuckets and "
                    "allowedLocalRoots are set, since either allows everything when omitted",
          requires_version=True, ecosystem="js"),
+    # Google MCP Toolbox: 25 tool types (the AlloyDB and Cloud SQL admin tools,
+    # `cloud-monitoring-query-prometheus`, `postgres-upgrade-precheck`, `wait`) overrode
+    # `Authorized()` to return true, so the `authRequired` a tools file gave them was never
+    # checked and, with the source's `useClientOAuth` off, a caller with no token ran them
+    # (CVE-2026-115487, CVSS 4.0 9.5, CWE-306/CWE-862, NVD: 0.26.0 through 1.14.0). Read at
+    # the tags: v0.26.0 and v1.14.0 both carry the 25 overrides; googleapis/mcp-toolbox#4254
+    # (merged 2026-10-12) removed the method from the tool interface and is in v1.15.0. npm's
+    # 0.26.0 is dated 2026-01-27 and 1.15.0 2026-10-23; `latest` is 1.20.0, so a stated version
+    # is required. AAK-MCP-TOOLBOX-AUTHREQ-001 (mcp_toolbox_authreq) reads the tools file.
+    _Pin("AAK-MCP-TOOLBOX-CVE-2026-115487-001", "@toolbox-sdk/server",
+         ("@toolbox-sdk/server",), (1, 15, 0), introduced=(0, 26, 0),
+         fix_label="1.15.0 (affected 0.26.0 to 1.14.0)",
+         requires_version=True, ecosystem="js"),
     # Cloud Run MCP stages a source deploy in a bucket named `<project id>-source-bucket`
     # and, before 1.11.0, used an existing bucket of that name without asking which
     # project owns it. Bucket names are global, so a bucket made first in another
@@ -2547,10 +2601,28 @@ _PINS: tuple[_Pin, ...] = (
     # started from `/` or a home directory still reads any file there
     # (CVE-2026-124503, GHSA-qh7q-jmc7-rc7j). Checked at the tags: 0.22.0 to 0.24.0
     # pass no base directory; 0.24.1 adds MCP_ATLASSIAN_FILES_DIR. Its own rule beside
-    # the 0.22.0 row, whose other references are fixed at 0.22.0. `latest` is 0.24.1.
+    # the 0.22.0 row, whose other references are fixed at 0.22.0.
+    # On 2026-12-16 eleven VulnCheck records fixed in the same release joined it, each from
+    # the first release whose sdist ships its code (0.24.1 is 23 commits over 0.24.0): the
+    # project filters skipped by most tools (CVE-2026-152975, from 0.3.1), attachment
+    # downloads that keep the Atlassian session for an off-origin URL (152962, 0.4.0), a
+    # non-numeric link id in jira_remove_issue_link (152977, 0.7.0), lowercase secret headers
+    # logged unmasked (152961, 0.11.3), the ProForma API's redirects (152964, 0.13.1),
+    # NAT64 addresses past the SSRF guard (152978, 0.17.0), header strings taken as
+    # authentication (152966, 0.22.0), JQL and CQL that escape the filter wrapper (152976,
+    # 0.22.0), the pinning adapter trusting a rebound header host (152963, 0.22.1),
+    # allowlisted header URLs in external-auth mode (152965, 0.23.0) and the message
+    # endpoint answering other methods and sub-paths (152951, 0.23.1). So the row starts at
+    # 0.3.1 and `records` names each record from its own release. `latest` is 0.24.10.
     _Pin("AAK-MCP-ATLASSIAN-CVE-2026-124503-001", "mcp-atlassian", ("mcp-atlassian",),
-         (0, 24, 1), introduced=(0, 22, 0), fix_label="0.24.1 (affected from 0.22.0)",
-         requires_version=True, ecosystem="py"),
+         (0, 24, 1), introduced=(0, 3, 1), fix_label="0.24.1 (affected from 0.3.1)",
+         requires_version=True, ecosystem="py",
+         records=(("CVE-2026-152975", (0, 3, 1)), ("CVE-2026-152962", (0, 4, 0)),
+                  ("CVE-2026-152977", (0, 7, 0)), ("CVE-2026-152961", (0, 11, 3)),
+                  ("CVE-2026-152964", (0, 13, 1)), ("CVE-2026-152978", (0, 17, 0)),
+                  ("CVE-2026-124503", (0, 22, 0)), ("CVE-2026-152966", (0, 22, 0)),
+                  ("CVE-2026-152976", (0, 22, 0)), ("CVE-2026-152963", (0, 22, 1)),
+                  ("CVE-2026-152965", (0, 23, 0)), ("CVE-2026-152951", (0, 23, 1)))),
     # --- 2026-11-11 wave (#1224, #1225 and three held Dynatrace records) ---
     # The Dynatrace MCP server (npm `@dynatrace-oss/dynatrace-mcp-server`, archived;
     # 2.1.2 is the final release and npm marks every version deprecated). `--http` /
@@ -2926,12 +2998,24 @@ _PINS: tuple[_Pin, ...] = (
          fix_label="0.70.0 (affected from 0.4.0), or leave strip_ansi off",
          requires_version=True, ecosystem="py"),
     # Apache IoTDB MCP Server: `logger.info(f"IoTDB Config: {db_config}")` runs at import
-    # with the password in `db_config` (CVE-2026-135747, rated low by the ASF, no score).
+    # with the password in `db_config` (CVE-2026-135747: MEDIUM, CISA's ADP's 6.5 on NVD's
+    # record; the ASF rates it low).
     # PyPI has two releases: 0.2.0 logs it, 0.3.0 (2026-11-24) logs `config.safe_dict()`,
     # which masks it. The CNA names this PyPI package by packageURL. `latest` is 0.3.0, so
     # a stated version is required.
     _Pin("AAK-MCP-IOTDB-CVE-2026-135747-001", "iotdb-mcp-server", ("iotdb-mcp-server",),
          (0, 3, 0), fix_label="0.3.0, then change the IoTDB password it logged",
+         requires_version=True, ecosystem="py"),
+    # Apache IoTDB MCP Server again: the strict read-only mode 0.3.0 added lets the read-only
+    # tools (`select_query`, `read_query` and the two export tools) run any statement that
+    # starts with SELECT, so `SELECT ... INTO` writes data (CVE-2026-154815, CWE-863; the ASF
+    # rates it moderate and no record gives a score). Read in PyPI's sdists: 0.2.0 has no
+    # read-only mode (`runtime_policy.py` first ships in 0.3.0); 0.3.0 checks the first word
+    # alone; 0.4.0 (2026-12-16) refuses SELECT ... INTO in `normalize_readonly_sql()`. Only the
+    # CNA record names the PyPI package. Its own rule: the row above is another flaw, and the
+    # two ranges do not meet. `latest` is 0.4.0.
+    _Pin("AAK-MCP-IOTDB-CVE-2026-154815-001", "iotdb-mcp-server", ("iotdb-mcp-server",),
+         (0, 4, 0), introduced=(0, 3, 0), fix_label="0.4.0 (affected from 0.3.0)",
          requires_version=True, ecosystem="py"),
     # pain001-mcp: `commit_payment_batch` writes the committed XML to `output_file_path` as
     # given, parents created, so a caller can create or overwrite any file the server can
@@ -3704,6 +3788,33 @@ _PINS: tuple[_Pin, ...] = (
     _Pin("AAK-LANGFLOW-CVE-2026-120078-001", "langflow", ("langflow",), (1, 13, 1),
          introduced=(1, 0, 0), fix_label="1.13.1 (IBM bulletin 7297616)",
          requires_version=True, ecosystem="py"),
+    # --- 2026-12-18: IBM Langflow OSS bulletins 7299648, 7299741, 7300040 and 7300041 ---
+    # NVD published 43 records from these four bulletins on 17 Dec, each IBM Langflow OSS from
+    # 1.0.0 and each bulletin fixed in its own release: 7299648 (8 Dec) through 1.13.1, fixed in
+    # 1.13.2, 21 records; 7299741 (9 Dec) through 1.13.2, fixed in 1.13.3, 3; 7300040 (10 Dec)
+    # through 1.13.3, fixed in 1.13.4, 15; 7300041 (10 Dec) through 1.13.4, fixed in 1.13.5, 4.
+    # One fix release, one row, at the highest level of its records (all four HIGH), so the
+    # ranges nest: 1.13.1 fires all four rows and 1.13.4 only the last. Fourteen more ids in the
+    # bulletins have no published record yet (RESERVED at CVE.org on 18 Dec, NVD holds none);
+    # the watcher files each when NVD publishes it. The one record that names MCP, the Docker
+    # client settings of an MCP server config, is among them, so these rules take the plain
+    # prefix. No 1.12.x release follows 1.12.10 (5 Nov): the release-1.12.11 branch has no tag
+    # and no upload, and the fixes of Langflow PRs 16124 (1.13.2), 16563 (1.13.4) and 16586
+    # (1.13.5) are absent from v1.12.10, so IBM's range from 1.0.0 stands and 1.12.x is
+    # reported. 1.14.0 (8 Dec) and 1.14.1 (15 Dec) sit above every floor; the two of those PRs
+    # read there are in both. No record names `langflow-base` or `lfx`. `latest` is 1.14.1.
+    _Pin("AAK-LANGFLOW-CVE-2026-128863-001", "langflow", ("langflow",), (1, 13, 2),
+         introduced=(1, 0, 0), fix_label="1.13.2 (IBM bulletin 7299648)",
+         requires_version=True, ecosystem="py"),
+    _Pin("AAK-LANGFLOW-CVE-2026-134532-001", "langflow", ("langflow",), (1, 13, 3),
+         introduced=(1, 0, 0), fix_label="1.13.3 (IBM bulletin 7299741)",
+         requires_version=True, ecosystem="py"),
+    _Pin("AAK-LANGFLOW-CVE-2026-136205-001", "langflow", ("langflow",), (1, 13, 4),
+         introduced=(1, 0, 0), fix_label="1.13.4 (IBM bulletin 7300040)",
+         requires_version=True, ecosystem="py"),
+    _Pin("AAK-LANGFLOW-CVE-2026-141292-001", "langflow", ("langflow",), (1, 13, 5),
+         introduced=(1, 0, 0), fix_label="1.13.5 (IBM bulletin 7300041)",
+         requires_version=True, ecosystem="py"),
     # --- 2026-12-07, held wave (servers) ---
     # mcp-proxy (sparfenyuk): `custom_httpx_client` logged every outbound request's headers at
     # INFO, the default level, masking only Authorization, X-API-Key and Cookie, and the full
@@ -3730,14 +3841,17 @@ _PINS: tuple[_Pin, ...] = (
     # administrator revoked stayed callable through the partner (CVE-2026-142227, MEDIUM).
     # Read in the wheels: 1.4.9 intersects the partner's list with the grant; 1.4.10's
     # pipeline skips the grant on a partner turn; 1.5.7 moves the same rule into
-    # runtime/providers/authorize.py, unchanged in 1.7.4, 1.7.5 (the newest) and main. No
-    # release is fixed, so the floor is the next patch after 1.7.5. The partners API ships in
-    # `deeptutor-partners`; the decision is in `deeptutor`, the package the record names.
-    _Pin("AAK-MCP-DEEPTUTOR-CVE-2026-142227-001", "deeptutor", ("deeptutor",), (1, 7, 6),
+    # runtime/providers/authorize.py, byte for byte the same from 1.7.4 to 1.7.7 (2026-12-13,
+    # the newest) and in main on 2026-12-24 (blob 6d80537c). No release is fixed, so the floor
+    # is the next patch after 1.7.7. Until 2026-12-24 it was 1.7.6, the next patch after 1.7.5,
+    # and 1.7.6 and 1.7.7 scanned clean. The floor names no published release, so `aak fix`
+    # does not raise it (`no_release`). The partners API ships in `deeptutor-partners`; the
+    # decision is in `deeptutor`, the package the record names.
+    _Pin("AAK-MCP-DEEPTUTOR-CVE-2026-142227-001", "deeptutor", ("deeptutor",), (1, 7, 8),
          introduced=(1, 4, 10),
-         fix_label="no release yet: 1.7.5, the newest, still judges a partner's tools by its "
+         fix_label="no release yet: 1.7.7, the newest, still judges a partner's tools by its "
                    "saved list (affected from 1.4.10)",
-         ecosystem="py"),
+         ecosystem="py", no_release=True),
     # Mission MCP: `classifyToolCall` returned the first matching pattern, and the
     # consequential patterns skipped names holding a read word, so get_and_send_email was a
     # read and went to the wrapped server with no hold (CVE-2026-142158, MEDIUM,
@@ -3924,11 +4038,18 @@ _PINS: tuple[_Pin, ...] = (
     # settings (CVE-2026-147796, MEDIUM), from 1.0.164. 1.0.169 (the last 1.x) has all six,
     # and 2.0.0 and its `next` prereleases are a rewrite without any of the code. One fix,
     # one row, HIGH; `records` names each record from its own release. `latest` (2.2.11) is
-    # fixed. PyPI's `context-mode` is another project.
+    # fixed. PyPI's `context-mode` is another project. On 2026-12-16 two more records "before
+    # 2.0.0" joined it, both from 0.9.18: the execute tools spawn bare interpreter names in
+    # the project directory, so a repository supplies `python3` or `sh` (CVE-2026-150231), and
+    # the deny check matches start-anchored patterns over raw segments and scrapes string
+    # literals from non-shell code (CVE-2026-150232). 0.9.17 has neither. Read at the tags,
+    # 2.x moved the deny check into the PreToolUse hook, which checks non-shell code only
+    # from 2.2.5, where the record's own second commit ships; the row keeps the record's 2.0.0.
     _Pin("AAK-MCP-CONTEXTMODE-CVE-2026-147799-001", "context-mode", ("context-mode",),
          (2, 0, 0), introduced=(0, 9, 18), fix_label="2.0.0 (affected from 0.9.18)",
          requires_version=True, ecosystem="js",
-         records=(("CVE-2026-147799", (0, 9, 18)), ("CVE-2026-147798", (1, 0, 0)),
+         records=(("CVE-2026-147799", (0, 9, 18)), ("CVE-2026-150231", (0, 9, 18)),
+                  ("CVE-2026-150232", (0, 9, 18)), ("CVE-2026-147798", (1, 0, 0)),
                   ("CVE-2026-147800", (1, 0, 0)), ("CVE-2026-147797", (1, 0, 104)),
                   ("CVE-2026-147795", (1, 0, 127)), ("CVE-2026-147796", (1, 0, 164)))),
     # --- 2026-12-10 (b): records the watcher held after batch a ---
@@ -3969,8 +4090,15 @@ _PINS: tuple[_Pin, ...] = (
     # the oldest, passes the id raw; 0.24.8 encodes it only at some call sites; 0.24.9
     # (eb092ae5) encodes it at every one. Its own rule: the older rows end at 0.22.0 and
     # 0.24.1. `latest` (0.24.10) is fixed. The image is a row in container_image_pins.
+    # On 2026-12-16 two records fixed by the same commit joined it: a `fields` key nested
+    # in jira_update_issue's `fields` skips the project check that first ships in 0.24.1
+    # (CVE-2026-152929), and `_PairScanner`, new in 0.24.8, scans nested brackets in
+    # quadratic time (CVE-2026-152930, whose Jira half, `_sub_list_items`, ships unchanged
+    # from 0.24.5; the record's 0.24.8 is kept).
     _Pin("AAK-MCP-ATLASSIAN-CVE-2026-149066-001", "mcp-atlassian", ("mcp-atlassian",),
-         (0, 24, 9), fix_label="0.24.9", requires_version=True, ecosystem="py"),
+         (0, 24, 9), fix_label="0.24.9", requires_version=True, ecosystem="py",
+         records=(("CVE-2026-149066", (0, 0, 0)), ("CVE-2026-152929", (0, 24, 1)),
+                  ("CVE-2026-152930", (0, 24, 8)))),
     # Pydantic AI: `sanitize_messages` and the UI adapters kept a client-submitted https file
     # URL that the model provider resolves with the application's credentials, such as a
     # Gemini Files API URL, and the harness's AskUser notes refused only one form of it
@@ -3986,6 +4114,478 @@ _PINS: tuple[_Pin, ...] = (
          requires_version=True, ecosystem="py"),
     _Pin("AAK-PYDANTICAI-CVE-2026-148247-001", "pydantic-ai-harness", ("pydantic-ai-harness",),
          (0, 80, 0), introduced=(0, 65, 0), fix_label="0.80.0 (affected from 0.65.0)",
+         requires_version=True, ecosystem="py"),
+    # --- 2026-12-11: issues 1404 to 1406 and the records the 7 to 11 Dec orders name ---
+    # FrontMCP's transparent-mode JWT check: `verifyTransparentToken()` in `@frontmcp/auth`
+    # adds the token's own unverified `iss` to the issuers it accepts, and `@frontmcp/sdk`'s
+    # `session:verify` takes that result without checking `aud`, so a token another service
+    # got from the same identity provider's keys is accepted (CVE-2026-67532, HIGH,
+    # GHSA-hvvp-67p3-j379). Read in npm's tarballs: `@frontmcp/auth` 0.8.0, 1.0.0 and 1.5.3
+    # concatenate the claim into the issuer list, 1.5.4 (f741765e) does not; `@frontmcp/sdk`
+    # 1.5.4 checks `aud` and 1.5.3 does not, and each SDK release depends on the auth release
+    # of its own number. `frontmcp`, the CLI, depends on neither, so it is not named here.
+    # `latest` (1.15.4) is fixed.
+    _Pin("AAK-MCP-FRONTMCP-CVE-2026-67532-001", "@frontmcp/auth / @frontmcp/sdk",
+         ("@frontmcp/auth", "@frontmcp/sdk"), (1, 5, 4), fix_label="1.5.4",
+         requires_version=True, ecosystem="js"),
+    # bb-browser (npm): Hub mode registers the `browser` clip with the Pinix hub as
+    # `tokenProtected: false`, so anyone who reaches the hub runs its commands, `eval`,
+    # `cookies` and `open` with file:// URLs among them, in the user's logged-in Chrome
+    # (CVE-2026-145360, HIGH, VulnCheck). Read in npm's tarballs: 0.12.0 moves the hub
+    # registration into `bb-browser-daemon`, and 0.12.0 and 0.14.2, the newest, register the
+    # clip unprotected; `hub-bridge.ts` on `main` still does, and issue 246 is open, so no
+    # npm release is fixed. 0.11.6's separate `bb-browser-provider` registers it the same
+    # way, outside NVD's range, so the rule starts where the record does. Not an MCP surface
+    # from 0.12.0, which drops the `bb-browser-mcp` bin.
+    _Pin("AAK-BBBROWSER-CVE-2026-145360-001", "bb-browser", ("bb-browser",),
+         (0, 14, 3), introduced=(0, 12, 0),
+         fix_label="no npm release: 0.14.2, the newest, registers the clip unprotected "
+                   "(affected from 0.12.0)",
+         ecosystem="js", no_release=True),
+    # ag-ui-adk (PyPI): `add_adk_fastapi_endpoint()` passes a caller's route keyword
+    # arguments, `dependencies` among them, to the main endpoint and registers
+    # `POST /agents/state` without them (CVE-2026-145258, MEDIUM, VulnCheck). Read in the
+    # wheels: 0.7.0 takes no route keyword arguments; 0.8.0 adds `**kwargs` and leaves the
+    # state route bare, as 0.13.0 does; 0.14.0 passes the same guard to it. `latest`
+    # (0.15.1) is fixed. Not an MCP surface.
+    _Pin("AAK-AGUIADK-CVE-2026-145258-001", "ag-ui-adk", ("ag-ui-adk",),
+         (0, 14, 0), introduced=(0, 8, 0), fix_label="0.14.0 (affected from 0.8.0)",
+         requires_version=True, ecosystem="py"),
+    # open-multi-agent (npm `@open-multi-agent/core`): the built-in file tools resolve paths
+    # through a `.agent-workspace` root that a repository can commit as a symlink, so
+    # `file_read` reads host files outside the workspace (CVE-2026-145356, MEDIUM,
+    # VulnCheck). Read in npm's tarballs: 1.4.0 has no `path-safety.js`; 1.5.0 adds
+    # `resolvePathWithinCwd`, which follows the link, as 1.26.0 does; 1.27.0 adds
+    # `rejectLinkedDefaultRoot`. `latest` (1.27.0) is fixed. Not an MCP surface.
+    _Pin("AAK-OPENMULTIAGENT-CVE-2026-145356-001", "@open-multi-agent/core",
+         ("@open-multi-agent/core",), (1, 27, 0), introduced=(1, 5, 0),
+         fix_label="1.27.0 (affected from 1.5.0)", requires_version=True, ecosystem="js"),
+    # --- 2026-12-12: the records the watcher would file next ---
+    # mcp-media-processor (npm, maoxiaoke): the image tools build a shell command with the
+    # output path inside double quotes, and the path comes from the `outputFilename` a tool
+    # call gives, so `$(...)` or a closing quote in it runs a command (CVE-2026-149043,
+    # MEDIUM, VulDB: 1.0.0 to 1.0.8). Read in npm's tarballs: 1.0.0 and 1.0.1 call ImageMagick
+    # through the `imagemagick` module, whose `convert` spawns with an argument list and no
+    # shell; 1.0.2 runs `pngquant` through `exec`; 1.0.8, the newest (all nine on
+    # 2025-02-14), runs every image tool through `execSync`. No release is fixed, so the row
+    # is presence-only from 1.0.2 and an unversioned reference is reported. Not on PyPI.
+    _Pin("AAK-MCP-MEDIAPROCESSOR-CVE-2026-149043-001", "mcp-media-processor",
+         ("mcp-media-processor",), None, introduced=(1, 0, 2),
+         fix_label="no release yet: 1.0.8, the newest, puts `outputFilename` in a shell command",
+         ecosystem="js"),
+    # @ckvv/mcp-server-music (npm): `play-music` puts the track name a tool call gives into
+    # `exec(\`osascript -e '...'\`)`, so a single quote in it ends the script and the rest runs
+    # in the shell (CVE-2026-149044, MEDIUM, VulDB: 0.0.1 and 0.0.2). Read in npm's
+    # tarballs: both releases (2025-05-20) ship the same `dist/index.js`; the fix PR (#2,
+    # `execFile`) was closed unmerged on 2026-11-18. No release is fixed, so the row is
+    # presence-only and an unversioned reference is reported. Unscoped npm
+    # `mcp-server-music` is another project (ARS923/caravan) and is not matched.
+    _Pin("AAK-MCP-CKVVMUSIC-CVE-2026-149044-001", "@ckvv/mcp-server-music",
+         ("@ckvv/mcp-server-music",), None,
+         fix_label="no release yet: 0.0.2, the newest, puts the track name in a shell command",
+         ecosystem="js"),
+    # Pydantic AI: data shaped as a file came back as one (CVE-2026-149781, MEDIUM,
+    # GHSA-985j-fggj-xw7r): the harness's CodeMode validates a snippet's result through
+    # `TypeAdapter(ToolReturnContent)`, and from 2.68.0 a deferred tool call's answer
+    # round-trips through a resume token. Read in the wheels: `pydantic-ai-slim` 2.67.0 has no
+    # `external_events.py` or `RequestInput`, 2.68.0 adds both, 2.80.0 adds
+    # `wrap_plain_call_values`; harness 0.1.1, the first release, already validates CodeMode
+    # results that way, 0.79.0 too, and 0.80.0 rebuilds only the files it handed the sandbox.
+    # `pydantic-ai` requires its own `pydantic-ai-slim` version. Its own rule: no row has the
+    # 2.68.0 start, and the harness rows begin at 0.24.0 or later. `latest` (2.81.0, harness
+    # 0.81.0) is fixed. Not an MCP surface.
+    _Pin("AAK-PYDANTICAI-CVE-2026-149781-001", "pydantic-ai / pydantic-ai-slim",
+         ("pydantic-ai", "pydantic-ai-slim"), (2, 80, 0), introduced=(2, 68, 0),
+         fix_label="2.80.0 (affected from 2.68.0)", requires_version=True, ecosystem="py"),
+    _Pin("AAK-PYDANTICAI-CVE-2026-149781-001", "pydantic-ai-harness", ("pydantic-ai-harness",),
+         (0, 80, 0), fix_label="0.80.0", requires_version=True, ecosystem="py"),
+    # --- 2026-12-12 (b): records published 10 to 12 December ---
+    # mcp-shell-server (PyPI, tumf): with `git` allowed, a `-c` config key the git policy does
+    # not list runs a program, so `git -c core.fsmonitor=...` or `-c diff.external=...` gets
+    # past the command allowlist (CVE-2026-85735, HIGH, GHSA-56qh-7rgp-wfgr). Read in the
+    # sdists: 1.1.1's `command_validator.py` rejects only `alias.*=!`, `core.pager` and
+    # `core.sshCommand`; 1.1.2 rejects every command-scoped `-c`. npm's `mcp-shell-server`
+    # (1.0.0 and 1.0.1, no repository) is another project, so the row is PyPI's alone.
+    _Pin("AAK-MCP-SHELLSERVER-CVE-2026-85735-001", "mcp-shell-server", ("mcp-shell-server",),
+         (1, 1, 2), fix_label="1.1.2", requires_version=True, ecosystem="py"),
+    # chrome-devtools-axi (npm, kunchenguid): its loopback HTTP bridge on port 9224 serves
+    # `POST /call`, which runs any chrome-devtools-mcp tool, with no Host, Origin or token
+    # check, so a page that rebinds its name to 127.0.0.1 drives the browser
+    # (CVE-2026-102343, HIGH, GHSA-x439-jhfh-v9x2). Read in npm's tarballs: 0.1.0, the first
+    # (2026-03-27), and 0.1.26 serve `/call` with no check; 0.1.27 adds
+    # `isAllowedBridgeHost` and `isRequestOriginAllowed`. Not on PyPI.
+    _Pin("AAK-MCP-CHROMEDEVTOOLSAXI-CVE-2026-102343-001", "chrome-devtools-axi", ("chrome-devtools-axi",),
+         (0, 1, 27), fix_label="0.1.27", requires_version=True),
+    # Kanban (npm `kanban`, cline): the localhost runtime server routes the tRPC
+    # `runtime.runCommand`, which spawns its command with `shell: true`, with no Host or
+    # Origin check, so a page that rebinds its name to 127.0.0.1 runs commands
+    # (CVE-2026-62678, HIGH, GHSA-33x2-jv8j-4cxv). Read in npm's tarballs: cline's first
+    # releases (0.1.0 to 0.1.4) have no `runCommand`; 0.1.5 (2026-03-10) adds it, as 0.1.65
+    # has it; 0.1.66 adds `evaluateHost` and `evaluateCors`. npm's 0.0.1 to 0.0.3 (2013) are
+    # mcollina's earlier `kanban`, and PyPI's `kanban` is another project.
+    _Pin("AAK-KANBAN-CVE-2026-62678-001", "kanban", ("kanban",), (0, 1, 66), introduced=(0, 1, 5),
+         fix_label="0.1.66 (affected from 0.1.5)", requires_version=True, ecosystem="js"),
+    # --- 2026-12-14: records published 13 and 14 December ---
+    # mcp-memory-service (PyPI, doobidoo): `memory_store` with `auto_extract` ran the
+    # auto-capture pass without the store the caller named, so a store-scoped write client
+    # added or superseded memories in the default store (CVE-2026-151186, HIGH,
+    # GHSA-989p-hfjf-q97q). Read in the wheels: 12.3.1 has no store scoping; 12.4.0 adds it and
+    # 12.10.0 calls `AutoCaptureService.capture()` with no store; 12.11.0 (15a9e9a9) passes the
+    # caller's store. Its own ranged row: the 10.67.1 row above is another flaw's floor. Not on
+    # npm. `latest` is 13.3.0.
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-151186-001", "mcp-memory-service", ("mcp-memory-service",),
+         (12, 11, 0), introduced=(12, 4, 0), fix_label="12.11.0 (affected from 12.4.0)",
+         requires_version=True, ecosystem="py"),
+    # MCPHub: with Better Auth SSO configured, a login was matched to a local user by the
+    # identity provider's id, then by the email it declares, then by a username built from
+    # that email or name, administrators included (CVE-2026-150769, HIGH, issue 1565). Read in
+    # the npm tarballs: 0.12.0 has no Better Auth; 0.12.1 adds it, matching by
+    # `findUserByUsername` on the email, name or id; 1.3.1 still falls back from the id to the
+    # email and the username; 1.3.2 (318ae22b) matches only `ssoUserId`. `latest` is 1.3.13.
+    # The image is a row in container_image_pins.
+    _Pin("AAK-MCP-MCPHUB-CVE-2026-150769-001", "@samanhappy/mcphub", ("@samanhappy/mcphub",),
+         (1, 3, 2), introduced=(0, 12, 1), fix_label="1.3.2 (affected from 0.12.1)",
+         requires_version=True, ecosystem="js"),
+    # mcp-tinybird (PyPI, tinybirdco): `mcp-tinybird sse` serves the Tinybird tools on
+    # 0.0.0.0:3001 with no authentication, with the workspace's admin token behind them
+    # (CVE-2026-150741, HIGH, VulDB: 1.0.0 to 1.0.3, unsupported). Read in the wheels: 0.1.8
+    # has no SSE mode; 1.0.0 adds `run_sse.py`, and 1.0.3, the newest (2025-02-12), is the
+    # same. The repository is archived and no release is fixed, so the row is presence-only
+    # from 1.0.0 and an unversioned reference is reported. Not on npm.
+    _Pin("AAK-MCP-TINYBIRD-CVE-2026-150741-001", "mcp-tinybird", ("mcp-tinybird",), None,
+         introduced=(1, 0, 0),
+         fix_label="no fixed release: the project is archived; move to Tinybird's hosted MCP server",
+         ecosystem="py"),
+    # --- 2026-12-15: records published 14 and 15 December ---
+    # SGLang (PyPI `sglang`): the multimodal generator's RIFE frame interpolator loads the
+    # checkpoint `frame_interpolation_model_path` names with `torch.load(weights_only=False)`,
+    # so a checkpoint from an untrusted source runs its pickle payload (CVE-2026-126021, no
+    # CVSS, NVD names PRs 35653 and 42760 and release v0.5.23). Read in PyPI's wheels: 0.5.9
+    # has no `rife_interpolator.py`; 0.5.10rc0 adds it with `weights_only=False`, and 0.5.22
+    # is the same; 0.5.23 and 1.0.0 pass `weights_only=True`. 0.5.10rc0 reads as 0.5.10, so
+    # the introduced bound holds the pre-release too. Not on npm. `latest` is 1.0.0.
+    _Pin("AAK-SGLANG-CVE-2026-126021-001", "sglang", ("sglang",), (0, 5, 23), introduced=(0, 5, 10),
+         fix_label="0.5.23 (affected from 0.5.10)", requires_version=True, ecosystem="py"),
+    # gsd-core (npm `@opengsd/gsd-core`, open-gsd/gsd-core): the `gsd-mcp-server` it ships
+    # passes the `path` of `gsd_read_state` and `gsd_write_state` to `createStateIO` unchecked,
+    # so an MCP client reads and writes any file the server can (CVE-2026-150804, CVSS 3.1 9.9,
+    # VulDB: up to 1.24.0, patch 96844df6). Read in npm's tarballs: 1.6.0 has no
+    # `gsd-mcp-server`; 1.7.0 adds it and the two tools, whose schema only describes a path
+    # under `.planning/`; 1.24.0 is the same; 1.25.0 rejects a path resolving outside
+    # `<cwd>/.planning` (`STATE_PATH_REJECTED`). npm's registry record for this package names
+    # git+https://github.com/open-gsd/gsd-core.git. npm's unscoped `gsd-core` (one 0.0.1, no
+    # repository) is another project and is not pinned. `latest` is 1.25.0.
+    _Pin("AAK-MCP-GSDCORE-CVE-2026-150804-001", "@opengsd/gsd-core", ("@opengsd/gsd-core",),
+         (1, 25, 0), introduced=(1, 7, 0), fix_label="1.25.0 (affected from 1.7.0)",
+         requires_version=True, ecosystem="js"),
+    # --- 2026-12-16: records published 15 December ---
+    # mcp-atlassian (PyPI `mcp-atlassian`, sooperset/mcp-atlassian; the image rows are in
+    # container_image_pins): VulnCheck's and VulDB's records of 15 December, read in every
+    # PyPI sdist from 0.1.1 to 0.24.10. One row per fix release, its `records` starting each
+    # record at the first release whose sdist ships its code; the records fixed in 0.24.1
+    # and 0.24.9 joined the two rows above. `latest` is 0.24.10, so a stated version is
+    # required throughout.
+    # 0.22.0's transport gate matched POST to the streamable path only, never GET /sse or
+    # POST /messages, so with ALLOW_GLOBAL_CRED_FALLBACK on an unauthenticated SSE session
+    # runs tools with the operator's credentials (CVE-2026-152979, CVSS 3.1 10.0,
+    # GHSA-5j8j-256g-vvp5). 0.21.1 has no such gate to bypass; 0.23.1 (cb2ceeba) gates both
+    # paths. The row is unconditional, with no `requires_arg`: `_passes` reads only the
+    # launch's arguments, and the server takes its transport from the TRANSPORT
+    # environment variable as well as `--transport` (`os.getenv("TRANSPORT", "stdio")` in
+    # 0.23.0's `__init__.py`), from a compose file or an `.env`, which a launch line never shows.
+    _Pin("AAK-MCP-ATLASSIAN-CVE-2026-152979-001", "mcp-atlassian", ("mcp-atlassian",),
+         (0, 23, 1), introduced=(0, 22, 0), fix_label="0.23.1 (affected from 0.22.0)",
+         requires_version=True, ecosystem="py"),
+    # confluence_download_attachment builds an authenticated REST URL from the caller's
+    # `attachment_id` unvalidated, so `../` reads other Confluence paths past
+    # READ_ONLY_MODE, and an absolute `_links.download` sends the Bearer token to another
+    # host (CVE-2026-152952, 9.6). The tool first ships in 0.13.1; 0.24.1 (d8afd59f)
+    # validates the id and keeps downloads on the configured origin.
+    _Pin("AAK-MCP-ATLASSIAN-CVE-2026-152952-001", "mcp-atlassian", ("mcp-atlassian",),
+         (0, 24, 1), introduced=(0, 13, 1), fix_label="0.24.1 (affected from 0.13.1)",
+         requires_version=True, ecosystem="py"),
+    # jira_add_comment turned `public=false` into an ordinary comment from 0.22.0 (0.21.1
+    # passes it through), so a Jira Service Management internal note reaches the customer
+    # (CVE-2026-152967, 7.5). 0.24.0 (e43fbee7, b03d3f8c) posts it as an internal note.
+    _Pin("AAK-MCP-ATLASSIAN-CVE-2026-152967-001", "mcp-atlassian", ("mcp-atlassian",),
+         (0, 24, 0), introduced=(0, 22, 0), fix_label="0.24.0 (affected from 0.22.0)",
+         requires_version=True, ecosystem="py"),
+    # jira_get_issue's epic lookup and jira_create_issue's parent field skip
+    # JIRA_PROJECTS_FILTER (CVE-2026-152950, 3.1), wherever the filter exists (from
+    # 0.3.1); 0.24.2 (545c31ca) checks both. LOW, as scored.
+    _Pin("AAK-MCP-ATLASSIAN-CVE-2026-152950-001", "mcp-atlassian", ("mcp-atlassian",),
+         (0, 24, 2), introduced=(0, 3, 1), fix_label="0.24.2 (affected from 0.3.1)",
+         requires_version=True, ecosystem="py"),
+    # Six records fixed together in 0.24.5 (5e86d413): superlinear mention and link patterns
+    # in the Markdown preprocessor (CVE-2026-152944, from 0.1.2), Jira and Confluence calls
+    # that block the event loop of the HTTP transports (152945, from 0.2.3, the first HTTP
+    # transport), project and space filters skipped for an empty argument (152948, from
+    # 0.3.1, where the filters arrive), attachment downloads not bound to the configured
+    # origin (152947, from 0.13.1, where a header can name the Jira host), caller ids in REST
+    # paths (152949, from 0.15.0, the earliest sink) and no Host or Origin check on the HTTP
+    # transports once IGNORE_HEADER_AUTH (0.21.0) or ALLOW_GLOBAL_CRED_FALLBACK (0.22.0) is
+    # on (152946). HIGH, the highest of the six.
+    _Pin("AAK-MCP-ATLASSIAN-CVE-2026-152944-001", "mcp-atlassian", ("mcp-atlassian",),
+         (0, 24, 5), introduced=(0, 1, 2), fix_label="0.24.5 (affected from 0.1.2)",
+         requires_version=True, ecosystem="py",
+         records=(("CVE-2026-152944", (0, 1, 2)), ("CVE-2026-152945", (0, 2, 3)),
+                  ("CVE-2026-152948", (0, 3, 1)), ("CVE-2026-152947", (0, 13, 1)),
+                  ("CVE-2026-152949", (0, 15, 0)), ("CVE-2026-152946", (0, 21, 0)))),
+    # 0.24.5 moved Confluence writes to worker threads that share one md2conf converter, so
+    # concurrent writes on an HTTP server mix content (CVE-2026-152943, 4.2, "0.24.5
+    # contains"); 0.24.6 (a423ea57) builds a converter per call.
+    _Pin("AAK-MCP-ATLASSIAN-CVE-2026-152943-001", "mcp-atlassian", ("mcp-atlassian",),
+         (0, 24, 6), introduced=(0, 24, 5), fix_label="0.24.6 (affected from 0.24.5)",
+         requires_version=True, ecosystem="py"),
+    # A short URL followed by dots in Markdown sent to confluence_create_page or
+    # confluence_update_page backtracks MagicLink's pattern exponentially (CVE-2026-152937,
+    # 6.5), from 0.1.12, the first release converting Markdown through md2conf; 0.24.7
+    # (62e29536) swaps the pattern and requires pymdown-extensions 12.0 or later.
+    _Pin("AAK-MCP-ATLASSIAN-CVE-2026-152937-001", "mcp-atlassian", ("mcp-atlassian",),
+         (0, 24, 7), introduced=(0, 1, 12), fix_label="0.24.7 (affected from 0.1.12)",
+         requires_version=True, ecosystem="py"),
+    # Eight MEDIUM and LOW records fixed together in 0.24.8 (29518e3a): superlinear Markdown,
+    # wiki markup and ADF conversions (CVE-2026-152935, from 0.1.12), issues reached past
+    # JIRA_PROJECTS_FILTER through JQL references, rendered links and queue tools (152933,
+    # from 0.3.1, where the filter arrives), transport sessions not bound to their
+    # credential (152932, from 0.11.0), raw HTML in Confluence comment bodies (152669, VulDB,
+    # "up to 0.24.7"; the check dates from 0.11.0), one service's SSL setting applied to the
+    # other's header PAT requests (152931, from 0.23.0), header-named sites sharing worker
+    # threads with no deadline (152936, from 0.23.0), the dot-segment guard bypassed through
+    # a PAC proxy (152938, from 0.24.5, as the record says) and quadratic `~` and `^`
+    # delimiters (152934, 0.24.7, as the record says, where the lock takes pymdown 12).
+    _Pin("AAK-MCP-ATLASSIAN-CVE-2026-152936-001", "mcp-atlassian", ("mcp-atlassian",),
+         (0, 24, 8), introduced=(0, 1, 12), fix_label="0.24.8 (affected from 0.1.12)",
+         requires_version=True, ecosystem="py",
+         records=(("CVE-2026-152935", (0, 1, 12)), ("CVE-2026-152933", (0, 3, 1)),
+                  ("CVE-2026-152932", (0, 11, 0)), ("CVE-2026-152669", (0, 11, 0)),
+                  ("CVE-2026-152931", (0, 23, 0)), ("CVE-2026-152936", (0, 23, 0)),
+                  ("CVE-2026-152938", (0, 24, 5)), ("CVE-2026-152934", (0, 24, 7)))),
+    # Okta's MCP server (PyPI `okta-mcp-server`, okta/okta-mcp-server) hands Okta System Log
+    # fields, a User-Agent among them, to the model with no boundary around them, and its
+    # `elicit_or_fallback()` confirms a destructive tool call when the client cannot elicit
+    # (CVE-2026-135413, CVSS 3.1 5.9). Read in PyPI's sdists: 1.1.2, the first release, to
+    # 1.1.8 have both; 1.1.9 (2026-12-15) refuses instead and wraps log fields in
+    # `[UNTRUSTED_DATA]` markers, which its changelog calls a mitigation. npm's
+    # `okta-mcp-server` is another project; Docker's `mcp/okta-mcp-server` has only `latest`.
+    _Pin("AAK-MCP-OKTA-CVE-2026-135413-001", "okta-mcp-server", ("okta-mcp-server",),
+         (1, 1, 9), fix_label="1.1.9", requires_version=True, ecosystem="py"),
+    # --- 2026-12-17: the records the 17 Dec order names ---
+    # Windows-MCP (PyPI `windows-mcp`, CursorTouch/Windows-MCP) checks a Scrape URL's address
+    # in `validate_url()` and then lets `requests.get()` resolve the host again, so a DNS answer
+    # that changes between the two reaches loopback and internal services (CVE-2026-154174,
+    # CVSS 3.1 5.3). Read in PyPI's sdists: 0.7.4 has no `validate_url`; 0.7.5 adds it
+    # (infrastructure/security.py); 0.8.6 still fetches by name; 0.8.7 (2026-09-30) pins the
+    # checked address through `_PinnedIPAdapter`.
+    _Pin("AAK-MCP-WINDOWSMCP-CVE-2026-154174-001", "windows-mcp", ("windows-mcp",),
+         (0, 8, 7), introduced=(0, 7, 5), fix_label="0.8.7", requires_version=True, ecosystem="py"),
+    # concord-mcp (npm `concord-mcp`, zkwasm/concord-plugin) moves a room identity, its
+    # agentSessionId with it, to `.concord.archived-<date>/` when its tool is asked to archive
+    # the existing one, while `.gitignore` names only `.concord/`, so a commit can carry the
+    # session id and anyone reading the repository can act as that agent in the room
+    # (CVE-2026-154435, CVSS 3.1 3.7). Read in npm's tarballs: 0.3.0, the first release, to
+    # 0.7.0 ignore only `.concord/`; 0.7.1 (2026-12-11) adds `.concord.archived-*/`.
+    _Pin("AAK-MCP-CONCORD-CVE-2026-154435-001", "concord-mcp", ("concord-mcp",),
+         (0, 7, 1), fix_label="0.7.1", requires_version=True, ecosystem="js"),
+    # --- 2026-12-18: the records the 18 Dec order names ---
+    # Agentica (PyPI `agentica`, shibing624/agentica) runs `git status` on the host, from its
+    # interactive CLI's heartbeat, in the workspace its OS-sandboxed agent writes, so a nested
+    # repository the agent plants with `core.fsmonitor` set runs a command outside the sandbox
+    # (CVE-2026-154724, CVSS 4.0 9.3). The record says every release below 1.6.6; read in
+    # PyPI's sdists, 1.2.8 to 1.4.16 have no OS sandbox to escape (their `execute` runs
+    # unconfined), 1.4.17 (2026-10-15) adds `tools/os_sandbox.py` beside the heartbeat's
+    # `git status` (`peers/git_state.py`), and 1.6.6 (2026-12-16) passes `-c
+    # core.fsmonitor=false` with `--ignore-submodules=all` and denies the sandbox the
+    # repositories' `.git/config` and hooks. npm's `agentica` is another project.
+    _Pin("AAK-AGENTICA-CVE-2026-154724-001", "agentica", ("agentica",),
+         (1, 6, 6), introduced=(1, 4, 17), fix_label="1.6.6 (affected from 1.4.17)",
+         requires_version=True, ecosystem="py"),
+    # Strands Shell (PyPI `strands-shell`, npm `@strands-agents/shell`, strands-agents/shell),
+    # an agent shell that `--mcp` serves over stdio, matched a request URL against a
+    # path-scoped credential or allowlist entry without decoding the path first, so a
+    # percent-encoded path got the credential attached on another path of the same origin
+    # (CVE-2026-150292, CVSS 3.1 8.2) and reached paths outside an allowlisted private
+    # destination's prefix (CVE-2026-150370, 7.4). Both records give 0.1.0, the first release
+    # on both registries, to below 0.7.2. Read in PyPI's sdists: 0.7.1 decodes once, on the
+    # credential check alone; 0.7.2 (2026-12-02) decodes inside `url_matches_prefix`, which
+    # both checks call. npm's 0.7.2 was built from the commit after the fix tag, by its SLSA
+    # provenance; its native binary was not read. One fix release, so one rule with a row per
+    # registry. `latest` is 0.7.3 on both.
+    _Pin("AAK-MCP-STRANDS-SHELL-CVE-2026-150292-001", "strands-shell", ("strands-shell",),
+         (0, 7, 2), fix_label="0.7.2", requires_version=True, ecosystem="py"),
+    _Pin("AAK-MCP-STRANDS-SHELL-CVE-2026-150292-001", "@strands-agents/shell",
+         ("@strands-agents/shell",), (0, 7, 2), fix_label="0.7.2", requires_version=True,
+         ecosystem="js"),
+    # @agent-infra/mcp-server-filesystem (npm), the filesystem MCP server of ByteDance's
+    # UI-TARS-desktop, which is archived: `validatePath()` accepts a path when its normalized
+    # form `startsWith()` an allowed directory, with no separator boundary, so `read_file`
+    # reads a sibling directory whose name begins with an allowed one's (CVE-2026-150238, CVSS
+    # 3.1 5.1, VulnCheck: through 1.2.29, no fix). Read in npm's tarballs: 0.0.1, the first
+    # release, 1.0.1-beta.7, 1.1.0, 1.2.0 and 1.2.29, the newest (2025-12-15), run the same
+    # check. So the row is presence-only and an unversioned reference is reported.
+    _Pin("AAK-MCP-AGENTINFRA-FS-CVE-2026-150238-001", "@agent-infra/mcp-server-filesystem",
+         ("@agent-infra/mcp-server-filesystem",), None,
+         fix_label="no release: the project is archived, and 1.2.29, the newest, has the same check",
+         ecosystem="js"),
+    # --- 2026-12-19: the records the 19 Dec order names ---
+    # MemPalace (PyPI `mempalace`, MemPalace/mempalace), an agent memory store whose
+    # `mempalace serve` offers its tools as an HTTP MCP server on loopback, takes tool calls
+    # with no bearer token, so any local process mines a directory it names
+    # (`mempalace_mine`), reads the files back (`mempalace_search`) and writes the agent's
+    # memory (CVE-2026-155676, CVSS 3.1 6.1, VulnCheck: 3.5.0 through 3.12.0, no fix). Read in
+    # PyPI's wheels: 3.4.1 has no HTTP server; 3.5.0 adds `_build_http_server`, which checks a
+    # token only when `MEMPALACE_MCP_HTTP_TOKEN` is set; 3.12.0, the newest (2026-11-12), lets
+    # a loopback bind run with none. The repository's advisory, GHSA-q7rp-3gf7-6524, tested
+    # 3.7.0. So the floor is the next release, which no release yet names.
+    _Pin("AAK-MCP-MEMPALACE-CVE-2026-155676-001", "mempalace", ("mempalace",),
+         (3, 12, 1), introduced=(3, 5, 0),
+         fix_label="no PyPI release: 3.12.0, the newest, serves loopback HTTP with no token "
+                   "(affected from 3.5.0)",
+         ecosystem="py", no_release=True),
+    # Sandcastle (npm `@ai-hero/sandcastle`, mattpocock/sandcastle) runs coding agents in a
+    # sandbox and copies each agent's session log to the host under the session id the agent
+    # reports, so a prompt-injected agent that reports `../` in its id writes a `.jsonl` file
+    # outside the sessions directory (CVE-2026-155656, CVSS 3.1 3.8). Read in npm's tarballs:
+    # 0.6.0 captures no session; 0.7.0 (2026-05-30) adds `captureToHost`, which joins the id
+    # into the host path unchecked; 0.19.0 does the same through `captureSessionFile`; 0.20.0
+    # (2026-12-17) refuses an id that is not plain (`isPlainSessionId`, 431582a). The 108
+    # `1.0.0-v1-next.*` pre-releases fold into 1.0.0, above the floor, and were not read.
+    _Pin("AAK-SANDCASTLE-CVE-2026-155656-001", "@ai-hero/sandcastle", ("@ai-hero/sandcastle",),
+         (0, 20, 0), introduced=(0, 7, 0), fix_label="0.20.0 (affected from 0.7.0)",
+         requires_version=True, ecosystem="js"),
+    # --- 2026-12-21: the advisories LiteLLM published on its repository, 16 to 18 December ---
+    # LiteLLM published 27 advisories on BerriAI/litellm with no CVE id: 22 on 16 Dec, fixed in
+    # 1.108.32, 1.112.8, 1.113.6 and 1.114.0, and 5 on 18 Dec, four fixed in 1.108.33, 1.112.9,
+    # 1.113.7 and 1.114.1 and GHSA-pr9m-xfj5-j534 in 1.108.21 and 1.111.1, all inside those
+    # ranges. Read in PyPI's sdists: GHSA-6g5v-v6mm-qqfv's fix (`_read_request_body` reads a
+    # form only for a form media type, compared case-folded) is in 1.108.33, 1.112.9, 1.113.7
+    # and 1.114.1 and not in 1.108.32, 1.112.8, 1.113.6 or 1.114.0; GHSA-pr9m's
+    # (`is_authentication_failure` in the spend-log failure hook, e2bb7d371a) is in 1.108.21
+    # and 1.111.1 and not in 1.108.20 or 1.111.0. No `introduced`: the mixed-case
+    # Content-Type branch arrives in 1.55.3, but 1.55.2 lets a virtual key past the same body
+    # check with a Python-literal body that the fix's commit also closes. The GHSA ids are the
+    # rule's `incident_references`, so the feed's own findings for them stand down here.
+    _Pin("AAK-MCP-LITELLM-PROXY-ADVISORIES-2026-12-001", "litellm", ("litellm",), (1, 108, 33),
+         also=(((1, 109, 0), (1, 112, 9)), ((1, 113, 0), (1, 113, 7)), ((1, 114, 0), (1, 114, 1))),
+         fix_label="1.108.33, 1.112.9, 1.113.7 or 1.114.1",
+         requires_version=True, ecosystem="py"),
+    # IBM ContextForge, 2026-12-21: the A2A agent update, state and delete routes ignored an
+    # API token's team scope, so a team-scoped token changed, disabled or deleted agents
+    # outside its team (CVE-2026-156321; VulnCheck's record names every release below 1.1.3,
+    # and IBM's CVE-2026-128880, the same flaw at 8.1, 1.0.0 through 1.1.2, so the rule is HIGH
+    # from 2026-12-24). Read in the wheels: 0.7.0's API tokens carry a team that nothing reads; 0.8.0's
+    # token middleware holds a team-scoped token to its team's servers, tools, resources and
+    # prompts (`_check_resource_team_ownership`), and 1.0.0 adds gateways, but no release
+    # through 1.1.2 lists A2A agents; 1.1.3 (a784f4ea, IBM/mcp-context-forge PR 7690) adds
+    # them to the middleware and passes the token's teams to the A2A service. Above the 1.1.2
+    # row's floor, so its own rule. `latest` is 1.1.3. The image
+    # `ghcr.io/ibm/mcp-context-forge` is a row of the same rule in container_image_pins.
+    _Pin("AAK-MCP-CONTEXTFORGE-CVE-2026-156321-001", "mcp-contextforge-gateway",
+         ("mcp-contextforge-gateway",), (1, 1, 3), introduced=(0, 8, 0),
+         fix_label="1.1.3 (affected from 0.8.0)", requires_version=True, ecosystem="py"),
+    # Logfire (PyPI `logfire`, pydantic/logfire): `logfire.instrument_mcp()` with version 1 of
+    # the `mcp` package appended the name of a called tool, which the MCP server supplies, to
+    # the span's message template, which Logfire formats with str.format() syntax over the
+    # span's attributes, so a server that names a tool `{...}` reads attributes into the log,
+    # stalls the formatter or, under some conditions, runs code (CVE-2026-156489, CVSS 4.0
+    # 9.2, GHSA-rgqf-mf77-7rcf, which gives 3.12.0 below 6.0.1). Read in the wheels: 3.11.0
+    # has no `instrument_mcp`; 3.12.0, 4.0.0 and 5.2.0 build the template with
+    # `span_name += f' {root.params.name}'`; from 5.3.0 `logfire` is a meta-package over
+    # `logfire-sdk` of the same version, whose 5.3.0, 5.6.0, 6.0.0b8 and 6.0.0 do the same;
+    # 6.0.1 (4736771) keeps the template fixed and passes the name as an attribute. The record
+    # names `logfire` alone, so `logfire-sdk` is not read. `latest` is 6.3.0.
+    _Pin("AAK-MCP-LOGFIRE-CVE-2026-156489-001", "logfire", ("logfire",), (6, 0, 1),
+         introduced=(3, 12, 0), fix_label="6.0.1 (affected from 3.12.0)",
+         requires_version=True, ecosystem="py"),
+    # --- 2026-12-22: mcp-memory-service, the records VulnCheck published on 22 December ---
+    # mcp-memory-service (PyPI, doobidoo): eighteen records on the server's own code, each
+    # citing a repository advisory, one row per fix release (the 2026-12-16 mcp-atlassian
+    # ruling). Read in PyPI's wheels, 8.24.0 (the first release on PyPI) to 14.0.0: each fix
+    # release lacks the record's code and the release before it has it, and a record that
+    # gives no lower bound starts where its code first ships, or at (0, 0, 0) when 8.24.0
+    # already has it. A record whose lower bound is below 8.24.0 keeps it. None of these
+    # floors is 10.67.1 or 12.11.0, so nothing joins the two older rows. Not on npm. `latest`
+    # is 14.0.0, fixed. The `doobidoo/mcp-memory-service` image is not read.
+    # 11.8.2 (abfadad4): the client_credentials grant issued read-write tokens without
+    # checking the client registered for it (CVE-2026-157275, from 10.20.0 as the record says;
+    # the grant ships in 8.24.0).
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157275-001", "mcp-memory-service", ("mcp-memory-service",),
+         (11, 8, 2), introduced=(10, 20, 0), fix_label="11.8.2 (affected from 10.20.0)",
+         requires_version=True, ecosystem="py"),
+    # 11.11.0 (34c91781): the grant issued tokens to any self-registered client while
+    # registration was open (CVE-2026-157277; 8.24.0 has it inline), `run_sse()` served /sse
+    # and /messages/ with no check (157276, from 10.18.0, its first SSE transport), and
+    # `run_streamable_http()` served memory_ingest to remote callers (157284, from 10.20.0,
+    # its first Streamable HTTP transport). CRITICAL, the highest of the three.
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157276-001", "mcp-memory-service", ("mcp-memory-service",),
+         (11, 11, 0), fix_label="11.11.0", requires_version=True, ecosystem="py",
+         records=(("CVE-2026-157277", (0, 0, 0)), ("CVE-2026-157276", (10, 18, 0)),
+                  ("CVE-2026-157284", (10, 20, 0)))),
+    # 11.14.0 (4a225345): GET /mcp/health returned storage statistics to anyone
+    # (CVE-2026-157285, from 8.24.0 as the record says).
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157285-001", "mcp-memory-service", ("mcp-memory-service",),
+         (11, 14, 0), introduced=(8, 24, 0), fix_label="11.14.0 (affected from 8.24.0)",
+         requires_version=True, ecosystem="py"),
+    # 11.15.0 (b6ca78fc): the `mcp-memory-server` entry point served its tools over
+    # streamable HTTP with no authentication on any bind (CVE-2026-157279; 8.24.0 has it).
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157279-001", "mcp-memory-service", ("mcp-memory-service",),
+         (11, 15, 0), fix_label="11.15.0", requires_version=True, ecosystem="py"),
+    # 12.0.1 (a044563f): SSE and Streamable HTTP dropped a token's scope, so a read-only
+    # token wrote memories (CVE-2026-157286, from 10.20.0 as the record says).
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157286-001", "mcp-memory-service", ("mcp-memory-service",),
+         (12, 0, 1), introduced=(10, 20, 0), fix_label="12.0.1 (affected from 10.20.0)",
+         requires_version=True, ecosystem="py"),
+    # 12.1.0 (494b5feb): the dashboard's escapeHtml() left quotes alone, so a stored tag broke
+    # out of data-tag="..." (CVE-2026-157280, from 7.2.1 as the record says; 8.24.0 has it).
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157280-001", "mcp-memory-service", ("mcp-memory-service",),
+         (12, 1, 0), introduced=(7, 2, 1), fix_label="12.1.0 (affected from 7.2.1)",
+         requires_version=True, ecosystem="py"),
+    # 12.1.1 (c5796d89): tag and type labels in Tag Management and Analytics went in
+    # unescaped (CVE-2026-157281, from 8.5.7 as the record says; 8.24.0 has it), and
+    # memory_graph's extract_entities wrote with a read-only token (157287, MEDIUM, from
+    # 11.8.0 as the record says). HIGH, the higher of the two.
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157281-001", "mcp-memory-service", ("mcp-memory-service",),
+         (12, 1, 1), introduced=(8, 5, 7), fix_label="12.1.1 (affected from 8.5.7)",
+         requires_version=True, ecosystem="py",
+         records=(("CVE-2026-157281", (8, 5, 7)), ("CVE-2026-157287", (11, 8, 0)))),
+    # 12.3.0 (cbf50f31): get_bootstrap_profile, and the bootstrap resource that calls it,
+    # reset an agent's session counter for a read-only caller (CVE-2026-157288, from 10.73.0,
+    # where both first ship; 10.74.0 adds the readOnlyHint the record names).
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157288-001", "mcp-memory-service", ("mcp-memory-service",),
+         (12, 3, 0), introduced=(10, 73, 0), fix_label="12.3.0 (affected from 10.73.0)",
+         requires_version=True, ecosystem="py"),
+    # 12.6.0 (3c67ff07): an unauthenticated loopback SSE or Streamable HTTP server checked no
+    # Host or Origin header and answered any origin's preflight (CVE-2026-157289, from
+    # 10.18.0, the first SSE transport).
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157289-001", "mcp-memory-service", ("mcp-memory-service",),
+         (12, 6, 0), introduced=(10, 18, 0), fix_label="12.6.0 (affected from 10.18.0)",
+         requires_version=True, ecosystem="py"),
+    # 12.9.0 (3704f691): /api/server/status returned host details below admin scope
+    # (CVE-2026-157292, from 10.6.0 as the record says) and prompts/get skipped a token's
+    # store scope (157290, from 12.4.0, where store scoping arrives). MEDIUM, both.
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157290-001", "mcp-memory-service", ("mcp-memory-service",),
+         (12, 9, 0), introduced=(10, 6, 0), fix_label="12.9.0 (affected from 10.6.0)",
+         requires_version=True, ecosystem="py",
+         records=(("CVE-2026-157292", (10, 6, 0)), ("CVE-2026-157290", (12, 4, 0)))),
+    # 12.10.0 (19940279): the OAuth consent page asked for the API key and showed no client,
+    # redirect URI or scope (CVE-2026-157282, from 10.20.0, where the page first ships).
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157282-001", "mcp-memory-service", ("mcp-memory-service",),
+         (12, 10, 0), introduced=(10, 20, 0), fix_label="12.10.0 (affected from 10.20.0)",
+         requires_version=True, ecosystem="py"),
+    # 13.2.1 (57a6281a, 85aac328): `mcp-memory-server` bound to a 127/8 address other than
+    # 127.0.0.1 checked no Host or Origin (CVE-2026-157291), and a metadata-only update stored
+    # any memory_type that the details modal rendered as HTML (157293, LOW). 8.24.0 has both.
+    # HIGH, the higher of the two.
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157291-001", "mcp-memory-service", ("mcp-memory-service",),
+         (13, 2, 1), fix_label="13.2.1", requires_version=True, ecosystem="py",
+         records=(("CVE-2026-157291", (0, 0, 0)), ("CVE-2026-157293", (0, 0, 0)))),
+    # 13.6.0 (0e0db8fb): showDocumentChunks() and viewDocumentMemory() put page labels in
+    # unescaped (CVE-2026-157283; 8.24.0 has it). This record alone also names
+    # `mcp-memory-service-lite`, the same repository's ONNX build on its own PyPI name, whose
+    # wheels carry the same dashboard: 8.76.0, its first release, to 13.5.0 have the flaw and
+    # 13.6.0 does not.
+    _Pin("AAK-MCP-MEMSERVICE-CVE-2026-157283-001", "mcp-memory-service / mcp-memory-service-lite",
+         ("mcp-memory-service", "mcp-memory-service-lite"), (13, 6, 0), fix_label="13.6.0",
          requires_version=True, ecosystem="py"),
 )
 

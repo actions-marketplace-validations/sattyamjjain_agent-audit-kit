@@ -35,6 +35,7 @@ __all__ = ["CONTENT_MODULES", "CONTENT_RULE_IDS", "CONTENT_TARGETS", "inline_all
 CONTENT_MODULES: tuple[str, ...] = (
     "agent_config",
     "agentic_skills",
+    "customer_ai",
     "deepseek_v4_tool_injection",
     "ipi_wild_corpus",
     "malicious_extensions",
@@ -56,6 +57,7 @@ CONTENT_RULE_IDS: frozenset[str] = frozenset({
     "AAK-AGENT-004",
     "AAK-AGENT-005",
     "AAK-AGENT-006",
+    "AAK-AGENT-REPO-SCRIPT-001",
     "AAK-CLAUDE-WIN-001",
     # scanners/agentic_skills.py, skill_poisoning.py, skill_untrusted_exec_path.py.
     "AAK-AST02-001",
@@ -98,6 +100,10 @@ CONTENT_RULE_IDS: frozenset[str] = frozenset({
     # Instruction and context files read by other scanners.
     "AAK-AGENT-TRUST-004",
     "AAK-AGENT-TRUST-012",
+    # scanners/customer_ai.py: the persona and system-prompt text a customer-facing
+    # agent reads, which a vendored persona or agent card could carry a comment in.
+    "AAK-CUSTOMER-AI-001",
+    "AAK-CUSTOMER-AI-002",
     # `scan --llm-scan`: the model's verdict on tool text (llm_scan.py).
     "AAK-LLM-001",
     "AAK-LLM-002",

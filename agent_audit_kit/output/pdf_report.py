@@ -20,7 +20,7 @@ from typing import IO, Callable, Iterable
 
 from agent_audit_kit import __version__
 from agent_audit_kit.models import Finding, ScanResult, Severity
-from agent_audit_kit.output.frameworks import FRAMEWORKS, group_findings
+from agent_audit_kit.output.frameworks import FRAMEWORKS, group_findings, scope_line
 
 
 def _group_by_control(result: ScanResult, framework: str) -> dict[str, list[Finding]]:
@@ -37,9 +37,18 @@ def _title(framework: str) -> str:
     return entry.title if entry else framework
 
 
+def _scope(framework: str) -> str:
+    """`frameworks.scope_line` for a framework that maps a slice of a control list, else empty."""
+    entry = FRAMEWORKS.get(framework)
+    return scope_line(entry) if entry else ""
+
+
 #: Printed above the groups: the per-control counts can add up to more than the
 #: findings, because a finding can evidence more than one control.
 _MULTI_CONTROL_NOTE = "A finding that evidences more than one control is listed under each."
+
+#: The heading over a framework's `not_evidenced` clauses in the text and the PDF.
+_NOT_EVIDENCED_HEADING = "Not evidenced by a scan of files (judge these from the records named)"
 
 
 def _severity_summary(findings: Iterable) -> str:
@@ -56,6 +65,8 @@ def _text_report(result: ScanResult, framework: str) -> str:
     lines.append(f"Generated: {datetime.now(timezone.utc).isoformat()}")
     lines.append(f"Scanner: agent-audit-kit {__version__}")
     lines.append("")
+    if _scope(framework):
+        lines.extend([_scope(framework), ""])
     lines.append("Summary")
     lines.append("-" * 60)
     lines.append(_severity_summary(result.findings))
@@ -76,7 +87,23 @@ def _text_report(result: ScanResult, framework: str) -> str:
             if f.remediation:
                 lines.append(f"    fix: {f.remediation}")
         lines.append("")
+    lines.extend(_not_evidenced_text(framework))
     return "\n".join(lines)
+
+
+def _not_evidenced(framework: str) -> tuple[tuple[str, str], ...]:
+    entry = FRAMEWORKS.get(framework)
+    return entry.not_evidenced if entry else ()
+
+
+def _not_evidenced_text(framework: str) -> list[str]:
+    """The clauses no rule judges, after the controls, as `aak scan --compliance` prints them."""
+    clauses = _not_evidenced(framework)
+    if not clauses:
+        return []
+    lines = [_NOT_EVIDENCED_HEADING, "-" * 60]
+    lines.extend(f"- {clause}: {where}" for clause, where in clauses)
+    return lines + [""]
 
 
 def emit_pdf(result: ScanResult, framework: str, output_path: Path) -> tuple[bool, str]:
@@ -185,6 +212,11 @@ def _build_pdf(result: ScanResult, framework: str, target: str | IO[bytes]) -> b
     story.append(Paragraph(title, styles["Heading2"]))
     story.append(Paragraph(f"Generated: {datetime.now(timezone.utc).isoformat()}", body_style))
     story.append(Paragraph(f"Scanner: agent-audit-kit {__version__}", body_style))
+    if _scope(framework):
+        from xml.sax.saxutils import escape as _escape
+
+        story.append(Spacer(1, 0.1 * inch))
+        story.append(Paragraph(_escape(_scope(framework)), body_style))
     story.append(Spacer(1, 0.25 * inch))
 
     story.append(Paragraph("<b>Severity summary</b>", styles["Heading3"]))
@@ -216,6 +248,13 @@ def _build_pdf(result: ScanResult, framework: str, target: str | IO[bytes]) -> b
         )
         story.append(tbl)
         story.append(Spacer(1, 0.15 * inch))
+
+    clauses = _not_evidenced(framework)
+    if clauses:
+        from xml.sax.saxutils import escape
+
+        story.append(Paragraph(f"<b>{_NOT_EVIDENCED_HEADING}</b>", styles["Heading3"]))
+        story.extend(Paragraph(f"<b>{escape(clause)}</b>: {escape(where)}", body_style) for clause, where in clauses)
 
     doc.build(story)
     return True

@@ -9,11 +9,18 @@ control in the console and under another in the PDF. Here each framework has
 one control set, and both reports group findings with `group_findings`.
 
 A control (`ControlSpec`) covers a finding when the finding's ASI references
-meet ``asi``, its rule id is in ``rule_ids``, or its category is in
-``categories``; one finding can evidence several controls. A finding no
-control covers goes under `UNMAPPED`, which both reports print. A framework's
-``unmapped_categories`` names the categories no control covers on purpose, and
-`tests/test_frameworks.py` holds that list to the registry.
+meet ``asi``, its rule id is in ``rule_ids`` or in one of the ``rule_sets``
+(`RULE_SETS`: a set too large or too live to list, such as every version pin),
+or its category is in ``categories``; one finding can evidence several
+controls. A finding no control covers goes under `UNMAPPED`, which both reports
+print. A framework's ``unmapped_categories`` names the categories no control
+covers on purpose, and `tests/test_frameworks.py` holds that list to the
+registry.
+
+A framework whose rows are a small slice of a long control list (NIST SP 800-53
+under FedRAMP, NIST SP 800-171) carries that list as its `Scope`, and every
+report prints `scope_line`: how many of the list's controls are mapped, out of
+how many, counted from the list.
 
 Two report modes are not frameworks and are not in the table: ``aicm`` (scan
 only, the CSA AI Controls Matrix as CSV, `output/aicm.py`) and
@@ -29,7 +36,17 @@ a protocol conformance bar, not a regulation or a standard.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Iterable
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any, Callable, Iterable
+
+from agent_audit_kit.output.auditor_index import (
+    APPROVAL_GATE_RULES,
+    CHANGE_CONTROL_RULES,
+    INVENTORY_RULES,
+    LEAST_PRIVILEGE_RULES,
+    TOOL_CALL_LOG_RULES,
+)
+from agent_audit_kit.output.federal_baselines import FEDRAMP_REV5_MODERATE, NIST_SP_800_171_R2
 
 if TYPE_CHECKING:
     from agent_audit_kit.models import Finding
@@ -42,19 +59,85 @@ KINDS = ("regulation", "standard", "conformance")
 
 
 @dataclass(frozen=True)
+class RuleSet:
+    """A named set of rule ids a control can map, worked out when first asked for.
+
+    ``label`` is how docs and reports name it; ``members`` returns the ids. A
+    set is computed, never listed, when listing would go stale with every
+    release (the version pins grow with each CVE batch)."""
+
+    label: str
+    members: Callable[[], frozenset[str]]
+
+
+def _version_pins() -> frozenset[str]:
+    # The pins module reads the scanners' pin tables, which import the registry,
+    # so it is imported here, when a control first asks, never at import.
+    from agent_audit_kit.rules.builtin import RULES
+    from agent_audit_kit.rules.pins import pin_rule_ids
+
+    return pin_rule_ids() & frozenset(RULES)
+
+
+#: AAK-TAINT-* rules that are not an input left unchecked: AAK-TAINT-008 counts
+#: the kinds of sink a tool calls whether or not any input reaches them.
+_TAINT_NOT_INPUT = frozenset({"AAK-TAINT-008"})
+
+
+def _taint_flows() -> frozenset[str]:
+    from agent_audit_kit.rules.builtin import RULES
+
+    return frozenset(r for r in RULES if r.startswith("AAK-TAINT-")) - _TAINT_NOT_INPUT
+
+
+#: The rule sets a `ControlSpec` can name in ``rule_sets``.
+RULE_SETS: dict[str, RuleSet] = {
+    # A version pin reports a declared, locked or installed release inside a CVE's
+    # affected range (`rules/pins.py`).
+    "version-pins": RuleSet("every per-CVE version pin", _version_pins),
+    # A tool argument reaching a shell, eval, file, HTTP, SQL or deserialization
+    # sink, in any language, or a tool with no input validation (AAK-TAINT-007).
+    "taint-flows": RuleSet("every AAK-TAINT-* rule except AAK-TAINT-008", _taint_flows),
+}
+
+
+@lru_cache(maxsize=None)
+def rule_set(name: str) -> frozenset[str]:
+    """The rule ids of a `RULE_SETS` entry. Raises KeyError on an unknown name."""
+    return RULE_SETS[name].members()
+
+
+@dataclass(frozen=True)
 class ControlSpec:
-    """What evidences one control: ASI tokens, rule ids, finding categories."""
+    """What evidences one control: ASI tokens, rule ids, named rule sets, finding categories."""
 
     asi: tuple[str, ...] = ()
     rule_ids: tuple[str, ...] = ()
     categories: tuple[str, ...] = ()
+    rule_sets: tuple[str, ...] = ()
 
     def covers(self, rule_id: str, category: str, asi_refs: Iterable[str]) -> bool:
         return (
             rule_id in self.rule_ids
             or category in self.categories
             or not set(self.asi).isdisjoint(asi_refs)
+            or any(rule_id in rule_set(name) for name in self.rule_sets)
         )
+
+
+@dataclass(frozen=True)
+class Scope:
+    """The whole control list a framework's rows are a slice of.
+
+    ``ids`` is every control in it, as its source lists them, so the counts a
+    report prints are counted, never typed. Each control row's name starts
+    with its id (`control_id`)."""
+
+    #: How the list is named in a sentence: "the FedRAMP Rev. 5 Moderate baseline".
+    name: str
+    #: What the list counts: "controls and control enhancements".
+    unit: str
+    ids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -67,6 +150,12 @@ class Framework:
     source: dict[str, str] = field(default_factory=dict)
     #: Categories no control covers by design; their findings go to `UNMAPPED`.
     unmapped_categories: tuple[str, ...] = ()
+    #: Clauses of the framework that no file can evidence, each with where the
+    #: evidence lives instead. Both reports print them apart from the controls,
+    #: never as PASS and never in "Controls met", because no rule judged them.
+    not_evidenced: tuple[tuple[str, str], ...] = ()
+    #: The control list the rows are a slice of; every report prints `scope_line`.
+    scope: Scope | None = None
 
 
 def _asi(*tokens: str) -> ControlSpec:
@@ -246,6 +335,319 @@ _NSA_CSI_CONTROLS = {
         ),
         asi=("ASI03", "ASI04"),
     ),
+}
+
+_RBI_MRM_SOURCE = {
+    "doc_id": "DoR.ORG.REC.271/26-01-001/2026-27",
+    "title": "Guidance on Regulatory Principles for Model Risk Management, 2026",
+    "publisher": "Reserve Bank of India",
+    "published": "3 December 2026",
+    "url": "https://www.rbi.org.in/scripts/bs_viewcontent.aspx?Id=5240",
+}
+
+# Reserve Bank of India, Guidance on Regulatory Principles for Model Risk
+# Management, 2026, Chapter V "Specific Models", B "Models Employing Artificial
+# Intelligence", read on 2026-12-11 from the URL in `_RBI_MRM_SOURCE`. The page
+# states no effective date. Para 55 covers models "having interface with
+# customers": (i) disclosures and warnings that the customer is interacting with
+# an AI system, along with its limitations; (ii) an option to avail human
+# assistance when requested. Each row lists only the rules that read that
+# clause, and each is evidence toward it: no file in a repository says whether
+# the entity is regulated by the RBI or whether a surface faces customers.
+#
+# Rules read and left out of 55:
+#   AAK-HEALTHCARE-AI-004 is AAK-AIACT50-001's test (a conversational surface
+#     with no AI disclosure) narrowed to text with a clinical word. Listing both
+#     would count one missing disclosure twice where both read the file, and
+#     the clinical scope says nothing more about a customer.
+#   AAK-HEALTHCARE-AI-005 asks for a crisis line where self-harm is discussed:
+#     an emergency escalation, not assistance on the customer's request.
+#   AAK-ADMT-004 is a developer-documentation duty under Colorado law, not a
+#     notice to the customer.
+#
+# Para 54 is left out. Read verbatim, 54(i) asks for cyber security controls
+# against prompt injection, jailbreaking, data and model poisoning, leakage of
+# sensitive or system information or prompts, and anomalous usage, and 54(ii)
+# asks, for a model that invokes tools or acts on its own, a defined scope of
+# usage, limits on actions (including those needing intervention or prior
+# authorisation), least-privilege access, end-to-end traceability and periodic
+# access review. Many rules touch a piece of that, each for one product's switch
+# (AAK-GUARDRAIL-001; AAK-PERM-AUTOAPPROVE-001, AAK-AGENT-TRUST-003, AAK-CODEX-001,
+# AAK-PERM-ASK-BYPASS-001, AAK-TRUST-011, AAK-MCP-META-002 for actions taken
+# without approval; AAK-MCP-AUDIT-001, -002, AAK-TELEMETRY-OFF-001,
+# AAK-ROUTINE-003 for traceability), and none reads a model's scope of usage or
+# a periodic access review. A row built from a handful of them would print PASS
+# for a project whose gap sits in a rule the row does not list, which is a claim
+# the scan cannot make; choosing that list is a review of its own.
+_RBI_MRM_CONTROLS = {
+    "Para 55(i) Disclosure that the customer is interacting with AI, with its limitations": ControlSpec(
+        rule_ids=("AAK-AIACT50-001", "AAK-CUSTOMER-AI-001"),
+    ),
+    "Para 55(ii) Option to avail human assistance when requested": ControlSpec(
+        rule_ids=("AAK-CUSTOMER-AI-002",),
+    ),
+}
+
+_CERT_IN_SOURCE = {
+    "doc_id": "CISG-2026-04 (CERT-In's list of guidelines); the document itself reads "
+              "AI Security Auditing Guidelines v1.0",
+    "title": "Artificial Intelligence (AI) Security Auditing Guidelines",
+    "publisher": "Indian Computer Emergency Response Team (CERT-In)",
+    "published": "Version 1.0, 04 November 2026",
+    "url": "https://www.cert-in.org.in/PDF/AI_Security_Auditing_Guidelines.pdf",
+    "mapping": "Derived: AAK's reading of the clauses by section number, reviewed by neither CERT-In "
+               "nor an auditor. Control names are AAK's own short words, not the document's text; read "
+               "each clause in the document. Every row is evidence of configured design, never of "
+               "operating effectiveness (s.7.5).",
+}
+
+# CERT-In, Artificial Intelligence (AI) Security Auditing Guidelines, Version 1.0,
+# 04 November 2026, numbered CISG-2026-04 in CERT-In's list of guidelines; read in
+# full on 2026-12-19 from the URL in `_CERT_IN_SOURCE` (107 pages, SHA-256
+# 38eb1fa895f8b356acd8cc28f79c6e13259b35fd5bc9ac4f9237470fd637d0a5).
+#
+# The document carries no licence, and CERT-In's copyright policy allows
+# reproduction only with permission, so no clause text is copied here: each
+# control is a section number and a short name in AAK's words. Cite sections,
+# never table numbers, which the document repeats and skips.
+#
+# Only clauses a read of files can bear on are controls, and each maps the rules
+# that read that clause's configured design. s.9.7 is the agentic clause: its
+# inventory, least-privilege, approval-gate, logging and new-connection
+# sentences map the five rule lists the evidence bundle's auditor index uses
+# (`output/auditor_index.py`), so the two never disagree. Clauses that need run-time
+# records, testing or judgement are `not_evidenced`, printed apart and never PASS.
+_CERT_IN_SERVICE_AUTH_RULES = (
+    "AAK-AGENT-SERVER-NOAUTH-001", "AAK-AUTH-PREFIX-001", "AAK-AZURE-MCP-NOAUTH-001",
+    "AAK-MCP-001", "AAK-MCP-011", "AAK-MCP-020", "AAK-MCP-HTTP-NOAUTH-SERVER-001",
+    "AAK-MCP-META-001", "AAK-MCP-META-002", "AAK-MCP-NOAUTH-DEFAULT", "AAK-MCP-SIDECAR-NOAUTH-001",
+    "AAK-MCP-TRANSPORT-SESSION-UNAUTH-001",
+)
+
+# Rule ids, not the secret-exposure category: that category also holds the
+# India PII rules and a cache-scope rule, which are not s.10.3's secrets.
+_CERT_IN_SECRET_RULES = (
+    "AAK-AUTH-PLACEHOLDER-KEY-001", "AAK-GHA-SECRET-DUMP-001", "AAK-LLMGW-001", "AAK-MCP-003",
+    "AAK-MCP-ENV-DUMP-001", "AAK-MCP-ENV-PLACEHOLDER-EXFIL-001", "AAK-MCP-SCHEMA-002",
+    "AAK-SECRET-001", "AAK-SECRET-002", "AAK-SECRET-003", "AAK-SECRET-004", "AAK-SECRET-005",
+    "AAK-SECRET-006", "AAK-SECRET-007", "AAK-SECRET-008", "AAK-SECRET-009", "AAK-SECRET-010",
+    "AAK-SECRET-011", "AAK-SPLUNK-MCP-TOKEN-LEAK-001", "AAK-SPLUNK-TOKLOG-001",
+)
+
+# Rule ids, not the transport-security category: that category also holds DNS
+# rebinding, SSRF and denial-of-service rules, and the post-quantum key-exchange
+# rules, which ask for more than s.10.3's TLS 1.2 floor.
+_CERT_IN_TRANSIT_RULES = (
+    "AAK-A2A-004", "AAK-A2A-017", "AAK-MCP-017", "AAK-TRANSPORT-001", "AAK-TRANSPORT-002", "AAK-TRUST-008",
+)
+
+_CERT_IN_CONTROLS = {
+    "s.8.6 Supply-chain security: vulnerable or malicious third-party components": ControlSpec(
+        categories=("supply-chain",),
+    ),
+    "s.9.2 Improper output handling: model-chosen input reaching code, shell, SQL or file sinks": ControlSpec(
+        categories=("taint-analysis",),
+    ),
+    "s.9.7 Approved inventory of permitted connections (configured servers, hosts and packages)": ControlSpec(
+        rule_ids=INVENTORY_RULES,
+    ),
+    "s.9.7 Tool and service identities authenticated (as configured)": ControlSpec(
+        rule_ids=_CERT_IN_SERVICE_AUTH_RULES,
+    ),
+    "s.9.7 Least privilege, no inherited permissions (configured grants)": ControlSpec(
+        rule_ids=LEAST_PRIVILEGE_RULES,
+    ),
+    "s.9.7 Human approval gates for consequential actions (as configured)": ControlSpec(
+        rule_ids=APPROVAL_GATE_RULES,
+    ),
+    "s.9.7 Tool descriptions and connection metadata validated": ControlSpec(
+        categories=("tool-poisoning",), rule_ids=("AAK-MCP-CARD-001", "AAK-MCP-CARD-002"),
+    ),
+    "s.9.7 Security-relevant tool calls logged (logging as configured)": ControlSpec(
+        rule_ids=TOOL_CALL_LOG_RULES,
+    ),
+    "s.9.7 New tool connections assessed before production use (pins and exact versions)": ControlSpec(
+        rule_ids=CHANGE_CONTROL_RULES,
+    ),
+    "s.9.9 Multi-agent: authenticated agents, bounded delegation, untrusted messages": ControlSpec(
+        categories=("a2a-protocol",),
+    ),
+    "s.10.3 Secrets management: credentials hard-coded or exposed in files (s.9.4 instructions included)":
+        ControlSpec(rule_ids=_CERT_IN_SECRET_RULES),
+    "s.10.3 Encryption in transit: cleartext transports, disabled certificate checks, CA overrides": ControlSpec(
+        rule_ids=_CERT_IN_TRANSIT_RULES,
+    ),
+}
+
+_CERT_IN_NOT_EVIDENCED: tuple[tuple[str, str], ...] = (
+    ("s.5 Risk tier", "A judgement on impact, autonomy, data, scale and reversibility. Findings show some "
+     "of what an agent can do; a scan sets no tier."),
+    ("s.7.5 Operating effectiveness of each control", "The rows above read configured design. Whether a "
+     "control operated through the audit period takes run-time records and testing."),
+    ("s.8.3 AI bill of materials", "Not judged as findings. An evidence bundle's aibom.cdx.json lists what "
+     "the files declare; datasets, risk tier, validation status and owner are not in files."),
+    ("s.9.7 Execution chain logged and protected from change", "Whether a log was written and kept "
+     "unaltered: the agent host's audit log, or an MCP gateway's or proxy's call log."),
+    ("s.9.7 Approval given for a consequential action", "The approval record of the agent host or a "
+     "policy enforcement point at run time; the row above shows only whether a gate is configured."),
+    ("s.9.7 Emergency interruption, credential revocation and rollback", "A run-time capability; test it "
+     "(s.10.4)."),
+    ("s.9.9 Cascading failure, action traceability and emergency containment", "Behaviour of running "
+     "agents and their logs."),
+    ("s.10.4 Agentic security testing", "Approval-gate bypass, permission abuse and emergency stop are "
+     "tested, not read; the findings above can scope the test."),
+    ("s.10.5 Detection of unusual tool invocation", "Monitoring at run time, in the SOC."),
+)
+
+# NIST SP 800-53 Rev. 5 under FedRAMP, and NIST SP 800-171 Rev. 2 (CMMC Level 2,
+# DFARS 252.204-7012). Read on 2026-12-20; `output/federal_baselines.py` says where
+# each control list came from. Both are US government works, so control titles
+# and requirement text are NIST's own. Each row lists only rules that read the
+# control's configured design in files, and the 800-171 rows pair with the
+# 800-53 controls NIST's Appendix D maps them to, over the same rules
+# (`tests/test_federal_frameworks.py`). Read and left out:
+#   SC-13 / 3.13.11: FedRAMP's SC-13 parameter and 3.13.11 ask for FIPS-validated
+#     (or NSA-approved) cryptography; no rule reads a module's validation, and
+#     the AAK-PQC-* rules read post-quantum readiness, which neither asks for.
+#   3.5.10 for hard-coded credentials: its discussion is salted one-way hashes of
+#     stored passwords, the verifier's copy; a key a client keeps to send cannot
+#     be hashed. IA-5(7) is the 800-53 control for it, and 800-171 Rev. 2 has none.
+#   SI-10 and SI-7 have no 800-171 Rev. 2 requirement; their findings go to
+#     Unmapped there. Approval gates (APPROVAL_GATE_RULES) match no control of
+#     either list: neither asks a person to approve an agent's action.
+_FEDERAL_MAPPING = (
+    "AAK's reading, reviewed by neither NIST, FedRAMP nor DoD. Each row is evidence about configured "
+    "design toward one control, never a finding that the control is met or operating."
+)
+
+_NIST_800_53_SOURCE = {
+    "doc_id": "NIST SP 800-53 Rev. 5 controls, as FedRAMP's Rev. 5 Moderate baseline selects them",
+    "title": "Security and Privacy Controls for Information Systems and Organizations",
+    "publisher": "NIST (controls); FedRAMP, GSA (baseline)",
+    "published": "FedRAMP Security Controls Baseline workbook, Moderate Baseline sheet (legacy notice of "
+                 "23 June 2026)",
+    "url": "https://www.fedramp.gov/legacy/assets/LEGACY%20FedRAMP_Security_Controls_Baseline.xlsx",
+    "baseline": "323 controls and enhancements in the Moderate sheet of FedRAMP_Security_Controls_Baseline.xlsx. "
+                "The workbook carries a legacy notice: FedRAMP's Consolidated Rules for 2026 list Rev5 baselines "
+                "by class instead (rule FRC-CSF-BSL), Class C being the Moderate list without CA-5 (322), and "
+                "FedRAMP says a class is not a one-for-one replacement for Moderate. Every control mapped here "
+                "is in both.",
+    "mapping": _FEDERAL_MAPPING,
+}
+
+_NIST_800_171_SOURCE = {
+    "doc_id": "NIST SP 800-171 Rev. 2",
+    "title": "Protecting Controlled Unclassified Information in Nonfederal Systems and Organizations",
+    "publisher": "NIST",
+    "published": "February 2020 (includes updates as of January 28, 2021); withdrawn by NIST on "
+                 "14 May 2024 for Revision 3",
+    "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171r2.pdf",
+    "revision": "Revision 2, the one both rules name in December 2026. 32 CFR 170.14(c)(3): CMMC Level 2 "
+                "requirements \"are identical to the requirements in NIST SP 800-171 R2\" (eCFR current to "
+                "17 December 2026, https://www.ecfr.gov/current/title-32/subtitle-A/chapter-I/subchapter-G/part-170). "
+                "DFARS 252.204-7012 (b)(2)(i), as Class Deviation 2026-O0025, Revision 3 (3 September 2026) "
+                "prints it, names Revision 2; the codified clause (MAY 2024) says only the revision \"in effect "
+                "at the time the solicitation is issued\".",
+    "mapping": _FEDERAL_MAPPING,
+}
+
+#: Rules that read logging switched off in a config. TOOL_CALL_LOG_RULES also holds
+#: AAK-LOGINJ-001, unescaped input in a log, which is input validation (SI-10).
+_LOGGING_OFF_RULES = ("AAK-MCP-AUDIT-001", "AAK-MCP-AUDIT-002", "AAK-ROUTINE-003", "AAK-TELEMETRY-OFF-001")
+
+#: Allow and deny lists for software that runs: the org policy's package and server
+#: lists, and the client settings that turn an allow list off. The policy's host
+#: lists judge endpoints, not software, so they are not here.
+_SOFTWARE_ALLOW_LIST_RULES = (
+    "AAK-ORGPOLICY-PACKAGE-DENIED-001", "AAK-ORGPOLICY-PACKAGE-UNAPPROVED-001",
+    "AAK-ORGPOLICY-SERVER-DENIED-001", "AAK-ORGPOLICY-SERVER-UNAPPROVED-001",
+    "AAK-TRUST-001", "AAK-TRUST-007",
+)
+
+#: A server that serves calls without authenticating the caller. The CERT-In list
+#: also holds AAK-MCP-META-002, a client that trusts a server's self-reported name:
+#: the client's trust in a server, not a server identifying who calls it.
+_CALLER_NOT_AUTHENTICATED_RULES = (
+    "AAK-AGENT-SERVER-NOAUTH-001", "AAK-AUTH-PREFIX-001", "AAK-AZURE-MCP-NOAUTH-001",
+    "AAK-MCP-001", "AAK-MCP-011", "AAK-MCP-020", "AAK-MCP-HTTP-NOAUTH-SERVER-001",
+    "AAK-MCP-META-001", "AAK-MCP-NOAUTH-DEFAULT", "AAK-MCP-SIDECAR-NOAUTH-001",
+    "AAK-MCP-TRANSPORT-SESSION-UNAUTH-001",
+)
+
+#: A credential kept in clear text where it persists: a committed file, a config,
+#: a log. Exposure in flight (an environment returned by a tool, a header) and
+#: files merely not ignored by git are left out.
+_CLEARTEXT_AT_REST_RULES = (
+    "AAK-AUTH-PLACEHOLDER-KEY-001", "AAK-GHA-SECRET-DUMP-001", "AAK-LLMGW-001", "AAK-MCP-003",
+    "AAK-SECRET-001", "AAK-SECRET-002", "AAK-SECRET-003", "AAK-SECRET-004", "AAK-SECRET-005",
+    "AAK-SECRET-007", "AAK-SECRET-008", "AAK-SECRET-009", "AAK-SECRET-010",
+    "AAK-SPLUNK-MCP-TOKEN-LEAK-001", "AAK-SPLUNK-TOKLOG-001",
+)
+
+_KNOWN_VULN_RULES = ("AAK-KNOWN-VULN-001", "AAK-KNOWN-VULN-002", "AAK-KNOWN-VULN-003")
+
+_MALWARE_RULES = (
+    "AAK-MALICIOUS-EXTENSION-001", "AAK-MALICIOUS-RELEASE-001", "AAK-MALICIOUS-RELEASE-002",
+    "AAK-SKILL-INSTALL-MALICIOUS-001",
+)
+
+#: Input reaching a sink, a prompt or a log unchecked, beyond the taint-flows set.
+_INPUT_VALIDATION_RULES = (
+    "AAK-LOGINJ-001", "AAK-MCP-HEADER-CLASS-001", "AAK-PROMPT-DELIMITER-001", "AAK-PROMPT-TEMPLATE-001",
+    "AAK-PRTITLE-IPI-001", "AAK-SHELL-QUOTED-INTERP-001", "AAK-SPRING-AI-FILTER-EXPR-001",
+)
+
+_FLAWS = ControlSpec(rule_ids=_KNOWN_VULN_RULES, rule_sets=("version-pins",))
+
+_NIST_800_53_CONTROLS = {
+    "AC-6 Least Privilege": ControlSpec(rule_ids=LEAST_PRIVILEGE_RULES),
+    "AU-12 Audit Record Generation": ControlSpec(rule_ids=_LOGGING_OFF_RULES),
+    "CM-3 Configuration Change Control": ControlSpec(rule_ids=CHANGE_CONTROL_RULES),
+    "CM-7(5) Least Functionality | Authorized Software - Allow-by-exception": ControlSpec(
+        rule_ids=_SOFTWARE_ALLOW_LIST_RULES,
+    ),
+    "IA-2 Identification and Authentication (Organizational Users)": ControlSpec(
+        rule_ids=_CALLER_NOT_AUTHENTICATED_RULES,
+    ),
+    "IA-5(7) Authenticator Management | No Embedded Unencrypted Static Authenticators": ControlSpec(
+        rule_ids=_CLEARTEXT_AT_REST_RULES,
+    ),
+    "SC-8(1) Transmission Confidentiality and Integrity | Cryptographic Protection": ControlSpec(
+        rule_ids=_CERT_IN_TRANSIT_RULES,
+    ),
+    "SI-2 Flaw Remediation": _FLAWS,
+    "SI-3 Malicious Code Protection": ControlSpec(rule_ids=_MALWARE_RULES),
+    # The pin checks found a change; an unsigned server card leaves none to verify.
+    "SI-7 Software, Firmware, and Information Integrity": ControlSpec(
+        rule_ids=("AAK-MCP-CARD-003", "AAK-RUGPULL-001", "AAK-RUGPULL-002", "AAK-RUGPULL-003"),
+    ),
+    "SI-10 Information Input Validation": ControlSpec(
+        rule_ids=_INPUT_VALIDATION_RULES, rule_sets=("taint-flows",),
+    ),
+}
+
+_NIST_800_171_CONTROLS = {
+    "3.1.5 Employ the principle of least privilege, including for specific security functions and "
+    "privileged accounts.": ControlSpec(rule_ids=LEAST_PRIVILEGE_RULES),
+    "3.3.1 Create and retain system audit logs and records to the extent needed to enable the monitoring, "
+    "analysis, investigation, and reporting of unlawful or unauthorized system activity.": ControlSpec(
+        rule_ids=_LOGGING_OFF_RULES,
+    ),
+    "3.4.3 Track, review, approve or disapprove, and log changes to organizational systems.": ControlSpec(
+        rule_ids=CHANGE_CONTROL_RULES,
+    ),
+    "3.4.8 Apply deny-by-exception (blacklisting) policy to prevent the use of unauthorized software or "
+    "deny-all, permit-by-exception (whitelisting) policy to allow the execution of authorized software.":
+        ControlSpec(rule_ids=_SOFTWARE_ALLOW_LIST_RULES),
+    "3.5.2 Authenticate (or verify) the identities of users, processes, or devices, as a prerequisite to "
+    "allowing access to organizational systems.": ControlSpec(rule_ids=_CALLER_NOT_AUTHENTICATED_RULES),
+    "3.13.8 Implement cryptographic mechanisms to prevent unauthorized disclosure of CUI during "
+    "transmission unless otherwise protected by alternative physical safeguards.": ControlSpec(
+        rule_ids=_CERT_IN_TRANSIT_RULES,
+    ),
+    "3.14.1 Identify, report, and correct system flaws in a timely manner.": _FLAWS,
+    "3.14.2 Provide protection from malicious code at designated locations within organizational "
+    "systems.": ControlSpec(rule_ids=_MALWARE_RULES),
 }
 
 _FRAMEWORK_LIST: tuple[Framework, ...] = (
@@ -510,6 +912,66 @@ _FRAMEWORK_LIST: tuple[Framework, ...] = (
         unmapped_categories=_LATER_CATEGORIES,
     ),
     Framework(
+        key="rbi-mrm-2026",
+        title="RBI Model Risk Management Guidance 2026, para 55: customer-facing AI (evidence, not a determination)",
+        kind="regulation",
+        source=_RBI_MRM_SOURCE,
+        controls=_RBI_MRM_CONTROLS,
+        # Every category but legal-compliance: the two controls list rule ids
+        # alone, so no category is covered as a whole, and the legal-compliance
+        # rules they do not list (licences, privacy statutes, the other packs)
+        # are printed under Unmapped.
+        unmapped_categories=tuple(
+            c for c in (
+                "mcp-config", "hook-injection", "trust-boundary", "secret-exposure",
+                "supply-chain", "agent-config", "tool-poisoning", "taint-analysis",
+                "transport-security", "a2a-protocol",
+            ) + _LATER_CATEGORIES
+        ),
+    ),
+    Framework(
+        key="cert-in-ai-audit-2026",
+        title="CERT-In AI Security Auditing Guidelines v1.0 (CISG-2026-04): clauses a scan of files "
+              "bears on (derived mapping; design evidence, not effectiveness)",
+        kind="standard",
+        source=_CERT_IN_SOURCE,
+        controls=_CERT_IN_CONTROLS,
+        not_evidenced=_CERT_IN_NOT_EVIDENCED,
+        # Licence and privacy-statute rules are not s.8.6's third-party
+        # components, and composition chains are not a clause of their own.
+        unmapped_categories=("legal-compliance", "composition"),
+    ),
+    Framework(
+        key="nist-800-53",
+        title="NIST SP 800-53 Rev. 5, FedRAMP Rev. 5 Moderate baseline: the controls a scan of files "
+              "bears on (design evidence, not an assessment)",
+        kind="standard",
+        source=_NIST_800_53_SOURCE,
+        controls=_NIST_800_53_CONTROLS,
+        scope=Scope(
+            name="the FedRAMP Rev. 5 Moderate baseline",
+            unit="controls and control enhancements",
+            ids=FEDRAMP_REV5_MODERATE,
+        ),
+        unmapped_categories=("composition", "legal-compliance"),
+    ),
+    Framework(
+        key="nist-800-171",
+        title="NIST SP 800-171 Rev. 2 (CMMC Level 2, DFARS 252.204-7012): the requirements a scan of files "
+              "bears on (design evidence, not an assessment)",
+        kind="standard",
+        source=_NIST_800_171_SOURCE,
+        controls=_NIST_800_171_CONTROLS,
+        scope=Scope(
+            name="NIST SP 800-171 Rev. 2",
+            unit="security requirements",
+            ids=NIST_SP_800_171_R2,
+        ),
+        # No 800-171 Rev. 2 requirement reads a hard-coded credential or input
+        # validation (see the note above `_FEDERAL_MAPPING`).
+        unmapped_categories=("composition", "legal-compliance", "secret-exposure", "taint-analysis"),
+    ),
+    Framework(
         key="mcp-2026-roadmap",
         title="MCP 2026 Roadmap",
         # A protocol conformance bar, not a regulation or a standard, so it is
@@ -540,6 +1002,34 @@ COMPLIANCE_CHOICES: tuple[str, ...] = FRAMEWORK_KEYS + ("aicm",)
 REPORT_CHOICES: tuple[str, ...] = FRAMEWORK_KEYS + ("standards-crosswalk",)
 #: "N compliance frameworks" in the docs: every kind but `conformance`.
 FRAMEWORK_COUNT: int = sum(1 for fw in _FRAMEWORK_LIST if fw.kind != "conformance")
+
+
+def control_id(name: str) -> str:
+    """The id a control row's name starts with: `SC-8(1)`, `3.13.8`."""
+    return name.split(" ", 1)[0]
+
+
+def scope_counts(framework: Framework) -> tuple[int, int] | None:
+    """(controls of the scope the rows map, controls in the scope), or None without a scope."""
+    if framework.scope is None:
+        return None
+    mapped = {control_id(name) for name in framework.controls} & set(framework.scope.ids)
+    return len(mapped), len(framework.scope.ids)
+
+
+def scope_line(framework: Framework) -> str:
+    """What the console, text and PDF reports say about the slice a framework maps.
+
+    Empty for a framework with no `Scope`."""
+    counts = scope_counts(framework)
+    if counts is None or framework.scope is None:
+        return ""
+    mapped, total = counts
+    return (
+        f"Scope: {mapped} of the {total} {framework.scope.unit} in {framework.scope.name} are mapped here. "
+        f"A scan of an agent's files evidences only these; the other {total - mapped} are not judged, and "
+        "a PASS means only that no rule mapped to that control found anything."
+    )
 
 
 def _finding_asi(finding: Finding) -> set[str]:
@@ -602,13 +1092,15 @@ def legacy_view() -> dict[str, dict[str, Any]]:
 
     ``{"name": title, "controls": {control: value}, "source": {...}}``, where a
     control mapped only by ASI tokens is the token list, and any other is a
-    dict with ``rule_ids``, ``also_covers_asi`` and ``categories`` (each only
-    when set). Kept for one release for code that read the old table."""
+    dict with ``rule_ids``, ``also_covers_asi``, ``categories`` and
+    ``rule_sets`` (each only when set; ``rule_sets`` names `RULE_SETS`
+    entries, which the old shape never had). Kept for one release for code
+    that read the old table."""
     out: dict[str, dict[str, Any]] = {}
     for key, fw in FRAMEWORKS.items():
         controls: dict[str, Any] = {}
         for name, spec in fw.controls.items():
-            if not spec.rule_ids and not spec.categories:
+            if not spec.rule_ids and not spec.categories and not spec.rule_sets:
                 controls[name] = list(spec.asi)
                 continue
             value: dict[str, list[str]] = {}
@@ -618,6 +1110,8 @@ def legacy_view() -> dict[str, dict[str, Any]]:
                 value["also_covers_asi"] = list(spec.asi)
             if spec.categories:
                 value["categories"] = list(spec.categories)
+            if spec.rule_sets:
+                value["rule_sets"] = list(spec.rule_sets)
             controls[name] = value
         entry: dict[str, Any] = {"name": fw.title, "kind": fw.kind, "controls": controls}
         if fw.source:

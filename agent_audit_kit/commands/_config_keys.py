@@ -160,7 +160,7 @@ CONFIG_KEYS: tuple[ConfigKey, ...] = (
                   "`none` before 0.7.0"),
     ConfigKey("include-user-config", "include_user_config", "bool", default=False, since="0.2.0",
               doc="Also read this user's state outside the project (`~/.claude.json`, Codex's config, the launcher "
-                  "caches, editor extensions)"),
+                  "caches, editor extensions, LM Studio's version)"),
     ConfigKey("ignore-paths", "ignore_paths", "list", since="0.2.0", where="any",
               doc="Paths to skip; in a nested config, relative to its directory"),
     ConfigKey("rules", "rules", "list", since="0.2.0", default_doc="every rule", doc="Run only these rules"),
@@ -265,6 +265,8 @@ CONFIG_KEYS: tuple[ConfigKey, ...] = (
     _cli_only("extra-report", "extra_report", "list", UNRELEASED,
               "It writes files, and a scanned repository must not choose where `aak scan` writes one",
               default=()),
+    _cli_only("airlock-policy-out", "airlock_policy_out", "str", "0.7.13",
+              "It writes a file, and a scanned repository must not choose where `aak scan` writes one"),
     _cli_only("show-suppressed", "show_suppressed", "bool", UNRELEASED,
               "A console listing for the person running the scan", default=False),
     _cli_only("org-policy", "org_policy", "str", UNRELEASED,
