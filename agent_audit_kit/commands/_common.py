@@ -10,13 +10,17 @@ modules to register them — see ``agent_audit_kit.commands.__init__``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+import sys
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any
+
+import click
 
 from agent_audit_kit.commands._config_keys import (
     CONFIG_KEYS,
     DEFAULT_FAIL_ON,
+    DEFAULT_MAX_SCAN_TIME,
     FAIL_ON_CHOICES,
     SARIF_SUPPRESSED_CHOICES,
     SCAN_FORMATS,
@@ -43,12 +47,25 @@ __all__ = [
     "FAIL_ON_CHOICES",
     "SARIF_SUPPRESSED_CHOICES",
     "SEVERITY_MAP",
+    "write_report",
 ]
 
 # Exit codes
 EXIT_PASS = 0
 EXIT_FINDINGS = 1
 EXIT_ERROR = 2
+
+
+def write_report(path: str | Path, data: str | bytes, project_root: Path | None) -> None:
+    """Write a command's output file (`_output_file.write_output`), or say why it could
+    not be written and exit 2."""
+    from agent_audit_kit._output_file import write_output
+
+    try:
+        write_output(Path(path), data, project_root)
+    except OSError as exc:
+        click.echo(f"Error: cannot write {path}: {exc.strerror or exc}", err=True)
+        sys.exit(EXIT_ERROR)
 
 
 def _to_list(value: str | list[str] | None) -> list[str] | None:
@@ -116,9 +133,11 @@ def _apply_config_defaults(
     baseline: str | None = None,
     sarif_suppressed: str | None = None,
     include_advisory: bool = False,
+    max_scan_time: int | None = None,
     *,
     given: Collection[str] | None = None,
     sources: dict[str, str] | None = None,
+    operator: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Merge config file defaults with CLI flags. CLI flags take priority.
 
@@ -149,9 +168,12 @@ def _apply_config_defaults(
     by `scan` parameter: `cli`, `file` or `default` (an org policy's clamp lines
     name who asked, `policy.merge.setting_sources`).
 
+    `operator` is the command-line switches an org policy the operator named turns
+    on (`policy.merge.operator_settings`); `config` never sets one, whatever it holds.
+
     Raises:
         ValueError: The config's `max-feed-age` is not a whole number of days,
-            0 or more, its `format` names no report (`SCAN_FORMATS`), its
+            0 or more, nor its `max-scan-time` one of seconds, its `format` names no report (`SCAN_FORMATS`), its
             `baseline` is not a path, its `sarif-suppressed`
             is not include or omit, or its `fail-on` is not one of
             `FAIL_ON_CHOICES` (`aak scan` prints it and exits 2).
@@ -163,7 +185,7 @@ def _apply_config_defaults(
         "owasp_report": owasp_report, "compliance": compliance, "verify_secrets": verify_secrets,
         "diff_base": diff_base, "llm_scan": llm_scan, "max_feed_age": max_feed_age,
         "fail_on_stale_feed": fail_on_stale_feed, "baseline": baseline, "sarif_suppressed": sarif_suppressed,
-        "include_advisory": include_advisory,
+        "include_advisory": include_advisory, "max_scan_time": max_scan_time,
     }
     merged: dict[str, Any] = {}
     for key in CONFIG_KEYS:
@@ -171,6 +193,12 @@ def _apply_config_defaults(
             continue
         value = cli[key.param]
         from_cli = not key.repo_settable or cli_set(key, value, given)
+        if key.policy_settable and not value:
+            by_policy = operator is not None and operator.get(key.name) is True
+            merged[key.param] = by_policy
+            if sources is not None:
+                sources[key.param] = "file" if by_policy else "default"
+            continue
         if sources is not None:
             sources[key.param] = "cli" if from_cli else "file" if config.get(key.name) is not None else "default"
         checked = _CHECKED.get(key.param)
@@ -320,6 +348,18 @@ def _max_feed_age(cli_value: int | None, config: dict[str, Any]) -> int:
     return value
 
 
+def _max_scan_time(cli_value: int | None, config: dict[str, Any]) -> int:
+    """`--max-scan-time`, else the config's `max-scan-time`, else
+    `DEFAULT_MAX_SCAN_TIME`, in seconds; 0 is no limit. The config's value is
+    checked as Click checks the option's."""
+    if cli_value is not None:
+        return cli_value
+    value = config.get("max-scan-time", DEFAULT_MAX_SCAN_TIME)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"max-scan-time in the config must be a whole number of seconds, 0 or more (got {value!r})")
+    return value
+
+
 def _baseline_value(cli_value: str | None, config: dict[str, Any]) -> str | None:
     """`--baseline`, else the config's `baseline`."""
     return cli_value or _config_baseline(config)
@@ -337,6 +377,7 @@ _CHECKED: dict[str, Callable[[Any, dict[str, Any]], Any]] = {
     "output_format": _output_format,
     "fail_on": _fail_on,
     "max_feed_age": _max_feed_age,
+    "max_scan_time": _max_scan_time,
     "sarif_suppressed": _sarif_suppressed,
     "baseline": _baseline_value,
     "fail_on_stale_feed": _stale_feed_gate,

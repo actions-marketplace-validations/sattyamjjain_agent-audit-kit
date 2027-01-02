@@ -59,6 +59,9 @@ Severity says what the setting does to a user today, not what the file intends.
 - A rule that alone fails most real files at low precision drops a level. AAK-HOOK-004 went to LOW
   after failing 121 of 159 real settings files
   ([why](../decisions/2026-10-15-hook-004-lowered-to-low.md)).
+- A missing safeguard that grants nothing by itself does not fail a default gate. AAK-TRUST-004 (allow
+  entries with no deny list) is MEDIUM, as AAK-TRUST-006 is on the same file
+  ([why](../decisions/2026-12-28-trust-004-no-deny-list-is-medium.md)).
 - A command a skill tells the agent to run is HIGH; one the client runs by itself is CRITICAL.
   AAK-SKILL-001 is HIGH, and CRITICAL for a command in Claude Code's dynamic context injection,
   which runs when the skill is invoked with no prompt
@@ -245,5 +248,9 @@ hand-coded version checks in `HAND_CODED_PINS`. Everything else is a detection r
 - Ask Sattyam before: changing a published rule's severity, taking a rule out of `HELD`, renaming a
   shipped id, or changing AAK-MCP-001 (a published report headline rests on it). AAK-MCP-001 counts
   a recognised credential header or an entry's own OAuth setup as a declared scheme
-  ([why](../decisions/2026-12-20-mcp-001-counts-an-entrys-own-oauth-setup.md)).
+  ([why](../decisions/2026-12-20-mcp-001-counts-an-entrys-own-oauth-setup.md)). It is INFO from the
+  config alone; `live/findings.raise_anonymous_no_auth` raises it to CRITICAL for a declaration that
+  `aak scan --live` listed with no credential sent, the one severity override outside `scanners/`
+  (`tests/test_findings_match_registry.py`). Nineteen out-of-scope CVE rows in `CHANGELOG.cves.md`
+  name it as the rule covering a reachable server, so that coverage is INFO without `--live`.
 - Changing a rule can move published benchmark numbers ([benchmarks-and-research](benchmarks-and-research.md)).

@@ -99,9 +99,11 @@ def test_rule_hits_extracted_from_crawler_entry(tmp_path: Path) -> None:
 
 
 def _card(slug: str = "a__b", state: str = "embargoed", **kw: object) -> object:
+    # Graded C by default: a D or F with no notice is published unnamed
+    # (`_withhold_names`), which the disclosure tests here are not about.
     base: dict[str, object] = dict(
-        slug=slug, name=slug.replace("__", "/"), repo_url="", grade="F", score=10,
-        critical=1, high=0, medium=0, low=0,
+        slug=slug, name=slug.replace("__", "/"), repo_url="", grade="C", score=75,
+        critical=1, high=0, medium=1, low=0,
         last_scanned="2026-10-05T00:00:00+00:00", disclosure_state=state,
     )
     base.update(kw)
@@ -370,3 +372,25 @@ def test_workflow_uses_the_ledger_on_every_deploy_path() -> None:
     push_paths = (wf.get("on") or wf.get(True))["push"]["paths"]
     assert "benchmarks/disclosure_ledger.json" in push_paths
     assert "benchmarks/index_builder.py" in push_paths
+
+
+def test_the_job_that_crawls_cannot_write_and_the_writer_runs_no_repo_code() -> None:
+    wf = yaml.safe_load(Path(".github/workflows/mcp-security-index.yml").read_text())
+    assert wf["permissions"] == {"contents": "read"}
+    jobs = wf["jobs"]
+    assert set(jobs) == {"snapshot", "publish", "report-failure"}
+    assert jobs["snapshot"]["permissions"] == {"contents": "read"}
+    assert jobs["publish"]["permissions"] == {"contents": "write"}
+    assert jobs["report-failure"]["permissions"] == {"issues": "write"}
+
+    checkout = next(s for s in jobs["snapshot"]["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+    assert checkout["with"]["persist-credentials"] is False
+    upload = next(s for s in jobs["snapshot"]["steps"] if s.get("uses", "").startswith("actions/upload-artifact@"))
+    assert upload["with"]["include-hidden-files"] is True, ".nojekyll would be dropped"
+
+    writer = jobs["publish"]["steps"]
+    assert [s["uses"].split("@")[0] for s in writer if "uses" in s] == ["actions/download-artifact"]
+    for step in writer:
+        assert not any(w in step.get("run", "") for w in ("python", "pip ", "mkdocs")), step["name"]
+    names = [s["name"] for s in writer]
+    assert names.index("Check the payload is whole") < names.index("Publish to gh-pages")

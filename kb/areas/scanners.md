@@ -1,6 +1,6 @@
 ---
 owners: [sattyamjjain]
-last_verified: 2026-12-12
+last_verified: 2026-12-28
 ---
 # Scanners
 
@@ -31,6 +31,15 @@ contract, the helpers, the peer imports, the five stand-down passes and the step
   (`test_no_scanner_calls_a_recursive_parser_directly` fails on it). A reader that does its own `stat()` reads
   through `read_text_refusing` and gets a `_STAT_THEN_READ` row in `tests/test_bounded_reads.py`.
 - A harness that calls a scanner's `scan()` directly sees no refusals. Wrap it in `collecting_refusals()`.
+- `aak scan` has a time budget (`--max-scan-time`, config `max-scan-time`, 1,800 s unless set, 0 for none),
+  counted from the first scanner. Once it is spent no scanner starts, and `read_bytes_capped` raises
+  `ScanTimeSpent` in the one running, which loses all its findings. Each is one INFO `AAK-INTERNAL-SCANNER-FAIL`
+  with `TimeBudget` evidence, so the scan is INCOMPLETE. `ScanTimeSpent` is a `BaseException` so that no
+  scanner's `except OSError` or `except Exception` reads it as one bad file. A scanner that reads with
+  `Path.read_text`, or spends its time between reads, runs past the budget until its next bounded read.
+  `run_scan` itself has no budget unless given one, so `aak score` and the other commands have none
+  ([why](../decisions/2026-12-25-scan-time-budget-per-scan.md)). The 1,800 s default is kept on purpose
+  ([why](../decisions/2026-12-25-scan-time-budget-default.md)).
 
 ### Caps and bounds
 
@@ -113,6 +122,30 @@ as a 0.8 percent CI overrun on an existing row. After any recursion fix, re-time
 a crash that stopped a scan early looked fast, and removing one exposed a 120 s quadratic walk. Run a stall
 repro through every registered scanner, not only the one named; siblings usually stall on the same file.
 
+## One parse per scan
+
+The scanners run one after another, and each reads every Python file again, so a project's files were each
+parsed and walked about 20 times. Inside `run_scan`'s scanner loop (`_helpers.sharing_parses`):
+
+- `parse_python` returns the tree it built before for the same source. The key is the source itself, text
+  and bytes apart, not the path: a file changed between two reads, or text a scanner built, never gets
+  another's tree. A refused or broken source is never kept.
+- The trees are kept in the order they are first parsed until their nodes reach `SHARED_TREE_MAX_NODES`
+  (1,000,000, about 250 MiB on 3.12), and then no more. It is not an LRU: every scanner reads every file in
+  the same order, so an LRU smaller than the project misses every time. A larger project saves on its first
+  files only ([why](../decisions/2026-12-25-one-parse-per-scan.md)). Past the budget each scanner parses
+  the rest itself, as before: the findings are the same and nothing reports it. The 1,000,000 default is
+  kept on purpose ([why](../decisions/2026-12-25-node-budget-default.md)).
+- A shared tree is never changed. `tests/test_shared_parses.py` runs every scanner over each Python fixture
+  tree and fails on a node one changes; the only attribute allowed is `_aak_chain_ends`, a memo of its own
+  subtree. A scanner that must change a tree copies it first.
+- Walk with `_helpers.walk_nodes`, never `ast.walk`: for a shared tree it returns the node list built once,
+  in `ast.walk`'s order. A test fails on `ast.walk` in a scanner.
+- A path below the root is `relative_posix(path, root)`, and `_parts_below` takes the same text path.
+  pathlib's `relative_to` cost about 100 microseconds a call under a deep root. The text path answers
+  only for two POSIX paths of one class and otherwise asks pathlib, and `tests/test_skip_dirs.py` holds it
+  to pathlib over every pair of spellings.
+
 ## Mutation checks
 
 The house habit, which Sattyam's orders and the lead's reviews both hold to: break each new guard one at a
@@ -129,9 +162,9 @@ The passes and their mechanics are in `agent_audit_kit/scanners/CLAUDE.md`. The 
   AAK-MALICIOUS-RELEASE-002 and AAK-KNOWN-VULN-003 on the same launch: one launch, one finding.
 - A feed finding stands down only where another rule's finding names the same CVE on the same line of the
   same file, at or above its severity. The engine compares findings; it does not use a list of pinned CVEs
-  ([why](../decisions/2026-12-18-low-pin-stands-down-floored-feed-finding.md)). A feed finding that names
+  ([why](../decisions/2026-12-25-feed-advisory-rated-low-reports-low.md)). A feed finding that names
   several advisories of one release loses each on those terms and is written again from the rest, read off
-  its `known_vulns.feed_group`, not its text ([why](../decisions/2026-12-25-one-feed-finding-per-release.md)). A MEDIUM feed finding whose advisories all score below 4.0 counts as LOW there. So a
+  its `known_vulns.feed_group`, not its text ([why](../decisions/2026-12-25-one-feed-finding-per-release.md)). A MEDIUM feed finding whose advisories all score below 4.0 counts as LOW there, and a feed finding on an advisory its source rates LOW is LOW. So a
   KEV-listed CRITICAL stands beside a HIGH pin on the same line; see [advisory-feeds](advisory-feeds.md).
 - AAK-SECRET-007 stands down for AAK-MCP-003 on the same server env literal
   ([why](../decisions/2026-12-09-secret-007-stands-down-for-mcp-003.md)).
@@ -141,6 +174,9 @@ The passes and their mechanics are in `agent_audit_kit/scanners/CLAUDE.md`. The 
   only coverers are held, so a hold never moves another rule's finding out of the gate
   ([why](../decisions/2026-12-20-a-held-rule-stands-no-gating-rule-down.md)).
 - The passes parse evidence text. Rewording a rule's evidence can stop a pass from matching.
+- The rules on what an MCP server does while it runs (`NOT_IN_TEST_FILES_RULES`) read no test or fixture file.
+  The secret and personal-data rules do, one severity lower: a real key pasted in a test is still a leak
+  ([why](../decisions/2026-12-26-server-behaviour-rules-skip-test-files.md)).
 
 ## Taint analysis
 
@@ -153,21 +189,37 @@ Swift has patterns only: no Swift grammar is both loadable and of known provenan
 - An AAK-TAINT-001 pattern finding (TypeScript, JavaScript or Rust, with or without the grammar) is HIGH, and
   a data-flow one CRITICAL. The TypeScript and JavaScript pattern arm skips a `child_process` call whose command
   and arguments are written out in full (`spawnSync("docker", ["info"])`)
-  ([why](../decisions/2026-12-25-taint-001-pattern-findings-report-high.md)).
+  ([why](../decisions/2026-12-25-taint-001-pattern-findings-report-high.md)), or are paths built from the
+  module's own location by `path`, `url` or `new URL`
+  ([why](../decisions/2026-12-25-ts-pattern-constant-paths-are-fixed.md)).
 - New-language arms do not gate a build until their precision is measured
   ([why](../decisions/2026-12-06-precision-bars-before-a-held-rule-gates.md)). The TypeScript and Rust data-flow
   arms gate, because they replaced regex arms that already gated
   ([why](../decisions/2026-12-06-ts-and-rust-data-flow-arms-gate.md)).
+- AAK-TAINT-001's Rust arm reads a shell's options as the TypeScript arm does, but keeps the readings the
+  TypeScript arm drops where the finding cannot be shown wrong: through `env`, a non-literal before `-c`, every
+  argument after a non-literal script, and the operands of a literal script unless it passes them only to data
+  commands ([why](../decisions/2026-12-26-rust-shell-reading-keeps-what-cannot-be-shown-wrong.md)).
 - A Rust `unsafe` block alone no longer fires AAK-TAINT-002
   ([why](../decisions/2026-12-06-drop-rust-unsafe-blanket-arm.md)).
 - AAK-TAINT-002's skip is straight-line; a path-sensitive version was rejected
   ([why](../decisions/2026-10-17-taint-002-straight-line-skip.md)).
+- AAK-TAINT-005 reads SQL a Python tool builds from its caller's text at MEDIUM, because it was
+  right in 5 of 8 on a fresh sample, under the 80% bar a gating finding needs
+  ([why](../decisions/2026-12-29-built-sql-reports-at-medium.md)). Do not raise it to HIGH or widen it (a
+  `PRAGMA`, a typed number, a query built in a variable, a name the tool looked up first) without a new one.
 - The `taint` extra's tree-sitter floor differs on Python 3.9
   ([why](../decisions/2026-12-07-taint-extra-tree-sitter-floors.md)). At each release cut, fresh installs are
   tested and the floor raised if a grammar fails to load.
 - AAK-MCP-HEADER-CLASS-001 follows state across files, beyond the call-only index its order asked for
   ([why](../decisions/2026-12-04-header-class-follows-state-across-files.md)).
 - Two workers editing the taint package at once keep engine changes additive, so their picks merge cleanly.
+- In the TypeScript pattern arm, `createServer` makes a file an MCP server only beside an SDK server import,
+  a registered tool or a `CallToolRequestSchema` handler; alone it is Node's
+  ([why](../decisions/2026-12-25-ts-pattern-gate-create-server-needs-mcp-marker.md)). The class name counts
+  alone only as `McpServer` or `MCPServer`, another case only beside those markers, and an import of SDK
+  2.x's `@modelcontextprotocol/server`, its HTTP middleware packages or `server-legacy` is one of them
+  ([why](../decisions/2026-12-25-ts-pattern-gate-sdk-2-packages-are-server-modules.md)).
 - The Python tool-entry shapes added in December (OpenAI Agents, Pydantic AI, ADK, LlamaIndex, DSPy) have
   fixtures but no real-sample precision number yet. That waits on Sattyam's verdict sheets.
 
@@ -218,6 +270,9 @@ Swift has patterns only: no Swift grammar is both loadable and of known provenan
   by a space or a hyphen (a `/proc/<pid>/stat` line), as an Aadhaar number; an Aadhaar number written
   there is missed, and the limitation says so
   ([why](../decisions/2026-12-25-aadhaar-not-read-inside-a-uuid-or-a-number-row.md)).
+- AAK-MCP-STDIO-CMD-INJ-001 and -002 read an environment variable as network input only in a file that
+  writes the environment from one of the rules' sources; a variable a deployment or CI job sets from a
+  request is missed, and both limitations say so ([why](../decisions/2026-12-25-an-env-var-is-not-network-input.md)).
 
 ## Reading client files the same way everywhere
 
@@ -231,6 +286,24 @@ table; see [machine-discovery](machine-discovery.md).
 
 Do not widen which `.md` instruction files a rule reads without measuring it first. It moves the published
 false-positive benchmark ([benchmarks-and-research](benchmarks-and-research.md)).
+
+A value is a reference only where its client resolves it. Gemini CLI resolves a bare `$NAME` as it does
+`${NAME}` in every string of its `settings.json` and a `gemini-extension.json`. So AAK-SECRET-007 and
+AAK-MCP-003 read a value that is wholly one `$NAME` as a reference there (`_mcp_dialects.bare_reference`).
+In other clients' files they do not, until that client's source shows it resolves one
+([why](../decisions/2026-12-25-gemini-bare-env-name-is-a-reference.md)).
+
+A key written as the fallback of a `${NAME:-default}` is a literal: Claude Code and Gemini CLI use it
+whenever `NAME` is unset, and it is in the file whichever client reads it. Both rules report such a
+default only when it reads as a key (`secret_exposure.key_fallback`: 16 characters or more of key
+characters, a letter and a digit, neither filler nor a placeholder), a higher bar than a literal's, so
+`${KEY:-changeme}` stays quiet ([why](../decisions/2026-12-25-a-key-in-an-env-fallback-is-a-literal.md)).
+
+Blank JS and TS comments with `_helpers.blank_js_comments`, never with a pair of regexes: a pair takes the
+`/*` inside `*/*` for an opener, and OpenCOOP's open listener went with the comment (CVE-2026-160567). Pass
+`squeeze=True` where a pattern looks a bounded number of characters ahead, or a long comment uses that reach
+up. The reader is for JS only: a Rust lifetime (`'a`) opens a string in it, so the scanners that read Rust,
+Go or `#` lines too keep their own.
 
 ## The self-scan
 

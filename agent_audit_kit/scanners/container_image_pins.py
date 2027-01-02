@@ -133,6 +133,15 @@ library, whose wheel holds no server, and npm's is another project's SDK.
 Archestra Platform, an MCP gateway and agent platform, ships as the Docker Hub image
 `archestra/platform`, tagged `X.Y.Z` by release with `-rc.N` and `-slim` builds; npm and
 PyPI have no `archestra`, and NVD's record names only the repository.
+Magpie, a gateway that serves many model plans and an MCP router to coding agents, ships
+as `ghcr.io/yetone/magpie`, tagged `0.1.N` by build. Coder, whose server connects to MCP
+servers, ships as `ghcr.io/coder/coder`, tagged `vX.Y.Z` by release; Docker Hub's
+`codercom/coder` has no tag in the affected range and is not read. SQLBot ships as the
+Docker Hub image `dataease/sqlbot`. The packages `magpie`, `coder` and `sqlbot` on npm and
+PyPI are other projects. Cloudpods' llm service, whose agents call MCP servers, ships as
+the Docker Hub image `yunion/llm` and as `registry.cn-beijing.aliyuncs.com/yunionio/llm`;
+npm and PyPI have no `cloudpods`. ARTEX, a penetration-testing agent that guards its shared
+browser's MCP tools, ships as `ghcr.io/baarai/artex` and as release archives.
 NetLicensing MCP is on PyPI
 too, and like obsidian-tc it has rows in both
 readers, here for `ghcr.io/labs64/netlicensing-mcp` and `labs64/netlicensing-mcp`.
@@ -206,7 +215,7 @@ import yaml
 from agent_audit_kit.discovery import is_mcp_server_config
 from agent_audit_kit.models import Finding
 
-from ._helpers import compose_yaml_all, kept_dirs, make_finding, read_text_capped, strip_jsonc
+from ._helpers import compose_yaml_all, kept_dirs, make_finding, read_text_capped, relative_posix, strip_jsonc
 
 _Ver = tuple[int, int, int]
 
@@ -1096,6 +1105,14 @@ _PINS: tuple[_ImagePin, ...] = (
         "AAK-MCP-JUPYTER-CVE-2026-137189-001", "Jupyter MCP Server", "datalayer/jupyter-mcp-server",
         (2, 1, 3), "below 2.1.3", "Fixed in 2.1.3.", ("CVE-2026-137189",),
     ),
+    # The same image for CVE-2026-160650 (the `connect_to_jupyter` tool). Docker Hub has 0.22.0,
+    # 0.22.1, the first with the tool, and every fixed release from 2.2.6. `latest` was the
+    # 2.3.2 digest on 2026-12-28.
+    _ImagePin(
+        "AAK-MCP-JUPYTER-CVE-2026-160650-001", "Jupyter MCP Server", "datalayer/jupyter-mcp-server",
+        (2, 2, 6), "from 0.22.1 below 2.2.6", "Fixed in 2.2.6.", ("CVE-2026-160650",),
+        introduced=(0, 22, 1),
+    ),
     # k8s-mcp-server (reza-gholizade, Go): the SSE server, the default mode, listens on
     # every interface with no credential (CVE-2026-130007). Read in main.go: v1.0.4 is
     # stdio only, v1.0.5 adds SSE, v1.0.25 calls `sse.Start(":" + port)` as it is, and
@@ -1606,11 +1623,14 @@ _PINS: tuple[_ImagePin, ...] = (
     # configured, a login was matched to the local account whose email or username the
     # identity provider names. Better Auth arrived in 0.12.1 and 1.3.2 matches only the stored
     # `ssoUserId`; Docker Hub holds both tags, each with its `-full` build, and `latest` and
-    # `latest-full` were the 1.3.13 builds on 2026-12-14.
+    # `latest-full` were the 1.3.13 builds on 2026-12-14. The two records that joined the npm
+    # row on 2026-12-31 start at 0.11.11 and 0.12.6, and Docker Hub holds both tags.
     _ImagePin(
         "AAK-MCP-MCPHUB-CVE-2026-150769-001", "MCPHub", "samanhappy/mcphub",
-        (1, 3, 2), "from 0.12.1 below 1.3.2", "Fixed in 1.3.2.",
-        ("CVE-2026-150769",), introduced=(0, 12, 1),
+        (1, 3, 2), "from 0.11.11 below 1.3.2", "Fixed in 1.3.2.",
+        ("CVE-2026-162655", "CVE-2026-150769", "CVE-2026-162657"), introduced=(0, 11, 11),
+        records=(("CVE-2026-162655", (0, 11, 11)), ("CVE-2026-150769", (0, 12, 1)),
+                 ("CVE-2026-162657", (0, 12, 6))),
     ),
     # --- 2026-12-08, held records (group b) ---
     # MCPJungle: CVE-2026-145359 (HIGH), POST /init has no authentication, so whoever reaches
@@ -1986,6 +2006,118 @@ _PINS: tuple[_ImagePin, ...] = (
         "AAK-PASTEGUARD-CVE-2026-86998-001", "PasteGuard", "ghcr.io/sgasser/pasteguard",
         (0, 9, 2), "below 0.9.2", "Fixed in 0.9.2.", ("CVE-2026-86998",),
     ),
+    # --- 2026-12-26: two image pins the 24 Dec batch kept out ---
+    # one-mcp (burugo/one-mcp, Docker Hub `buru2020/one-mcp`, the image its README runs): `GET
+    # /api/mcp_market/installed` sits behind the login check alone, so any self-registered
+    # account reads the stored MCP services with their API keys, bearer tokens and passwords
+    # (CVE-2026-159135, CVSS 3.1 6.5, VulnCheck: through 1.0.13). Read on GitHub: v0.1.25, the
+    # first image tag, and v1.0.13, the newest, register the route without the admin check and
+    # return each service whole, `DefaultEnvsJSON` and `HeadersJSON` included. The fix,
+    # 905de3f8 of 23 December, is in no release, and `latest` was the v1.0.13 digest on
+    # 2026-12-26, so the floor is the next patch and `latest` is reported.
+    _ImagePin(
+        "AAK-MCP-ONEMCP-CVE-2026-159135-001", "one-mcp", "buru2020/one-mcp",
+        (1, 0, 14), "up to and including v1.0.13", "No fixed release yet.",
+        ("CVE-2026-159135",), floating_affected=True,
+    ),
+    # Google Agent Mesh (google/agentmesh), its images on GHCR. Google's five records give
+    # v0.1.0-rc.9 through v0.2.0, fixed in v0.3.0, each in another component. Read in the
+    # source at v0.1.0-rc.10 (the first image tag), v0.1.0, v0.1.1, v0.2.0 and v0.3.0, by the
+    # packages each `cmd/` binary imports: the node runs the Envoy ext_authz and ext_proc
+    # server that trusts a client's `X-Mesh-Mcp-Tool` header (CVE-2026-158226) and reads MCP
+    # bodies with `InspectJSONRPCMCPBody` (158227), and is the sidecar of 158228; the router
+    # reads MCP bodies with it from v0.2.0 alone (158227); the control plane serves
+    # the STS token exchange (158229, 158230). The console calls none of them. `latest` and `main` were
+    # a build of main after v0.4.0, and `stable` v0.4.0, on 2026-12-26; the other tags are
+    # commit hashes, which read as no release.
+    _ImagePin(
+        "AAK-MCP-AGENTMESH-CVE-2026-158226-001", "Agent Mesh node",
+        "ghcr.io/google/agentmesh-node",
+        (0, 3, 0), "below v0.3.0", "Fixed in v0.3.0.",
+        ("CVE-2026-158226", "CVE-2026-158227", "CVE-2026-158228"),
+    ),
+    _ImagePin(
+        "AAK-MCP-AGENTMESH-CVE-2026-158226-001", "Agent Mesh router",
+        "ghcr.io/google/agentmesh-router",
+        (0, 3, 0), "from v0.2.0 below v0.3.0", "Fixed in v0.3.0.",
+        ("CVE-2026-158227",), introduced=(0, 2, 0),
+    ),
+    _ImagePin(
+        "AAK-MCP-AGENTMESH-CVE-2026-158226-001", "Agent Mesh control plane",
+        "ghcr.io/google/agentmesh-control-plane",
+        (0, 3, 0), "below v0.3.0", "Fixed in v0.3.0.",
+        ("CVE-2026-158229", "CVE-2026-158230"),
+    ),
+    # --- 2026-12-30: four images the watcher's records of 27 to 30 December name ---
+    # Magpie (yetone/magpie), a gateway that serves many model plans and an MCP router to
+    # coding agents. The router's `run_code` ran the Library's skills and saved scripts as new
+    # ones (`save_as`) without asking what the gateway key may do (CVE-2026-162057, CVSS 3.1
+    # 7.1, VulnCheck: 0.1.4629 below 0.1.7844). Read at the tags: `hub_code.go` has no
+    # `save_as` at v0.1.4628 and has it at v0.1.4629; d91d574a adds `hubSaveWhy` and
+    # `hubSkillsGiven`, in v0.1.7844 and not v0.1.7843. GHCR tags every build `0.1.N`, with
+    # `0.1`, `0`, `latest` and `edge` floating; the newest build was 0.1.8055 on 2026-12-30.
+    _ImagePin(
+        "AAK-MCP-MAGPIE-CVE-2026-162057-001", "Magpie", "ghcr.io/yetone/magpie",
+        (0, 1, 7844), "from 0.1.4629 below 0.1.7844", "Fixed in 0.1.7844.",
+        ("CVE-2026-162057",), introduced=(0, 1, 4629),
+    ),
+    # Coder (coder/coder): the guard on MCP OAuth2 discovery, `isBlockedMCPDiscoveryAddr()`,
+    # misses the NAT64, 6to4 and Teredo prefixes (CVE-2026-162053, CVSS 3.1 5.8, VulnCheck:
+    # 2.37.0 through 2.37.15). Read at the tags: `coderd/mcp_ssrf.go` arrives in v2.37.0 with
+    # the same prefix list as v2.37.15, the line's newest; d6b67e8e replaces it with the
+    # safedial library, in v2.38.0. GHCR tags releases `vX.Y.Z` and one per architecture, and
+    # has no v2.37.13; Docker Hub's `codercom/coder` has none of these.
+    _ImagePin(
+        "AAK-MCP-CODER-CVE-2026-162053-001", "Coder", "ghcr.io/coder/coder",
+        (2, 38, 0), "from v2.37.0 below v2.38.0", "Fixed in v2.38.0.",
+        ("CVE-2026-162053",), introduced=(2, 37, 0),
+    ),
+    # SQLBot (dataease/SQLBot): `POST /mcp/mcp_model_list` takes a workspace id and no token
+    # (CVE-2026-161588, CVSS 3.1 5.3, VulDB: 1.10.0 to 1.10.4). Read at the tags: the route
+    # arrives in v1.10.1; d5403090 asks for a token, after v1.10.4. The repository has no
+    # v1.10.5 tag, so the fix was read in the v1.10.5 image, pushed on 2026-12-29. PyPI's
+    # `sqlbot` is AnthusAI's, another project.
+    _ImagePin(
+        "AAK-MCP-SQLBOT-CVE-2026-161588-001", "SQLBot", "dataease/sqlbot",
+        (1, 10, 5), "from v1.10.1 below v1.10.5", "Fixed in v1.10.5.",
+        ("CVE-2026-161588",), introduced=(1, 10, 1),
+    ),
+    # Cloudpods' llm service (yunionio/cloudpods): an MCP agent takes any AI gateway key id,
+    # another user's included, and sends that key to the `llm_url` its creator chose
+    # (CVE-2026-162302, CVSS 3.1 5.3, VulnCheck: through 4.1.0-rc.4). Read at the tags:
+    # `aiproxy_virtual_key_id` is absent at v4.0.3 and present at v4.0.4; the fix, de409293 of
+    # 2026-12-28, is in no tag. Docker Hub's newest is v4.0.4, and the Aliyun registry the
+    # Makefile pushes to adds v4.0.5-rc and v4.1.0 builds. The floor is the next patch, so a
+    # fixed 4.0.5 is never reported.
+    _ImagePin(
+        "AAK-MCP-CLOUDPODS-CVE-2026-162302-001", "Cloudpods llm service", "yunion/llm",
+        (4, 0, 5), "v4.0.4", "No fixed release yet.",
+        ("CVE-2026-162302",), introduced=(4, 0, 4),
+    ),
+    _ImagePin(
+        "AAK-MCP-CLOUDPODS-CVE-2026-162302-001", "Cloudpods llm service",
+        "registry.cn-beijing.aliyuncs.com/yunionio/llm",
+        (4, 0, 5), "v4.0.4", "No fixed release yet.",
+        ("CVE-2026-162302",), introduced=(4, 0, 4),
+    ),
+    # --- 2026-12-31: ARTEX, left as a follow-up on 15 December ---
+    # ARTEX (BaaRai/ARTEX), a penetration-testing agent with an opt-in browser its operator
+    # shares, driven through Playwright's MCP server. Its guard on those tools checked only
+    # the URLs in a call, so a page under test could steer the agent into
+    # `browser_run_code_unsafe`, `browser_file_upload` or `browser_drop` (CVE-2026-162819), or
+    # into a `filename` that writes to the panel's disk and loads as code (CVE-2026-162826);
+    # both CVSS 3.1 9.3, VulnCheck: 0.7.2 below 0.7.3. Read at the tags:
+    # `sandboxCheckBrowserInput` in server/sharedbrowser_guard.go reads only URLs in v0.7.2;
+    # v0.7.3 adds `blockedSharedBrowserTool` and `rejectSharedBrowserFilesystemArgs`. The same
+    # guard follows redirects unchecked from 0.7.1 (CVE-2026-162831, 6.5), named here at 0.7.2
+    # alone: this module cannot lower a finding's severity, and 0.7.1 has that MEDIUM record
+    # only. GHCR holds 0.7.1, 0.7.2, 0.7.3, their `v` forms and `latest`, the 0.7.3 digest on
+    # 2026-12-31.
+    _ImagePin(
+        "AAK-MCP-ARTEX-CVE-2026-162819-001", "ARTEX", "ghcr.io/baarai/artex",
+        (0, 7, 3), "0.7.2", "Fixed in 0.7.3.",
+        ("CVE-2026-162819", "CVE-2026-162826", "CVE-2026-162831"), introduced=(0, 7, 2),
+    ),
 )
 
 _MAX_FILE_BYTES = 2_000_000
@@ -2185,7 +2317,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
             text = read_text_capped(path, _MAX_FILE_BYTES, errors="replace")
         except OSError:
             continue
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         scanned.add(rel)
         if kind == "json":
             # MCP clients read these as JSONC, so a reference inside a `//` or

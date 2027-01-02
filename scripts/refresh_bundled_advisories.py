@@ -30,7 +30,8 @@ What it does:
    named, which CVE batches picked by hand and `agent_lane` does not admit (MLflow,
    SurrealDB, lmdeploy, ...), so the rebuilt file covers everything the old one
    did. A package a CVE batch bundles by hand goes in that list too, or the next
-   refresh drops it (`tests/test_shipped_advisory_feed.py` fails first). It keeps
+   refresh drops it (`tests/test_shipped_advisory_feed.py` fails first). It keeps the
+   agent, MCP and LLM packages of `AGENT_PACKAGES`, whose names hold no token, and
    the packages `agent_audit_kit/data/repo_advisory_sources.json` lists as well
    (`REPO_LANE`), langgraph-checkpoint and open-webui among them, so that their OSV
    records are in the bundle to drop a repository advisory OSV carries. AAK's
@@ -62,6 +63,13 @@ What it does:
    package names its GHSA id or its CVE. LiteLLM published 27 advisories between 16
    and 18 Dec 2026 with no CVE id on any, which neither source above carried. Without
    a token it makes no call and keeps the list the file already has, and says so.
+   For an advisory with a CVE id whose ranges the feed starts at a release line it
+   infers (`advisory_feed.release_line_record`), it reads NVD's record of the CVE
+   (`nvd_feed.fetch_record`, one request each, paced as the NVD read is, with
+   `--nvd-days 0` too), and a lower start the record states for the repository wins
+   (`nvd_feed.repo_record_ranges`): n8n's CVE-2026-130167 starts its `< 3.2.2` range
+   at 2.49.0, where the inferred line was 3.0.0. On 2026-12-26 that was 65 of the 751
+   advisories the rows' repositories had published, all but one n8n's.
 5. Writes the file in the cached form (`entries`, `nvd`, `launch`, `repo_advisories`)
    that `advisory_feed.parse_feed` reads, one entry a line so a refresh reviews as a
    diff, with `generated_at`, a `source` naming the lane rule and the date, and
@@ -99,12 +107,12 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Callable, Iterable, Iterator, NamedTuple
+from typing import Any, Callable, Iterable, Iterator, Mapping, NamedTuple, Sequence
 
 # The checkout's own package, not whatever an editable install points at.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from agent_audit_kit import advisory_feed, malicious_feed, nvd_feed  # noqa: E402
-from agent_audit_kit.malicious_feed import canonical_name  # noqa: E402
+from agent_audit_kit.malicious_feed import Range, canonical_name  # noqa: E402
 
 Opener = Callable[..., Any]
 
@@ -143,8 +151,65 @@ EXTRA_PACKAGES = (
     ("PyPI", "prefab-ui"), ("npm", "open"), ("npm", "opencode-ai"), ("crates.io", "surrealdb"),
     ("Go", "github.com/diillson/chatcli"), ("npm", "@enclave-vm/core"), ("npm", "enclave-vm"),
     ("npm", "@opena2a/aim-sdk"), ("PyPI", "code-review-graph"), ("Packagist", "aimeos/aimeos"),
+    ("crates.io", "codewhale-tui"),
 )
+#: Agent, MCP and LLM packages whose names hold no lane token, by registry: agents and
+#: agent frameworks, MCP servers and SDKs, and the programs that serve or front a model.
+#: Found on 26 Dec 2026 in OSV's exports three ways: beside a package the lane admits in
+#: one advisory (Flowise's `flowise-components`), by an advisory text that speaks of MCP,
+#: agents or LLMs, and by a list of well-known names. Each had a live advisory the bundle
+#: left out. The stdio-to-SSE gateway `supergateway`, the Crush coding agent, the agent
+#: server `aegra-cli` and the coding-agent traffic logger `ccglass` came from CVE records
+#: that only NVD publishes, which a rebuild at `--nvd-days 0` does not read.
+#: A general tool with an MCP or chat mode (coder, kubeshark, glances), a vector
+#: store or a machine-learning library (chromadb, milvus, ray, bentoml) stays out: `aak
+#: update` reads those, and `BUNDLED_ADVISORY_MAX_BYTES` bounds what the wheel carries.
+AGENT_PACKAGES: dict[str, tuple[str, ...]] = {
+    "npm": (
+        "@boxlite-ai/boxlite", "@clawdbot/voice-call", "@cloudflare/workers-oauth-provider",
+        "@executeautomation/database-server", "@gitlawb/openclaude", "@grackle-ai/auth",
+        "@grackle-ai/plugin-core", "@kozou/api", "@kozou/core", "@lobehub/chat", "@lobehub/lobehub",
+        "@merill/lokka", "@n8n/task-runner", "@paperclipai/server", "@prompty/core", "@theia/ai-chat",
+        "@theia/ai-chat-ui", "@theia/ai-code-completion", "@theia/ai-core", "@theia/ai-editor", "@theia/ai-ide",
+        "@utcp/http", "ai", "automagik-genie", "browser-use", "ccglass", "clawdbot", "engramx", "flowise-components",
+        "flowise-embed", "flowise-ui", "hyperterse", "kozou", "langsmith", "mem0ai", "moltbot",
+        "n8n-nodes-base", "n8n-workflow", "obsidian-local-rest-api", "omniroute", "open-websearch",
+        "open-webui", "openclaude", "openlore", "paperclipai", "supergateway", "taskflow-ai",
+    ),
+    "PyPI": (
+        "aegra-cli", "ag2", "agentos-taskweaver", "agixt", "agno", "aider-chat", "arize-phoenix", "autogen", "backpropagate",
+        "banks", "boxlite", "browser-use", "cai-framework", "chainlit", "chuanhuchatgpt", "cognee", "composio",
+        "composio-core", "composio-julep", "crawl4ai", "crewai-tools", "dbgpt", "decepticon", "decepticon-core",
+        "decepticon-sdk", "dspy", "embedchain", "flexible-graphrag", "google-adk", "gpt-pilot", "gptcache",
+        "graphifyy", "graphiti-core", "guardrails-ai", "haystack-ai", "headroom-ai", "khoj", "langgraph",
+        "langroid", "langsmith", "lfx-docling", "lightrag-hku", "lollms", "mem0ai", "metagpt", "mlflow-skinny",
+        "ms-swift", "msmcp-azure", "openchatbi", "openhands-ai", "ouroboros-ai", "pandasai", "phantom-audio",
+        "plotai", "pptagent", "praisonai-platform", "pyspur", "smolagents", "terminal-controller",
+        "text-generation", "upsonic", "utcp-cli", "utcp-http", "vanna", "vibe-trading-ai", "xgrammar",
+        "xinference",
+    ),
+    "crates.io": (
+        "boxlite", "boxlite-cli", "mistralrs-server-core", "nono-cli", "rmcp", "rtk",
+    ),
+    "Go": (
+        "github.com/charmbracelet/crush", "github.com/eat-pray-ai/yutu", "github.com/envoyproxy/ai-gateway",
+        "github.com/getaxonflow/axonflow",
+        "github.com/googleapis/genai-toolbox", "github.com/k8sgpt-ai/k8sgpt",
+        "github.com/modelcontextprotocol/go-sdk", "github.com/modelcontextprotocol/registry",
+        "github.com/mudler/LocalAI", "github.com/obot-platform/obot", "github.com/pgEdge/pgedge-rag-server",
+        "github.com/QuantumNous/new-api", "github.com/stacklok/toolhive", "github.com/StacklokLabs/mkp",
+        "github.com/Tencent/WeKnora", "github.com/vshulcz/deja-vu", "github.com/zzet/gortex",
+    ),
+    "Maven": (
+        "org.apache.camel:camel-spring-ai-tools",
+    ),
+    "Packagist": (
+        "neuron-core/neuron-ai",
+    ),
+}
 _EXTRA = frozenset((ecosystem, canonical_name(ecosystem, name)) for ecosystem, name in EXTRA_PACKAGES)
+_AGENT = frozenset((ecosystem, canonical_name(ecosystem, name))
+                   for ecosystem, names in AGENT_PACKAGES.items() for name in names)
 #: The packages the reviewed rows of data/repo_advisory_sources.json name, which the lane keeps.
 _REPO_SOURCED = frozenset((row.ecosystem, canonical_name(row.ecosystem, row.name))
                           for row in advisory_feed.load_repo_sources())
@@ -221,6 +286,8 @@ def bundle_lane(ecosystem: str, name: str, ids: Iterable[str] = (),
     canonical = canonical_name(ecosystem, name)
     if (ecosystem, canonical) in _EXTRA:
         return "EXTRA_PACKAGES"
+    if (ecosystem, canonical) in _AGENT:
+        return "AGENT_PACKAGES"
     if any(ecosystem == e and canonical.startswith(scope) for e, scope in EXTRA_SCOPES):
         return "EXTRA_SCOPES"
     match = _lane_module().agent_lane(ecosystem, name)
@@ -294,14 +361,15 @@ class LaneCollector(advisory_feed.Collector):
 
 def bundled_layout(document: dict[str, Any]) -> bytes:
     """The bundled file's bytes: a top-level key a line, and each list entry on its
-    own line, so a release's refresh reads as a diff of added and removed advisories."""
+    own line, so a release's refresh reads as a diff of added and removed advisories.
+    An entry has no space between its fields: on 26 Dec 2026 those were 7% of the file."""
     lines = ["{"]
     items = list(document.items())
     for index, (key, value) in enumerate(items):
         comma = "," if index < len(items) - 1 else ""
         if isinstance(value, list) and value:
             lines.append(f"  {json.dumps(key)}: [")
-            lines.extend(f"    {json.dumps(item, ensure_ascii=False)}{',' if i < len(value) - 1 else ''}"
+            lines.extend(f"    {json.dumps(item, ensure_ascii=False, separators=(',', ':'))}{',' if i < len(value) - 1 else ''}"
                          for i, item in enumerate(value))
             lines.append(f"  ]{comma}")
         else:
@@ -340,15 +408,49 @@ def _next_page(link: object) -> str | None:
     return found.group(1) if parts.scheme == "https" and parts.netloc == "api.github.com" else None
 
 
+def nvd_record_ranges(
+    *, api_key: str | None = None, opener: Opener | None = None, sleep: Callable[[float], None] | None = None
+) -> Callable[[str, str], dict[str, list[Range]]]:
+    """A reader of the ranges NVD's record of a CVE states for a repository, by
+    ecosystem (`nvd_feed.fetch_record`, `nvd_feed.repo_record_ranges`), pausing between
+    two reads as NVD asks; nothing for a CVE NVD holds no record of.
+
+    Raises (from the reader):
+        RefreshError: NVD could not be read: an entry built without the record could
+            start a range too high and ship as complete.
+    """
+    reads = 0
+
+    def read(cve: str, repo: str) -> dict[str, list[Range]]:
+        nonlocal reads
+        if reads:
+            (sleep or nvd_feed._default_sleep)(nvd_feed._request_interval(api_key))
+        reads += 1
+        try:
+            record = nvd_feed.fetch_record(cve, api_key=api_key, opener=opener, sleep=sleep)
+        except nvd_feed.NvdUpdateError as exc:
+            raise RefreshError(f"NVD's record of {cve}: {exc}") from exc
+        return nvd_feed.repo_record_ranges(record, repo, advisory_feed.ADVISORY_ECOSYSTEMS) if record else {}
+
+    return read
+
+
 def fetch_repo_advisories(
-    sources: Iterable[advisory_feed.RepoSource], token: str, *, opener: Opener | None = None
+    sources: Iterable[advisory_feed.RepoSource],
+    token: str,
+    *,
+    opener: Opener | None = None,
+    record_ranges: Callable[[str, str], Mapping[str, Sequence[Range]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Every published advisory of each repository the rows name, converted to feed
-    entries for the packages the rows list (`advisory_feed.repo_advisory_entries`).
+    entries for the packages the rows list (`advisory_feed.repo_advisory_entries`), with
+    `record_ranges(cve, repo)` read for each advisory whose ranges start at a line the
+    feed infers (`advisory_feed.release_line_record`).
 
     Raises:
         RefreshError: A page could not be read or parsed, or a repository has more
             than `REPO_MAX_PAGES` pages: a bundle missing some would ship as complete.
+            `record_ranges` raises it too.
     """
     rows = tuple(sources)
     open_url = opener or urllib.request.urlopen
@@ -377,7 +479,9 @@ def fetch_repo_advisories(
             if not isinstance(page, list):
                 raise RefreshError(f"{repo}'s advisories: not a list")
             for advisory in page:
-                out.extend(advisory_feed.repo_advisory_entries(advisory, repo, rows))
+                cve = advisory_feed.release_line_record(advisory, repo, rows) if record_ranges else None
+                record = record_ranges(cve, repo) if record_ranges and cve else None
+                out.extend(advisory_feed.repo_advisory_entries(advisory, repo, rows, record))
             url = _next_page(link)
     return out
 
@@ -407,7 +511,8 @@ def _source(now: datetime, nvd_days: int, window: str, kept_nvd: bool, repo: str
         "package the scanner's pin tables name, the @modelcontextprotocol npm scope, the MCP SDKs' Maven groups, "
         "NuGet ids and Swift repository, Spring AI's Maven group and Semantic Kernel's NuGet ids (EXTRA_SCOPES), "
         "a package "
-        "earlier CVE batches bundled by hand (EXTRA_PACKAGES), or a package data/repo_advisory_sources.json lists; "
+        "earlier CVE batches bundled by hand (EXTRA_PACKAGES), an agent, MCP or LLM package whose "
+        "name holds no token (AGENT_PACKAGES), or a package data/repo_advisory_sources.json lists; "
         "and, for any package, every entry CISA's Known "
         "Exploited Vulnerabilities catalog lists (KEV)"
         + (f"; and {repo}" if repo else "")
@@ -454,7 +559,9 @@ def refresh_bundled(
     sources = advisory_feed.load_repo_sources(repo_sources)
     if github_token:
         say(f"Reading the security advisories of {len({row.repo for row in sources})} repositories on GitHub...")
-        collector.repo = fetch_repo_advisories(sources, github_token, opener=repo_opener)
+        collector.repo = fetch_repo_advisories(
+            sources, github_token, opener=repo_opener,
+            record_ranges=nvd_record_ranges(api_key=nvd_api_key, opener=nvd_opener))
         repo_note = (f"the security advisories the repositories of data/repo_advisory_sources.json published for "
                      f"the packages it lists, read from GitHub's REST API on {now:%Y-%m-%d}, where neither OSV nor "
                      "NVD names the advisory")

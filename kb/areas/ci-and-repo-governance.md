@@ -27,7 +27,9 @@ this page holds the rulings behind them and the traps.
 - No approving review is required (a sole maintainer cannot approve his own PR), and "require branches to be
   up to date" is off. A stale but green PR still merges, so check it against current `main` yourself.
 - CodeQL, the self-scan, link-check and fuzzing are not required checks. A red one does not block a merge, so
-  read them before merging.
+  read them before merging. Nor is SafeDep: its red on a CVE batch's fixtures, which pin vulnerable releases
+  on purpose, is accepted, and the fixtures stay as the pin reads them
+  ([why](../decisions/2026-12-26-safedep-red-on-pinned-fixtures-accepted.md)).
 - Even when Sattyam says "merge now", the ruleset makes the PR wait for its nine checks.
 
 ## The bots
@@ -137,6 +139,9 @@ Scorecard sat at 6.5 on 2026-12-05 and reached 7.7 to 7.8 by 10 Dec. Fuzzing and
   supports; they were dismissed ([why](../decisions/2026-12-10-dismiss-old-python-lock-alerts.md)).
 - `dependabot.yml` never proposes a ruff minor or major bump: a new ruff minor adds lint rules that turn CI red,
   so adopting one is a reviewed change with its fixes committed.
+- Dependabot leaves the floors in `pyproject.toml` and `requirements/*.in` alone
+  (`versioning-strategy: increase-if-necessary` on its pip and uv entries): a floor is
+  the oldest release a user may install, and some newer releases drop Python 3.9, which AAK supports.
 - Workflows hold no admin-scope token ([why](../decisions/2026-12-10-no-admin-tokens.md)).
 - Every action is pinned to a commit, permissions are read-only at the top, and a checkout drops its credential
   unless its job pushes ([why](../decisions/2026-11-14-workflow-hardening-from-aikido.md)).

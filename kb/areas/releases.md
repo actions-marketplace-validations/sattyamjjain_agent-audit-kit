@@ -1,6 +1,6 @@
 ---
 owners: [sattyamjjain]
-last_verified: 2026-12-22
+last_verified: 2026-12-31
 ---
 # Releases
 
@@ -17,8 +17,19 @@ the rulings behind them, who made them, and the traps. Related pages:
 [counts-and-generated-pages](counts-and-generated-pages.md) (the About text and count surfaces),
 [ci-and-repo-governance](ci-and-repo-governance.md) (merging, the `main` ruleset).
 
-## Where things stand (23 Dec 2026)
+## Where things stand (31 Dec 2026)
 
+- 0.7.19 goes out on 31 Dec out of band, on Sattyam's yes, under the KEV-or-CRITICAL case (below), for
+  ARTEX's CVE-2026-162819 and CVE-2026-162826. It also stops 0.7.18's false CRITICAL on the fixed
+  agent-infra 1.2.30 ([why](../decisions/2026-12-31-0719-early-for-a-false-critical.md)).
+- 0.7.18 went out on 30 Dec out of band, on Sattyam's yes, under the KEV-or-CRITICAL case (below), for
+  CVE-2026-82515 (`@pulumi/mcp-server`) and CVE-2026-81735 (two `@agent-infra` servers). The second
+  reaches users only as a rule ([why](../decisions/2026-12-30-0718-early-for-critical-cves.md)).
+- 0.7.17 went out on 28 Dec out of band, on Sattyam's yes, under the security-fix case (below). It
+  carries everything that was waiting for the January cut, the 1,800-second scan time limit included
+  ([why](../decisions/2026-12-28-0717-early-for-a-security-fix.md)).
+- A security fix, its version cut and its tag go out in one pull request on one day. Public text
+  states the behaviour that changed; the advisory describes the issue, and publishing it is Sattyam's.
 - 0.7.16 went out on 23 Dec out of band, on Sattyam's yes, under the KEV-or-CRITICAL and broken-scan
   cases (below), for #1592: 28 malicious npm lookalikes of the MCP package names that only the bundled
   list reports at CRITICAL, and false CRITICAL findings that failed `aak scan` on the current repomix
@@ -41,9 +52,14 @@ the rulings behind them, who made them, and the traps. Related pages:
   then reports ([why](../decisions/2026-12-08-standing-merge-and-patch-tag-ownership.md)). Before that,
   release tags needed his OK ([superseded](../decisions/2026-12-06-release-tags-need-owner-ok.md)).
   Since 19 Dec that covers the monthly cut and the three out-of-band cases below, nothing else.
-- Still Sattyam's: a minor release tag, moving a published tag, secrets and account setup, outside
-  submissions in his name, and the About text, which changes only on his yes
+- Still Sattyam's: a minor release tag, the rulesets, the immutable-releases setting, secrets and account
+  setup, outside submissions in his name, and the About text, which changes only on his yes
   ([why](../decisions/2026-12-11-about-edits-on-owner-yes.md)).
+- Publishing to PyPI waits for his own approval on GitHub since 28 Dec: he is the required reviewer on
+  the `pypi` environment. A release run that pauses there is waiting for him, not failing. No session
+  approves it or changes that setting ([why](../decisions/2026-12-28-pypi-publish-needs-owner-approval.md)), unless he
+  tells it to in its own chat, for that run, once the run is waiting, as he did for 0.7.18
+  ([why](../decisions/2026-12-30-0718-pypi-approval-submitted-by-the-session.md)).
 - The `distribution` approval (Homebrew, Scoop, winget) is his on each release. On 12 Dec he told the
   session to approve it, but that does not carry over: ask in one line each time. When a newer patch
   supersedes a release before its store jobs run, reject the older run's `distribution` deployment
@@ -83,6 +99,8 @@ Sattyam's ruling of 19 Dec 2026 ([why](../decisions/2026-12-19-monthly-release-c
 - Patch or minor follows `docs/trust/versioning.md`. A minor release is needed when a default changes, a
   deprecated surface is removed, a published contract gets a new major version, or users must act.
   Everything else is a patch.
+- One exception: `--max-scan-time`'s default ships in 0.7.17, a patch
+  ([why](../decisions/2026-12-27-hold-0717-time-limit-in-a-patch.md)).
 - 0.7.0 was a minor because `aak scan` began failing on CRITICAL by default
   ([why](../decisions/2026-12-07-cut-070-as-minor.md)).
 - A deprecated surface keeps working for two minor releases. The Action's `upload-sarif` input, the
@@ -164,7 +182,7 @@ Rules for the cut:
 
 ## Gates
 
-`docs/RELEASING.md` section 2 names all 21 jobs. What readers get wrong:
+`docs/RELEASING.md` section 2 names all 23 jobs. What readers get wrong:
 - Publishing waits on three gates: the tagged-commit suite (Python 3.9, 3.12 and 3.13 on `ubuntu-24.04`,
   since Ubuntu 26.04 has no 3.9), the CVE-response gate, and Bundled feeds fresh at tag. PyPI also waits
   for the whole build, so an image failure holds PyPI. The tagged-commit suite exists because until
@@ -179,9 +197,8 @@ Rules for the cut:
 - Trivy scans the image but sets no exit code, so it gates nothing (open question).
 - A job whose owner secret or account is missing skips green with a notice. A green leaf job does not
   prove it published: read the VS Code, MCP Registry, plugin mirror and store jobs' summaries.
-- Every job that needs `github-release` carries `!cancelled()` in its `if:`, and a test requires it. A
-  failed VS Code job once also skipped attaching the feed bundle.
-- The `pypi` environment has no protection rules, so nothing waits for a reviewer on PyPI (open question).
+- Every job that needs `github-release` or `publish-release` carries `!cancelled()` in its `if:`, and a test
+  requires it. A failed VS Code job once also skipped attaching the feed bundle.
 - Date-dependent tests can fail a later tag. 0.6.32 failed because two tests recomputed the CVE-latency
   figure with the run's date against a page built the day before; #1178 made them read the date the page
   records.
@@ -191,14 +208,29 @@ Rules for the cut:
   the main checkout's root: the walkers read its nested worktrees and the `benchmarks/data` crawl. A
   `git archive` copy fails the git-dependent tests by design.
 
-## When a tag publishes nothing
+## The draft, and the release lock
 
-- If a gate fails before anything publishes, fix it in a PR, then delete the tag and re-create it on the
-  fix's merge commit, as v0.7.2 was on 9 Dec
-  ([why](../decisions/2026-12-09-recreate-tag-that-published-nothing.md)).
-- If anything was published (PyPI, GHCR, a GitHub Release), never move the tag; cut the next patch.
-- Until 9 Dec no pushed tag was ever moved
-  ([superseded](../decisions/2026-11-10-failed-tag-cut-next-patch.md)). That is why 0.6.32 (kept by
+- The GitHub Release is a draft until `publish-release`, the last job that touches it. That job publishes
+  only when the draft holds exactly the files the jobs before it attached, by SHA-256
+  ([why](../decisions/2026-12-29-release-tags-locked.md)). Sattyam switches on GitHub's immutable releases
+  once that workflow is on `main`; until he has, a published release can still be changed.
+- A failed feed bundle or CI-templates job holds the GitHub Release back, because a locked release could never
+  gain the file. PyPI and the image are out by then. "Re-run failed jobs" finishes it.
+- A failed VS Code extension job does not hold it back, so a job that fails before packaging leaves that
+  release without its `.vsix` for good.
+- The setting covers only releases published after it is on. GitHub never frees the tag name of a locked
+  release, even when the release is deleted.
+
+## When a tag's run fails
+
+- No `v*` tag is moved or deleted; a ruleset with no bypass blocks both since 29 Dec
+  ([why](../decisions/2026-12-29-release-tags-locked.md)). Re-run the failed jobs, after disposing the
+  issues when the CVE gate failed. If a file has to change, cut the next patch, whether or not anything was
+  published.
+- Stale bundled feeds always mean the next patch: the gate reads the tagged commit, so a re-run fails again.
+- From 9 to 29 Dec a tag that had published nothing could be re-created, as v0.7.2 was on 9 Dec
+  ([superseded](../decisions/2026-12-09-recreate-tag-that-published-nothing.md)). Before that no pushed tag
+  was moved ([superseded](../decisions/2026-11-10-failed-tag-cut-next-patch.md)). That is why 0.6.32 (kept by
   Sattyam's 7 Nov order, [why](../decisions/2026-11-07-v0632-tag-not-moved.md)) and 0.6.33 (a 3.9 timing
   test failed twice) never reached PyPI. The CHANGELOG says so.
 - If PyPI still lacks the version an hour after the tag, stop and report. Do not tag again (10 Nov order).
@@ -258,7 +290,7 @@ list and a local asset-check script runs most of it. Why each part exists:
 
 | Channel | State on 25 Dec 2026 |
 |---|---|
-| PyPI | Trusted publishing with PEP 740 provenance. The `pypi` environment has no reviewers. |
+| PyPI | Trusted publishing with PEP 740 provenance. Sattyam is the `pypi` environment's required reviewer. |
 | GHCR image | amd64 and arm64, provenance and SBOM attestations from `build-and-attest.yml`. |
 | Binaries (six targets) | Since 0.7.0. Unsigned for 0.7.x ([why](../decisions/2026-12-10-binaries-stay-unsigned.md)); checksums and attestations instead. |
 | MCP Registry | Live since 0.7.0; the job publishes each release through OIDC. |
@@ -314,11 +346,13 @@ list and a local asset-check script runs most of it. Why each part exists:
 
 ## If you are changing this
 
-- `tests/test_releasing_doc.py` holds `docs/RELEASING.md` to `release.yml`'s 21 jobs. Change the
+- `tests/test_releasing_doc.py` holds `docs/RELEASING.md` to `release.yml`'s 23 jobs. Change the
   workflow and the doc in one PR.
 - After any change to `build-and-attest.yml`, the Dockerfile or `packaging/`, run the Release build dry
   run on the branch before the next tag. Re-lock `packaging/pyinstaller/requirements.txt` at each cut.
 - Keep `bundled-feeds`, `cve-response-gate` and `test` ahead of every publishing job.
+- A job that adds a release asset goes before `publish-release` and hands it the file's digest;
+  `tests/test_release_publish_order.py` fails otherwise.
 - A new owner-gated job must skip green with a notice; then check after each release that it published.
 - Needs Sattyam's yes: secrets, environment reviewers, the About, binary signing, outside submissions, a
-  minor version, any removal, and moving a published tag.
+  minor version, any removal, and a change to the tag ruleset or the immutable-releases setting.

@@ -15,7 +15,8 @@ import re
 from pathlib import Path
 
 from agent_audit_kit.models import Finding
-from agent_audit_kit.scanners._helpers import find_line_number, make_finding, in_skip_dir, read_text_refusing
+from agent_audit_kit.scanners._helpers import find_line_number, make_finding, in_skip_dir, read_text_refusing, relative_posix
+from agent_audit_kit.scanners._test_paths import is_test_path
 
 
 _SCAN_EXTS = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".go"}
@@ -47,9 +48,11 @@ _AUTH_IN_QUERY_RE = re.compile(
     re.IGNORECASE,
 )
 
-# AAK-MCP-015: user-controlled path to file open
+# AAK-MCP-015: user-controlled path to file open. Python's `Path` is matched by
+# its case. Through 0.7.16 the arm read `Path\s*\(` before the shared `\s*\(`,
+# so it needed two opening parentheses and matched no `Path` call.
 _RESOURCE_OPEN_RE = re.compile(
-    r"""\b(?:open|fs\.(?:readFile|readFileSync)|Path\s*\()\s*\(\s*(req|request|params|input|args|tool_input|path|file|user_\w+)\b""",
+    r"""\b(?:open|fs\.(?:readFile|readFileSync)|(?-i:Path))\s*\(\s*(req|request|params|input|args|tool_input|path|file|user_\w+)\b""",
     re.IGNORECASE,
 )
 # In JavaScript and TypeScript `path` and `file` are names, not inputs. Through
@@ -258,13 +261,15 @@ def _iter_source(project_root: Path) -> list[Path]:
 
 def _check_file(path: Path, project_root: Path) -> list[Finding]:
     findings: list[Finding] = []
+    if is_test_path(relative_posix(path, project_root)):   # a test file is not the server
+        return findings
     try:
         text = read_text_refusing(path, _MAX_FILE_BYTES, errors="replace")
     except OSError:
         return findings
     if not _MCP_SERVER_HINT.search(text):
         return findings
-    rel = path.relative_to(project_root).as_posix()
+    rel = relative_posix(path, project_root)
 
     if _CORS_WILDCARD_RE.search(text) and _CORS_CREDENTIALS_RE.search(text):
         findings.append(
@@ -367,7 +372,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     findings: list[Finding] = []
     scanned: set[str] = set()
     for path in _iter_source(project_root):
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         scanned.add(rel)
         findings.extend(_check_file(path, project_root))
     return findings, scanned

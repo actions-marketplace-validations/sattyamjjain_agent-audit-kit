@@ -24,7 +24,7 @@ from agent_audit_kit import __version__
 from agent_audit_kit.commands import _policy_scan, _suppress
 from agent_audit_kit.commands._help import SectionedCommand
 from agent_audit_kit.commands._live_options import live_options, live_settings
-from agent_audit_kit.commands._config_keys import SCAN_FORMATS, config_warnings, given_params
+from agent_audit_kit.commands._config_keys import DEFAULT_MAX_SCAN_TIME, SCAN_FORMATS, config_warnings, given_params
 from agent_audit_kit.commands._common import (
     DEFAULT_FAIL_ON,
     EXIT_ERROR,
@@ -36,6 +36,7 @@ from agent_audit_kit.commands._common import (
     _apply_config_defaults,
     _load_config,
     _to_list,
+    write_report,
 )
 from agent_audit_kit.engine import run_scan
 from agent_audit_kit.live.options import LiveOptions
@@ -43,7 +44,7 @@ from agent_audit_kit.malicious_feed import DEFAULT_MAX_FEED_AGE_DAYS, stale_feed
 from agent_audit_kit.models import Finding, ScanResult, Severity
 from agent_audit_kit.output.frameworks import COMPLIANCE_CHOICES
 from agent_audit_kit.output.notices import advisory_hidden_line, no_agent_surface_notice, policy_line
-from agent_audit_kit.policy.merge import layered_config
+from agent_audit_kit.policy.merge import layered_config, operator_settings
 from agent_audit_kit.rules import lookup
 from agent_audit_kit.sarif.fingerprints import LineCache
 
@@ -216,6 +217,19 @@ def _parse_extra_reports(values: tuple[str, ...]) -> tuple[tuple[str, str], ...]
         "run a notification, a NOTE for the copy bundled with this release and a WARNING for a "
         "cached copy or an unreadable feed. 0 turns the age test off (a feed of unknown age is "
         "still stale). `agent-audit-kit update` refreshes both."
+    ),
+)
+@click.option(
+    "--max-scan-time",
+    "max_scan_time",
+    type=click.IntRange(min=0),
+    default=None,
+    metavar="SECONDS",
+    help=(
+        f"Stop the scanners once SECONDS have passed (default {DEFAULT_MAX_SCAN_TIME}; 0: no limit). "
+        "No scanner starts after that, and one still running stops at its next file read; each is "
+        "reported as AAK-INTERNAL-SCANNER-FAIL with none of its findings, so the scan is INCOMPLETE "
+        "and exits 1 (see --allow-scanner-failure)."
     ),
 )
 @click.option(
@@ -470,6 +484,7 @@ def scan_cmd(
     fail_on: str | None,
     allow_scanner_failure: bool,
     max_feed_age: int | None,
+    max_scan_time: int | None,
     fail_on_stale_feed: bool,
     config_path: str | None,
     ci: bool,
@@ -581,6 +596,7 @@ def scan_cmd(
                 fail_on=fail_on,
                 allow_scanner_failure=allow_scanner_failure,
                 max_feed_age=max_feed_age,
+                max_scan_time=max_scan_time,
                 fail_on_stale_feed=fail_on_stale_feed,
                 config_path=config_path,
                 ci=ci,
@@ -733,6 +749,7 @@ def _run_scan(
     group_by: str = "auto",
     fingerprint_strategy: str = "auto",
     max_feed_age: int | None = None,
+    max_scan_time: int | None = None,
     fail_on_stale_feed: bool = False,
     probe_tls: bool = False,
     baseline: str | None = None,
@@ -809,12 +826,14 @@ def _run_scan(
         diff_base=diff_base,
         llm_scan=llm_scan,
         max_feed_age=max_feed_age,
+        max_scan_time=max_scan_time,
         fail_on_stale_feed=fail_on_stale_feed,
         baseline=baseline,
         sarif_suppressed=sarif_suppressed,
         include_advisory=include_advisory,
         given=given_params(click.get_current_context(silent=True)),
         sources=merged_from,
+        operator=operator_settings(policy_run.policy),
     )
     allow_scanner_failure = _policy_scan.clamp_settings(
         policy_run, config, merged, merged_from, allow_scanner_failure=allow_scanner_failure,
@@ -846,6 +865,7 @@ def _run_scan(
     diff_base = merged["diff_base"]
     llm_scan = merged["llm_scan"]
     max_feed_age = merged["max_feed_age"]
+    max_scan_time = merged["max_scan_time"]
     fail_on_stale_feed = merged["fail_on_stale_feed"]
     sarif_suppressed = merged["sarif_suppressed"]
     include_advisory = merged["include_advisory"]
@@ -890,6 +910,7 @@ def _run_scan(
             verbose_callback=verbose_cb,
             strict_loading=strict_loading,
             max_feed_age_days=max_feed_age,
+            time_budget=max_scan_time or None,
             scope="machine" if machine else "project",
             custom_rules=custom.rules,
             org_policy=policy_run.policy,
@@ -910,24 +931,33 @@ def _run_scan(
         nested_drop = _policy_scan.drop_filter(policy_run)
         if nested_drop is not None:
             live_found = [f for f in live_found if not nested_drop(f)]
+        _raise_anonymous_no_auth(result, live_report)
 
     # Diff-aware filtering
     if diff_base:
-        from agent_audit_kit.diff import filter_by_diff
+        from agent_audit_kit.commands import _config_change
+        from agent_audit_kit.diff import _changed_paths, filter_to_paths
 
-        filtered = filter_by_diff(result, project_root, diff_base)
-        # filter_by_diff hands back the same object when git could not list
-        # the changed files. That fallback reports everything, which is the
-        # safe direction, but silently it reads as "these are the findings in
-        # your change" when no diff was taken at all.
-        if filtered is result:
+        changed = _changed_paths(project_root, diff_base)
+        # None: git could not list the changed files. Reporting everything is
+        # the safe direction, but silently it reads as "these are the findings
+        # in your change" when no diff was taken at all.
+        if changed is None:
             click.echo(
                 f"Warning: --diff {diff_base}: git could not list the changed files "
                 "(not a git repository, or the ref does not resolve), so every "
                 "finding is reported.",
                 err=True,
             )
-        result = filtered
+        else:
+            result = filter_to_paths(result, changed)
+            accepted = merged["baseline"]
+            result.notices.extend(_config_change.notices(
+                project_root, diff_base, changed, config=config, config_path=config_path, tree=policy_run.tree,
+                from_cli={param for param, source in merged_from.items() if source == "cli"},
+                baseline=(project_root if merged["baseline_from_config"] else Path()) / accepted if accepted else None,
+                suppressions=not no_suppressions,
+            ))
 
     result.findings.extend(live_found)
     # A rule file the scan could not use: its rules did not run, so the run is INCOMPLETE.
@@ -949,9 +979,9 @@ def _run_scan(
     # what goes out). Placed and filtered like --verify-secrets and --llm-scan:
     # after --diff, and appended after the --rules, --exclude-rules and
     # ignore_paths filters, so only the formatters' severity floor applies. It
-    # has no config-file key, unlike --verify-secrets: .agent-audit-kit.yml can
-    # come with the repository being scanned, and the probe connects to hosts
-    # and ports that repository names.
+    # has no config-file key, as --verify-secrets and --llm-scan have none:
+    # .agent-audit-kit.yml can come with the repository being scanned, and the
+    # probe connects to hosts and ports that repository names.
     if probe_tls:
         from agent_audit_kit.pq_probe import probe_project
 
@@ -1103,17 +1133,17 @@ def _run_scan(
         output = render(output_format, result, report_ctx)
 
     if output_file:
-        Path(output_file).write_text(output, encoding="utf-8")
+        write_report(output_file, output, project_root)
         if verbose:
             click.echo(f"Report written to {output_file}", err=True)
     else:
         click.echo(output)
     for extra_format, extra_path in extra_reports:
-        Path(extra_path).write_text(render(extra_format, result, report_ctx), encoding="utf-8")
+        write_report(extra_path, render(extra_format, result, report_ctx), project_root)
         if verbose:
             click.echo(f"{extra_format} report written to {extra_path}", err=True)
     if airlock_policy_out:
-        _write_airlock_policy(Path(airlock_policy_out), result, severity, verbose=verbose)
+        _write_airlock_policy(Path(airlock_policy_out), result, severity, project_root, verbose=verbose)
 
     # A stale feed's NOTE or WARNING line is in the console report's footer. Any other
     # report, one written to a file, and --quiet carry none on the terminal (the
@@ -1153,7 +1183,7 @@ def _run_scan(
 
         body = render_markdown(result, project_root=project_root, min_severity=severity)
         if pr_summary_out:
-            Path(pr_summary_out).write_text(body, encoding="utf-8")
+            write_report(pr_summary_out, body, project_root)
             if verbose:
                 click.echo(f"pr-summary written to {pr_summary_out}", err=True)
         if step_summary:
@@ -1214,7 +1244,7 @@ def _run_scan(
         if failures:
             click.echo(
                 f"INCOMPLETE: {len(result.failed_scanners)} scanner(s) did not finish every file "
-                "(a crash or a refused file); the rules they own may be missing findings. "
+                "(a crash, a refused file or the time budget); the rules they own may be missing findings. "
                 "This scan cannot show a clean result.",
                 err=True,
             )
@@ -1238,7 +1268,8 @@ def _run_scan(
                 click.echo(f"  {f.evidence}", err=True)
         hint = "  Pass --allow-scanner-failure to exit 0 anyway"
         if failures:
-            hint += (". A refused file is named with the reason; please file a crash at "
+            hint += (". A refused file is named with the reason, and a scanner the time budget stopped "
+                     "says TimeBudget (--max-scan-time sets the budget); please file a crash at "
                      "https://github.com/sattyamjjain/agent-audit-kit/issues")
         click.echo(hint, err=True)
         sys.exit(exit_code)
@@ -1358,15 +1389,22 @@ def _check_airlock_target(
         )
 
 
-def _write_airlock_policy(target: Path, result: ScanResult, severity: Severity, *, verbose: bool) -> None:
+def _write_airlock_policy(
+    target: Path, result: ScanResult, severity: Severity, project_root: Path, *, verbose: bool,
+) -> None:
     """The starter agent-airlock policy from the findings the reports list
     (`output/airlock_policy.py`), written to a new file."""
+    from agent_audit_kit._output_file import OutputRefused, check_output
     from agent_audit_kit.output import airlock_policy
     from agent_audit_kit.output._common import reported
 
     text = airlock_policy.render(airlock_policy.build(reported(result, severity)), __version__)
     try:
+        check_output(target, project_root)  # `write_new` refuses a link, not a directory that leads out
         airlock_policy.write_new(target, text)
+    except OutputRefused as exc:
+        click.echo(f"Error: cannot write {target}: {exc}", err=True)
+        sys.exit(EXIT_ERROR)
     except FileExistsError:
         raise click.UsageError(f"{target} appeared during the scan; it was left as it is") from None
     if verbose:
@@ -1433,7 +1471,11 @@ def _run_live(
     for line in report.stderr_lines(live.verbose):
         click.echo(line, err=True)
     if live.out:
-        write_snapshot(report, live.out)
+        try:
+            write_snapshot(report, live.out, project_root)
+        except OSError as exc:
+            click.echo(f"Error: cannot write {live.out}: {exc.strerror or exc}", err=True)
+            sys.exit(EXIT_ERROR)
     found = live_findings.drop_static_duplicates(report.findings, static)
     if not machine and live_pin_count(project_root):
         compared = verify_live_pins(
@@ -1442,6 +1484,28 @@ def _run_live(
         found.extend(compared.findings)
     return report, live_findings.filtered(
         found, rules=rules, exclude_rules=exclude_rules, ignore_paths=ignore_paths, keep=INCOMPLETE_RULE_IDS,
+    )
+
+
+def _raise_anonymous_no_auth(result: ScanResult, report: LiveReport) -> None:
+    """AAK-MCP-001 to CRITICAL for each server `--live` listed with no credential sent.
+
+    In place on the static findings, before `--diff`, the suppressions and the
+    severity overrides, which then treat it as any CRITICAL finding. The
+    composition stand-down runs again on the raised list: in `run_scan` an INFO
+    AAK-MCP-001 covered no chain through its server, and a CRITICAL one does,
+    as it did when the rule was CRITICAL from the config alone.
+    """
+    from agent_audit_kit.engine import _drop_covered_composition_findings
+    from agent_audit_kit.live import findings as live_findings
+
+    raised_list, raised = live_findings.raise_anonymous_no_auth(result.findings, report.outcomes)
+    if not raised:
+        return
+    result.findings = _drop_covered_composition_findings(raised_list)
+    click.echo(
+        f"Live: AAK-MCP-001 raised to CRITICAL for {raised} server declaration(s) listed with no credential sent.",
+        err=True,
     )
 
 

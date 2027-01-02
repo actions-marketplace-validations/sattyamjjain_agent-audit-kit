@@ -32,6 +32,7 @@ from agent_audit_kit.rules.builtin import RULES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCANNERS = REPO_ROOT / "agent_audit_kit" / "scanners"
+LIVE = REPO_ROOT / "agent_audit_kit" / "live"
 FIXTURES = REPO_ROOT / "tests" / "fixtures"
 
 # Fields a scanner takes from the registry and never sets itself.
@@ -53,6 +54,10 @@ REGISTRY_FIELDS = (
 # A field that must differ from the registry goes through `dataclasses.replace`
 # on a `make_finding` result, and only severity has a reason to so far.
 SEVERITY_OVERRIDE_MODULES = {
+    "taint_analysis.py": (
+        "AAK-TAINT-005 is HIGH, the registry's level, for a caller's whole query and MEDIUM for a "
+        "parameter built into a statement, which missed the 80% precision bar on a fresh sample"
+    ),
     "git_config.py": (
         "AAK-GIT-CONFIG-EXEC-001 is CRITICAL in a nested repository or a git directory a "
         "gitdir: line names, which the tree planted, and HIGH in the project's own .git/config"
@@ -92,15 +97,16 @@ SEVERITY_OVERRIDE_MODULES = {
     "known_vulns.py": (
         "AAK-KNOWN-VULN-001 takes the severity of the advisory that decided it "
         "(CRITICAL, the registry's level, from CVSS 9.0, and for any advisory CISA's KEV "
-        "catalog lists), and INFO for a range "
+        "catalog lists), LOW for one its source rates LOW, and INFO for a range "
         "that admits affected and unaffected releases; AAK-KNOWN-VULN-003 takes the "
         "advisory's (CRITICAL for a KEV-listed one) when every release a launch can fetch is "
-        "affected, and is MEDIUM, the registry's level, otherwise"
+        "affected, and is MEDIUM, the registry's level, otherwise, LOW for an advisory rated LOW"
     ),
     "known_vulns_launch.py": (
         "AAK-KNOWN-VULN-002 takes the severity of the advisory that decided it "
         "(CRITICAL, the registry's level, from CVSS 9.0, and for any record CISA's KEV "
-        "catalog lists), and MEDIUM for a launch whose release could not be read"
+        "catalog lists), LOW for one its source rates LOW, and MEDIUM (LOW for that one) for "
+        "a launch whose release could not be read"
     ),
     "trust_boundary.py": (
         "AAK-TRUST-009 is HIGH for the user's own Codex config, read under "
@@ -183,10 +189,18 @@ SEVERITY_OVERRIDE_MODULES = {
         "--allow-unauthenticated and a reachable MCPJungle in development mode keep the registry's "
         "CRITICAL"
     ),
+    # Not a scanner: `aak scan --live` changes one static finding after the scan.
+    "live/findings.py": (
+        "AAK-MCP-001 is CRITICAL for a remote server `aak scan --live` listed with no credential "
+        "sent, and keeps the registry's INFO from the config alone, where a server that follows the "
+        "MCP authorization spec looks the same as an open one"
+    ),
 }
 SEVERITY_OVERRIDE_RULES = {
+    "AAK-TAINT-005": {Severity.MEDIUM},
     "AAK-GIT-CONFIG-EXEC-001": {Severity.CRITICAL},
     "AAK-IDE-TASK-001": {Severity.CRITICAL},
+    "AAK-MCP-001": {Severity.CRITICAL},
     "AAK-SKILL-001": {Severity.CRITICAL},
     "AAK-RUNTIME-ADV-001": {Severity.HIGH, Severity.MEDIUM, Severity.LOW},
     "AAK-RUNTIME-ADV-003": {Severity.HIGH, Severity.MEDIUM, Severity.LOW},
@@ -195,9 +209,9 @@ SEVERITY_OVERRIDE_RULES = {
     "AAK-DB-DEFAULT-CRED-001": {Severity.HIGH},
     "AAK-AUTH-PLACEHOLDER-KEY-001": {Severity.HIGH},
     "AAK-MCP-TOOLBOX-AUTHREQ-001": {Severity.HIGH},
-    "AAK-KNOWN-VULN-001": {Severity.HIGH, Severity.MEDIUM, Severity.INFO},
-    "AAK-KNOWN-VULN-002": {Severity.HIGH, Severity.MEDIUM},
-    "AAK-KNOWN-VULN-003": {Severity.CRITICAL, Severity.HIGH},
+    "AAK-KNOWN-VULN-001": {Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO},
+    "AAK-KNOWN-VULN-002": {Severity.HIGH, Severity.MEDIUM, Severity.LOW},
+    "AAK-KNOWN-VULN-003": {Severity.CRITICAL, Severity.HIGH, Severity.LOW},
     "AAK-AGENT-SERVER-NOAUTH-001": {Severity.MEDIUM},
     "AAK-TRUST-009": {Severity.HIGH},
     "AAK-CODEX-001": {Severity.MEDIUM},
@@ -277,7 +291,14 @@ FORMERLY_HAND_BUILT = {
 
 
 def _scanner_modules() -> list[Path]:
-    return sorted(p for p in SCANNERS.glob("*.py") if p.name != "_helpers.py")
+    """The scanners, then `live/`, whose findings come from `make_finding` too."""
+    scanners = sorted(p for p in SCANNERS.glob("*.py") if p.name != "_helpers.py")
+    return scanners + sorted(LIVE.glob("*.py"))
+
+
+def _module_key(path: Path) -> str:
+    """A module's key in SEVERITY_OVERRIDE_MODULES: a scanner by its name, the rest by folder too."""
+    return path.name if path.parent == SCANNERS else f"{path.parent.name}/{path.name}"
 
 
 def _is_finding_call(node: ast.Call) -> bool:
@@ -319,7 +340,7 @@ def test_registry_fields_are_overridden_only_where_listed() -> None:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and _is_dataclasses_replace(node):
                 fields = {k.arg for k in node.keywords if k.arg} & set(REGISTRY_FIELDS)
-                if fields and (fields != {"severity"} or path.name not in SEVERITY_OVERRIDE_MODULES):
+                if fields and (fields != {"severity"} or _module_key(path) not in SEVERITY_OVERRIDE_MODULES):
                     problems.append(f"{path.name}:{node.lineno} replaces {sorted(fields)}")
             elif isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]

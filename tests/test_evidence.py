@@ -148,7 +148,7 @@ def test_the_reports_are_the_commands_own(project: Path, tmp_path: Path) -> None
         doc = json.loads(members[name])
         assert doc["specVersion"] == "1.7" and doc["metadata"]["timestamp"] == "2025-12-06T05:46:40+00:00"
     assert json.loads(members["openvex.json"])["timestamp"] == "2025-12-06T05:46:40+00:00"
-    assert b"Controls met:" in members["frameworks/soc2.txt"]
+    assert b"Controls with no finding:" in members["frameworks/soc2.txt"]
 
 
 def test_two_runs_on_one_tree_are_byte_identical(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -319,7 +319,13 @@ def test_the_config_s_network_checks_are_not_run(project: Path, tmp_path: Path, 
     (project / ".agent-audit-kit.yml").write_text("custom-rules: rules/\nverify-secrets: true\n", encoding="utf-8")
     result = _create(str(project), "-o", str(tmp_path / "e.zip"))
     assert result.exit_code == 0
-    assert "verify-secrets in the config are not run" in result.output
+    assert "verify-secrets is ignored: only the command line sets it" in result.output
+    policy = tmp_path / "acme.yml"
+    policy.write_text("schemaVersion: policy-v1\nname: acme\ndefaults: {verify-secrets: true}\n", encoding="utf-8")
+    monkeypatch.setenv("AAK_ORG_POLICY", str(policy))
+    result = _create(str(project), "-o", str(tmp_path / "f.zip"))
+    assert result.exit_code == 0
+    assert "verify-secrets in the org policy are not run" in result.output
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")

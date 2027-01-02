@@ -20,6 +20,7 @@ from agent_audit_kit.commands._common import (
     _project_scan_args,
     _project_suppressions,
     _to_list,
+    write_report,
 )
 from agent_audit_kit.commands._help import START_HERE, SectionedGroup
 from agent_audit_kit.commands.bitbucket_insights import bitbucket_insights_cmd
@@ -259,7 +260,7 @@ def score_cmd(
         annotated = annotate_sarif(sarif, get_rule)
         text = json.dumps(annotated, indent=2)
         if output_file:
-            Path(output_file).write_text(text, encoding="utf-8")
+            write_report(output_file, text, target)
             click.echo(f"wrote {output_file}", err=True)
         else:
             click.echo(text)
@@ -299,7 +300,7 @@ def score_cmd(
         click.echo(
             click.style(
                 f"WARNING: {len(result.failed_scanners)} scanner(s) did not finish every "
-                "file during this scan (a crash or a refused file), so this grade is an "
+                "file during this scan (a crash, a refused file or the time budget), so this grade is an "
                 "upper bound, not a measurement.",
                 fg="red",
                 bold=True,
@@ -322,7 +323,7 @@ def score_cmd(
     if badge:
         svg = generate_badge(result.score or 0, result.grade or "F")
         if output_file:
-            Path(output_file).write_text(svg, encoding="utf-8")
+            write_report(output_file, svg, target)
             click.echo(f"Badge written to {output_file}")
         else:
             click.echo(svg)
@@ -437,7 +438,7 @@ def diff_cmd(
     out = diff_sarif(baseline, current)
     body = dump_sarif(out)
     if output_path:
-        Path(output_path).write_text(body, encoding="utf-8")
+        write_report(output_path, body, None)
     else:
         click.echo(body)
 
@@ -545,7 +546,7 @@ def suggest_cmd(
     sarif_text = Path(sarif_path).read_text(encoding="utf-8")
     body = sarif_to_markdown(sarif_text, pr_mode=pr_mode)
     if output_path:
-        Path(output_path).write_text(body, encoding="utf-8")
+        write_report(output_path, body, None)
     else:
         click.echo(body)
 
@@ -744,7 +745,11 @@ def export_rules_cmd(output_file: str) -> None:
     """Write a deterministic JSON bundle of every rule (for Sigstore signing)."""
     from agent_audit_kit.bundle import write_bundle
 
-    digest = write_bundle(Path(output_file))
+    try:
+        digest = write_bundle(Path(output_file))
+    except OSError as exc:
+        click.echo(f"Error: cannot write {output_file}: {exc.strerror or exc}", err=True)
+        sys.exit(EXIT_ERROR)
     click.echo(f"wrote {output_file}")
     click.echo(f"sha256={digest}")
 
@@ -825,7 +830,7 @@ def vex_cmd(path: str, vex_format: str, output_file: str | None) -> None:
     result = run_scan(project)
     payload = emit_openvex(project, result)
     if output_file:
-        Path(output_file).write_text(payload, encoding="utf-8")
+        write_report(output_file, payload, project)
         click.echo(f"VEX document written to {output_file}", err=True)
     else:
         click.echo(payload)
@@ -858,7 +863,7 @@ def vex_cmd(path: str, vex_format: str, output_file: str | None) -> None:
 def report_cmd(
     path: str, framework: str, report_format: str | None, output_file: str | None, include_advisory: bool,
 ) -> None:
-    """Produce an auditor-ready compliance report (EU AI Act Article 15 etc.).
+    """Produce a compliance report for your own review (EU AI Act Article 15 etc.).
 
     Without --output, the PDF (or, without reportlab and without --format, the text
     version, with a NOTE saying so) goes into the current directory; exits 2,
@@ -872,7 +877,7 @@ def report_cmd(
 
         text = render_text() if report_format == "text" else render_markdown()
         if output_file:
-            Path(output_file).write_text(text, encoding="utf-8")
+            write_report(output_file, text, None)
             click.echo(f"wrote {output_file}", err=True)
         else:
             click.echo(text)
@@ -924,7 +929,11 @@ def report_cmd(
             click.echo(advisory_hidden_line(result.advisory_hidden), err=True)
         if report_format != "text":
             if output_file:
-                ok, msg = emit_pdf(result, framework, Path(output_file))
+                try:
+                    ok, msg = emit_pdf(result, framework, Path(output_file), project)
+                except OSError as exc:
+                    click.echo(f"Cannot write the report: {exc.strerror or exc}.", err=True)
+                    sys.exit(EXIT_ERROR)
             else:
                 try:
                     # "." rather than the current directory's path, so the file is opened
@@ -941,7 +950,7 @@ def report_cmd(
         else:
             text = _text_report(result, framework)
             if output_file:
-                Path(output_file).write_text(text, encoding="utf-8")
+                write_report(output_file, text, project)
                 click.echo(f"wrote {output_file}", err=True)
             else:
                 click.echo(text)
@@ -976,7 +985,12 @@ def report_cmd(
 def coverage_cmd(
     source: str, fmt: str, output_file: str | None, fail_under: float | None
 ) -> None:
-    """Report AAK's coverage of external manifests (OX, Prisma AIRS)."""
+    """Report how many entries of two hand-made lists AAK's rules cover.
+
+    `ox` is a list of MCP disclosures from April 2026; `prisma-airs` is a list of
+    attack types. OX Security and Palo Alto Networks did not publish, review or
+    endorse either list.
+    """
     import json
 
     def _ox_row(e: dict) -> str:
@@ -994,11 +1008,11 @@ def coverage_cmd(
 
         entries = load_manifest("ox")
         summary = ox_summarize(entries)
-        label = "OX coverage"
+        label = "April 2026 MCP list"
         total_key = "total"
         item_renderer = _ox_row
         header = (
-            f"OX-disclosed CVE coverage: "
+            f"April 2026 MCP disclosures (AAK's own list): "
             f"{summary['covered']}/{summary[total_key]} "
             f"({summary['coverage_pct']}%)"
         )
@@ -1006,11 +1020,11 @@ def coverage_cmd(
         from agent_audit_kit.translators.prisma_airs import summarize as airs_summarize
 
         summary = airs_summarize()
-        label = "Prisma AIRS coverage"
+        label = "AI attack types list"
         total_key = "total_static"
         item_renderer = _airs_row
         header = (
-            f"Prisma AIRS coverage (static-relevant only): "
+            f"AI attack types (AAK's own list, static-relevant only): "
             f"{summary['covered']}/{summary[total_key]} "
             f"({summary['coverage_pct']}%)"
         )
@@ -1036,7 +1050,7 @@ def coverage_cmd(
         text = "\n".join(lines) + "\n"
 
     if output_file:
-        Path(output_file).write_text(text, encoding="utf-8")
+        write_report(output_file, text, None)
         click.echo(f"wrote {output_file}", err=True)
     else:
         click.echo(text)
@@ -1079,9 +1093,9 @@ def pipelock_import_cmd(
         click.echo(out_text)
         return
     if output_file:
-        # A path the user names is theirs, like `scan -o`, and is written as named.
+        # Like `scan -o`: checked inside the current directory, as named elsewhere.
         target = Path(output_file)
-        target.write_text(out_text, encoding="utf-8")
+        write_report(target, out_text, None)
     else:
         # The default target is whatever the current directory holds under this
         # name, which a cloned repository decides: `Path.write_text` followed a link

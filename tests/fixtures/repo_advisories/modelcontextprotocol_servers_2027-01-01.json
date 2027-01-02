@@ -1,0 +1,34 @@
+[
+ {
+  "ghsa_id": "GHSA-767g-jfjh-q6cm",
+  "cve_id": null,
+  "html_url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-767g-jfjh-q6cm",
+  "summary": "mcp-server-git leaks credentials in remote-helper URLs built via insteadOf concatenation or legacy remote files on promisor lazy-fetch errors",
+  "severity": "low",
+  "state": "published",
+  "published_at": "2027-01-01T21:53:43Z",
+  "updated_at": "2027-01-01T21:53:43Z",
+  "withdrawn_at": null,
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "mcp-server-git"
+    },
+    "vulnerable_version_range": "<= 2026.12.25",
+    "patched_versions": "2027.1.1",
+    "vulnerable_functions": []
+   }
+  ],
+  "cvss_severities": {
+   "cvss_v3": {
+    "vector_string": null,
+    "score": null
+   },
+   "cvss_v4": {
+    "vector_string": null,
+    "score": null
+   }
+  }
+ }
+]

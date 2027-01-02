@@ -59,11 +59,12 @@ from pathlib import Path
 
 from agent_audit_kit.models import Finding
 from agent_audit_kit.scanners._helpers import (
+    blank_js_comments,
     in_skip_dir,
     find_line_number,
     make_finding,
-    sub_up_to_last,
     read_text_refusing,
+    relative_posix,
 )
 
 # Reuse the generic rule's own predicates so the deferral below tracks it
@@ -73,15 +74,13 @@ from agent_audit_kit.scanners.mcp_http_noauth_server import (
     _BIND_ALL_RE,
     _HTTP_SERVER_RE,
     _WILDCARD_CORS_RE,
+    drop_host_sets,
 )
 
 _RULE_ID = "AAK-MCP-TRANSPORT-SESSION-UNAUTH-001"
 
 _JS_SUFFIXES = (".ts", ".tsx", ".js", ".mjs", ".cjs")
 _PY_SUFFIXES = (".py",)
-
-_TS_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
-_TS_LINE_COMMENT_RE = re.compile(r"//[^\n]*")
 
 # An MCP `/mcp` route, in either language family.
 _MCP_ROUTE_RE = re.compile(
@@ -177,7 +176,7 @@ _INBOUND_AUTH_RE = re.compile(
 
 
 def _strip_ts_comments(text: str) -> str:
-    return _TS_LINE_COMMENT_RE.sub(" ", sub_up_to_last(_TS_BLOCK_COMMENT_RE, " ", text, "*/"))
+    return blank_js_comments(text, squeeze=True)
 
 
 def _is_mcp_http_server(text: str) -> bool:
@@ -318,7 +317,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
             continue
 
         is_js = path.suffix in _JS_SUFFIXES
-        text = _strip_ts_comments(raw) if is_js else raw
+        text = drop_host_sets(_strip_ts_comments(raw)) if is_js else raw
 
         result = _classify(text, is_js=is_js)
         if result is None:
@@ -330,7 +329,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
             if bind == "explicit"
             else "calls .listen(port) with no host, which binds every interface"
         )
-        rel_path = path.relative_to(project_root).as_posix()
+        rel_path = relative_posix(path, project_root)
         scanned_files.add(rel_path)
         findings.append(make_finding(
             _RULE_ID,

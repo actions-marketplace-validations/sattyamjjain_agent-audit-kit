@@ -30,7 +30,15 @@ from agent_audit_kit.scanners._launchers import (
     pin_problem,
     py_spec,
 )
-from agent_audit_kit.scanners._mcp_dialects import CLIENT, McpFile, load
+from agent_audit_kit.scanners._mcp_dialects import (
+    CLIENT,
+    McpFile,
+    ServerMap,
+    bare_reference,
+    launch_spot,
+    load,
+)
+from agent_audit_kit.scanners.secret_exposure import fallback_evidence, key_fallback
 
 # Patterns for secret-like keys in MCP server env blocks. `AWS_` is not one: on the
 # real-configs study (benchmarks/neutral/real_configs/RESULTS.md) twelve of AAK-MCP-003's
@@ -495,10 +503,22 @@ _find_line_number = find_line_number
 _make_finding = make_finding
 
 
+def no_auth_evidence(server_name: str, server_cfg: dict[str, Any]) -> str:
+    """AAK-MCP-001's evidence for one server entry, as `_check_server` writes it.
+
+    `aak scan --live` builds the same text for each server it listed with no
+    credential sent and raises the static finding whose evidence matches
+    (`live.findings.raise_anonymous_no_auth`), so the two must never differ.
+    """
+    return f"Server '{server_name}' URL: {_as_str(server_cfg.get('url', ''))} — no authentication headers"
+
+
 def _check_server(
-    server_name: str, server_cfg: dict[str, Any], file_path: str
+    server_name: str, server_cfg: dict[str, Any], file_path: str, dialect: str | None = None
 ) -> list[tuple[Finding, str]]:
-    """One server's findings, each with the key its line is found by (see `placed`)."""
+    """One server's findings, each with the key its line is found by (see `placed`).
+    `dialect` is the file's (`McpFile.dialect`), which decides whether a bare `$NAME`
+    is a reference (`bare_reference`)."""
     findings: list[tuple[Finding, str]] = []
 
     # A field whose JSON type contradicts the MCP schema is reported by
@@ -530,11 +550,14 @@ def _check_server(
     # false, or Gemini CLI's `authProviderType`) declares a scheme too: it tells the
     # client the server takes OAuth, which the client runs when it connects. A fixed
     # credential header beside one is AAK-OAUTH-011's (ruling of 2026-12-20).
+    # The finding is INFO (the registry's level): a server that follows the MCP
+    # authorization spec has no credential in the config either. `aak scan --live`
+    # raises it to CRITICAL for a server it listed with no credential sent
+    # (`live.findings.raise_anonymous_no_auth`), matched by this evidence.
     if url and not is_loopback_url(url):
         if not _server_declares_auth(server_cfg.get("headers", {})) and not _sets_up_oauth(server_cfg):
             findings.append((_make_finding(
-                "AAK-MCP-001", file_path,
-                f"Server '{server_name}' URL: {url} — no authentication headers",
+                "AAK-MCP-001", file_path, no_auth_evidence(server_name, server_cfg),
             ), url))
 
     # AAK-MCP-002: Shell expansion in command. A VS Code variable is removed
@@ -554,9 +577,22 @@ def _check_server(
     if isinstance(env, dict):
         for key, value in env.items():
             if SECRET_KEY_PATTERNS.search(key) and isinstance(value, str):
-                # Allow variable references like ${VAR}, and literals that cannot
-                # be a credential (see _could_be_credential).
-                if not re.match(r"^\$\{.+\}$", value) and value and _could_be_credential(key, value):
+                # A `${NAME:-default}` whose default reads as a key (`key_fallback`, which
+                # AAK-SECRET-007 asks too) puts the key in the file.
+                fallback = key_fallback(value)
+                if fallback is not None:
+                    if _could_be_credential(key, fallback[1]):
+                        findings.append((_make_finding(
+                            "AAK-MCP-003", file_path, fallback_evidence(server_name, key),
+                        ), key))
+                    continue
+                # Allow variable references like ${VAR}, a bare $VAR where the client
+                # resolves one (Gemini CLI), and literals that cannot be a credential
+                # (see _could_be_credential).
+                if (
+                    not re.match(r"^\$\{.+\}$", value) and value and not bare_reference(value, dialect)
+                    and _could_be_credential(key, value)
+                ):
                     findings.append((_make_finding(
                         "AAK-MCP-003", file_path,
                         f"Server '{server_name}' env.{key} = (hardcoded value)",
@@ -683,11 +719,13 @@ def _config_findings(config: McpFile, rel_path: str) -> list[Finding]:
     """
     findings: list[Finding] = []
     unplaced: list[tuple[Finding, object, str | None]] = []
+    own: list[tuple[Finding, tuple[str, ...]]] = []
     # Once per file: the host-level test reads the whole document, and Claude Code's
     # `~/.claude.json` holds a map per project.
     host_attested = _host_has_attestation(config.data)
     for smap in config.maps:
         servers = smap.servers
+        first = len(unplaced)
         host = smap.role == CLIENT
         # AAK-MCP-004: Excessive server count, per map.
         if host and len(servers) > 10:
@@ -701,7 +739,7 @@ def _config_findings(config: McpFile, rel_path: str) -> list[Finding]:
             if isinstance(server_cfg, dict):
                 name = str(server_name)
                 unplaced.extend((f, key, name) for f, key in _check_malformed_fields(name, server_cfg, rel_path))
-                unplaced.extend((f, key, name) for f, key in _check_server(name, server_cfg, rel_path))
+                unplaced.extend((f, key, name) for f, key in _check_server(name, server_cfg, rel_path, config.dialect))
         # AAK-OAUTH-011: per map, since another entry at the same URL can show the OAuth setup.
         unplaced.extend(_check_static_key_with_oauth(servers, rel_path))
 
@@ -710,10 +748,68 @@ def _config_findings(config: McpFile, rel_path: str) -> list[Finding]:
         # Reference: Metere 2026, arXiv:2605.24248 — Attested Tool-Server Admission.
         if host and not host_attested:
             unplaced.extend((f, key, key[1:-1]) for f, key in _check_attestation(None, servers, rel_path))
+        own.extend(_own_fields(unplaced[first:], smap))
     # Every finding's line in one pass over the file, not one search of it per finding
-    # or per map: Claude Code's `~/.claude.json` holds a map per project.
+    # or per map: Claude Code's `~/.claude.json` holds a map per project. Then a second
+    # pass moves each `_OWN_FIELD_RULES` finding to its own server's field.
     findings.extend(config.place(unplaced))
+    config.place_own_fields(own)
     return findings
+
+
+#: The rules whose finding takes the line of its own server's field
+#: (`McpFile.place_own_fields`), by the field each is found at (`_own_spot`).
+#: AAK-MCP-001 is not among them yet: it keeps the first line naming the URL.
+_OWN_FIELD_RULES = {
+    "AAK-MCP-002": "command", "AAK-MCP-003": "env", "AAK-MCP-005": "command",
+    "AAK-MCP-006": "program", "AAK-MCP-007": "launch", "AAK-MCP-008": "key",
+    "AAK-MCP-009": "value", "AAK-MCP-010": "arg", "AAK-MCP-CONFIG-MALFORMED-001": "key",
+    "AAK-OAUTH-011": "header", "AAK-MCP-ATTEST-001": "server",
+}
+
+
+def _own_spot(field: str, key: str, name: str, server: dict[str, Any], map_key: str) -> tuple[str, ...] | None:
+    """The spot (`_helpers.server_field_offsets`) of a finding of server `name` that
+    `_check_server` placed by `key`: the command it names or holds (AAK-MCP-002, -005,
+    -006), the argument or command a launched spec was read from (-007), a field's own
+    key (-008, CONFIG-MALFORMED-001, quoted for the latter), the URL (-009), the
+    argument (-010), the header (OAUTH-011, quoted), the server's own key
+    (ATTEST-001), or the variable and the value it holds (-003). None when the server
+    does not hold it as the text would, so the finding keeps the line it has."""
+    command = _as_str(server.get("command"))
+    if field == "command":
+        return ("command", name, key)
+    if field == "program":
+        return ("command", name, command) if command else None
+    if field == "launch":
+        return launch_spot(name, server, key)
+    if field in ("key", "header"):
+        return (field, name, key[1:-1] if key.startswith('"') else key)
+    if field in ("value", "arg"):
+        return (field, name, key)
+    if field == "server":
+        return ("server", map_key, name)
+    env = server.get("env")
+    value = env.get(key) if isinstance(env, dict) else None
+    return ("env", name, key, value) if isinstance(value, str) else None
+
+
+def _own_fields(
+    items: list[tuple[Finding, object, str | None]], smap: ServerMap,
+) -> list[tuple[Finding, tuple[str, ...]]]:
+    """The spot of each `_OWN_FIELD_RULES` finding among one map's `items` (`_own_spot`)."""
+    out: list[tuple[Finding, tuple[str, ...]]] = []
+    for finding, key, name in items:
+        field = _OWN_FIELD_RULES.get(finding.rule_id)
+        if field is None or name is None or not isinstance(key, str):
+            continue
+        server = smap.servers.get(name)
+        if not isinstance(server, dict):
+            continue
+        spot = _own_spot(field, key, name, server, smap.map_key)
+        if spot is not None:
+            out.append((finding, spot))
+    return out
 
 
 def scan(

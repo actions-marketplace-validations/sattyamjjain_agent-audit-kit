@@ -23,8 +23,8 @@ Related pages: [scan and outputs](scan-and-outputs.md) (where these findings joi
   scanned repo's `.agent-audit-kit.yml` ([why](../decisions/2026-12-06-scanned-repo-cannot-choose-output-or-network.md)).
   A repo under scan must not make CI connect to hosts it chose, or write where it chose. `--probe-tls`,
   the `--live` options and `output` follow this.
-- `verify-secrets` and `llm-scan` predate that ruling and are still config keys in
-  `commands/_config_keys.py`. Whether they become command-line only is an open owner call.
+- `verify-secrets` and `llm-scan` follow it too, with one more way in: the `defaults` of an org policy
+  the operator names ([why](../decisions/2026-12-28-scanned-repo-cannot-turn-on-verify-secrets-or-llm-scan.md)).
 - The 6 Dec completeness research put runtime gateways, hosted dashboards and red teaming in an
   out-of-scope register: a static read cannot judge them, and they break the offline, no-SaaS stance.
   `--live` is the one bounded exception, because 6 of 11 head-on open-source scanners enumerate live
@@ -64,6 +64,12 @@ Behaviour to keep:
   exits 2 when a pinned server was not listed.
 - A server that could not be listed is AAK-LIVE-002, one of `INCOMPLETE_RULE_IDS`, so the scan exits
   1 as incomplete rather than reading clean.
+- AAK-MCP-001 is raised from INFO to CRITICAL for each declaration (config file, server name, URL)
+  of a server `--live` listed over Streamable HTTP with no config header sent, no `${NAME}` in the URL
+  and nothing evidence redaction masks in it. A 401 or 403, a failure or a skip leaves it INFO. The
+  raise runs after the live findings are filtered, then the composition stand-down runs again, so a
+  raised server stands its chains down as a static CRITICAL did. A user config's server is never
+  contacted, so it stays INFO.
 - The server's `instructions` are recorded (an optional key in `live-v1` output, #81).
 - Limitation: a daemon that calls `setsid` leaves the process group and is not stopped. The Windows
   stop paths (`taskkill`, `tasklist`) first ran on the 0.7.0 release's Windows CI leg.

@@ -3,7 +3,7 @@
 Fires AAK-INDIA-PII-001..006 — Aadhaar, PAN, UPI, IFSC, Indian phone
 numbers, and Indian vehicle registration. Paired with the
 `--framework india-dpdp` compliance report to give Indian customers
-DPDP Act 2023 §8(4) "reasonable security safeguards" evidence.
+DPDP Act 2023 §8(5) "reasonable security safeguards" evidence.
 
 Patterns use the canonical structures; false-positive risk is low because
 each identifier has specific length + checksum / prefix semantics that
@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Iterator
 
 from agent_audit_kit.models import Finding
-from agent_audit_kit.scanners._helpers import make_finding, in_skip_dir, line_at, read_text_refusing
+from agent_audit_kit.scanners._helpers import make_finding, in_skip_dir, line_at, read_text_refusing, relative_posix
 
 
 _SCAN_EXTS = {
@@ -227,16 +227,24 @@ def _masked(value: str) -> str:
     return f"{value[:3]}****{value[-1]}"
 
 
+def _masked_handle(handle: str) -> str:
+    """The first three characters of a UPI handle, fewer of a short one: at least half
+    is masked. A handle of three characters or fewer used to be shown whole."""
+    return f"{handle[:min(3, len(handle) // 2)]}***"
+
+
 def _check_file(path: Path, project_root: Path) -> list[Finding]:
     unplaced: list[tuple[Finding, int]] = []
     try:
         text = read_text_refusing(path, _MAX_FILE_BYTES, errors="replace")
     except OSError:
         return []
-    rel = path.relative_to(project_root).as_posix()
+    rel = relative_posix(path, project_root)
 
     for m, digits_only in _aadhaar_matches(text):
-        masked = f"{digits_only[:4]}****{digits_only[-4:]}"
+        # Masked as UIDAI masks it, the last four digits alone. With the first four
+        # shown too and the checksum known, 1,000 numbers were left to try.
+        masked = f"XXXXXXXX{digits_only[-4:]}"
         unplaced.append((
             make_finding(
                 "AAK-INDIA-PII-001",
@@ -257,11 +265,12 @@ def _check_file(path: Path, project_root: Path) -> list[Finding]:
         ))
 
     for m in _upi_matches(text):
+        handle, psp = m.group(0).split("@")
         unplaced.append((
             make_finding(
                 "AAK-INDIA-PII-003",
                 rel,
-                f"UPI ID detected: {m.group(0).split('@')[0][:3]}***@{m.group(0).split('@')[1]}",
+                f"UPI ID detected: {_masked_handle(handle)}@{psp}",
             ),
             m.start(),
         ))
@@ -309,7 +318,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     findings: list[Finding] = []
     scanned: set[str] = set()
     for path in _iter_source(project_root):
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         scanned.add(rel)
         findings.extend(_check_file(path, project_root))
     return findings, scanned

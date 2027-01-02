@@ -46,6 +46,7 @@ __all__ = [
     "ConfigKey",
     "DEFAULT_AFTER_CONFIG",
     "DEFAULT_FAIL_ON",
+    "DEFAULT_MAX_SCAN_TIME",
     "FAIL_ON_CHOICES",
     "KINDS",
     "SARIF_SUPPRESSED_CHOICES",
@@ -59,6 +60,7 @@ __all__ = [
     "given_params",
     "nested_config_warnings",
     "nested_keys",
+    "policy_keys",
     "WHERE",
 ]
 
@@ -78,6 +80,13 @@ FAIL_ON_CHOICES = ["critical", "high", "medium", "low", "none"]
 DEFAULT_FAIL_ON = "critical"
 
 SARIF_SUPPRESSED_CHOICES = ("include", "omit")
+
+# How many seconds `aak scan` lets its scanners run when neither
+# `--max-scan-time` nor the config's `max-scan-time` says (0: no limit). Set well
+# above the slowest scan measured: the largest project in the adoption set, about
+# 2,700 Python files, scanned in PLACEHOLDER on a loaded laptop, so only a project
+# far larger, or a stalled scanner, meets it (`engine.run_scan(time_budget=...)`).
+DEFAULT_MAX_SCAN_TIME = 1800
 SEVERITY_CHOICES: tuple[str, ...] = ("critical", "high", "medium", "low", "info")
 #: `aak scan --format` and the config's `format`: every report `output.FORMATTERS` writes.
 SCAN_FORMATS: tuple[str, ...] = tuple(FORMATTERS)
@@ -116,6 +125,10 @@ class ConfigKey:
             (`every rule`, `stdout`).
         where: One of `WHERE`: whether a nested config (one in a subdirectory of
             the scanned project, `config_tree`) may set it for the files below it.
+        policy_settable: For a command-line-only switch, whether the `defaults` of
+            an org policy the operator names (`--org-policy`, `AAK_ORG_POLICY`)
+            may turn it on (`policy.merge.operator_settings`). A policy the
+            repository's own `extends` names may not.
     """
 
     name: str
@@ -130,6 +143,7 @@ class ConfigKey:
     value: str = ""
     default_doc: str = ""
     where: str = "root"
+    policy_settable: bool = False
 
     @property
     def flag(self) -> str:
@@ -144,8 +158,11 @@ def _accepts(name: str, since: str, what: str) -> ConfigKey:
     )
 
 
-def _cli_only(name: str, param: str, kind: str, since: str, why: str, default: object = None) -> ConfigKey:
-    return ConfigKey(name, param, kind, default=default, repo_settable=False, since=since, doc=why)
+def _cli_only(
+    name: str, param: str, kind: str, since: str, why: str, default: object = None, *, policy_settable: bool = False,
+) -> ConfigKey:
+    return ConfigKey(name, param, kind, default=default, repo_settable=False, since=since, doc=why,
+                     policy_settable=policy_settable)
 
 
 _LIVE_PART = "Part of `--live`, which has no key"
@@ -179,15 +196,14 @@ CONFIG_KEYS: tuple[ConfigKey, ...] = (
     ConfigKey("compliance", "compliance", "choice", tuple(COMPLIANCE_CHOICES), since="0.2.0",
               value="framework name (as `--compliance` takes it)",
               doc="Print a compliance report instead of the findings"),
-    ConfigKey("verify-secrets", "verify_secrets", "bool", default=False, since="0.2.0",
-              doc="Check whether detected keys are live (network)"),
     ConfigKey("diff", "diff_base", "str", since="0.2.0", value="git ref",
               doc="Report only findings in files changed since the ref"),
-    ConfigKey("llm-scan", "llm_scan", "bool", default=False, since="0.2.0",
-              doc="Ask a model about tool metadata (network unless the model is local)"),
     ConfigKey("max-feed-age", "max_feed_age", "int", default=_MAX_FEED_AGE_DAYS, floor=True, since="0.6.37",
               value="whole number of days, 0 or more",
               doc="When the malicious-release and advisory feeds count as stale"),
+    ConfigKey("max-scan-time", "max_scan_time", "int", default=DEFAULT_MAX_SCAN_TIME, since="0.7.17",
+              value="whole number of seconds, 0 or more",
+              doc="Stop the scanners after this many seconds and report the scan INCOMPLETE (0: no limit)"),
     ConfigKey("fail-on-stale-feed", "fail_on_stale_feed", "bool", default=False, floor=True, since="0.6.37",
               value="`true`", doc="Exit 2 after the report when a feed is stale"),
     ConfigKey("waivers", None, "list", floor=True, since=UNRELEASED, value="list of waivers", where="any",
@@ -245,6 +261,14 @@ CONFIG_KEYS: tuple[ConfigKey, ...] = (
     _cli_only("output", "output_file", "str", "0.2.0",
               "A scanned repository must not choose where `aak scan` writes a file. The config's `output` was "
               "read before 0.7.0"),
+    _cli_only("verify-secrets", "verify_secrets", "bool", "0.2.0",
+              "It sends each key found in the scanned files to the service that issued it. An org policy the "
+              "operator names (`--org-policy`, `AAK_ORG_POLICY`) may turn it on in its `defaults`. The config's "
+              "`verify-secrets` was read through 0.7.17", default=False, policy_settable=True),
+    _cli_only("llm-scan", "llm_scan", "bool", "0.2.0",
+              "It sends tool descriptions and skill text to a model. An org policy the operator names "
+              "(`--org-policy`, `AAK_ORG_POLICY`) may turn it on in its `defaults`. The config's `llm-scan` was "
+              "read through 0.7.17", default=False, policy_settable=True),
     _cli_only("probe-tls", "probe_tls", "bool", "0.6.39", "It connects to hosts and ports the repository names",
               default=False),
     _cli_only("live", "live", "bool", UNRELEASED,
@@ -303,6 +327,11 @@ def file_keys() -> tuple[str, ...]:
     return tuple(k.name for k in CONFIG_KEYS if k.repo_settable and "." not in k.name)
 
 
+def policy_keys() -> tuple[str, ...]:
+    """The command-line switches an operator's org policy may turn on in its `defaults`."""
+    return tuple(k.name for k in CONFIG_KEYS if k.policy_settable)
+
+
 def given_params(ctx: Any) -> frozenset[str] | None:
     """The parameters the command line (or a prompt or an environment default)
     set in `ctx`, from Click's parameter source; None without a context."""
@@ -322,7 +351,7 @@ def given_params(ctx: Any) -> frozenset[str] | None:
 
 #: Keys whose `scan` option declares no default, so the merge can tell a value from
 #: the file apart from the built-in default, which it applies last.
-DEFAULT_AFTER_CONFIG = frozenset({"fail-on", "max-feed-age", "sarif-suppressed"})
+DEFAULT_AFTER_CONFIG = frozenset({"fail-on", "max-feed-age", "max-scan-time", "sarif-suppressed"})
 
 
 def click_default(key: ConfigKey) -> object:

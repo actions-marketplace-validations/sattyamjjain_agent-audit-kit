@@ -51,8 +51,9 @@ commit, text that is not a version, or a two-part tag whose line holds affected
 and fixed releases.
 
 One finding per file and advisory: at the record's severity on the first launch
-whose release is in the range, saying how many more are; else MEDIUM on the first
-launch whose release could not be read, naming the range and the fixed release.
+whose release is in the range, saying how many more are; else MEDIUM (LOW for an
+advisory rated LOW, `advisory_feed.Advisory.level`) on the first launch whose
+release could not be read, naming the range and the fixed release.
 A record CISA's Known Exploited Vulnerabilities catalog lists is CRITICAL on a
 launch in its range, whatever its score, and names CISA's dates; a launch whose
 release could not be read stays MEDIUM and names them too.
@@ -84,19 +85,20 @@ from agent_audit_kit.models import Finding, Severity
 
 from ._helpers import (
     iter_mcp_servers, kept_dirs, linear_find, loads_jsonc, make_finding, placed, read_text_capped, shown_path,
+    relative_posix,
 )
 from ._mcp_dialects import McpFile
 from ._mcp_dialects import load as load_mcp_config
 from ._launchers import basename, image_reference, shell_tokens
 from .container_image_pins import _COMMENT_RE, _TAG_RE, _helm_refs, _kind
-from .known_vulns import _feed_note, _fix
+from .known_vulns import _feed_note, _fix, at_most_medium
 
 RULE = "AAK-KNOWN-VULN-002"
 #: Files over this many bytes are not read, as `container_image_pins` reads them.
 MAX_FILE_BYTES = 2_000_000
 #: How much of a launch a finding quotes.
 _SHOWN = 160
-_LEVEL = {"CRITICAL": Severity.CRITICAL, "HIGH": Severity.HIGH, "MEDIUM": Severity.MEDIUM}
+_LEVEL = {"CRITICAL": Severity.CRITICAL, "HIGH": Severity.HIGH, "MEDIUM": Severity.MEDIUM, "LOW": Severity.LOW}
 _RUNNERS = frozenset({"docker", "podman", "nerdctl"})
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "cmd", "powershell", "pwsh"})
 _SHELL_FLAGS = frozenset({"-c", "/c", "/k", "-command"})
@@ -553,7 +555,7 @@ def _decide(rel: str, name: str, feed: AdvisoryFeed, entry: LaunchAdvisory,
         evidence = (f"`{_quote(launch.shown)}` in {name} launches {advisory.name}, but {why}, so its version could "
                     f"not be read: {advisory.label()} lists {_range_text(advisory)} as affected{fixed}"
                     f"{_feed_note(feed, advisory)}")
-        return _finding(rel, evidence, launch.line, "MEDIUM"), launch
+        return _finding(rel, evidence, launch.line, at_most_medium(advisory.level)), launch
     return None
 
 
@@ -649,7 +651,7 @@ def scan(
         text = _read(path)
         if text is None:
             continue
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         scanned.add(rel)
         lowered = text.lower()
         if not any(linear_find(lowered, needle) >= 0 for needle in sorted(index.needles)):

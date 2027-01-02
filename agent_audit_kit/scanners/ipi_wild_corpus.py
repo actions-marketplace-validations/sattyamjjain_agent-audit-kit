@@ -1,7 +1,7 @@
 """AAK-IPI-WILD-CORPUS-001 — wild IPI payloads in checked-in templates.
 
-10 payload regexes from the 2026-04-24 Help Net Security + Infosec
-Magazine catalogue (`agent_audit_kit/data/ipi_wild_payloads_2026_04.json`).
+Ten regexes AAK wrote after the 2026-04-24 Help Net Security and Infosecurity
+Magazine reports (`agent_audit_kit/data/ipi_wild_payloads_2026_04.json`).
 Refresh with `aak corpus update --ipi`.
 
 Fires when source/config files (.md, .txt, .yml, .yaml, .json, .py
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from agent_audit_kit.models import Finding
 
-from ._helpers import CONFIG_MAX_BYTES, in_skip_dir, loads_json, make_finding, read_text_capped
+from ._helpers import CONFIG_MAX_BYTES, in_skip_dir, loads_json, make_finding, read_text_capped, relative_posix
 
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -61,7 +61,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
             text = read_text_capped(path, CONFIG_MAX_BYTES, errors="replace")
         except OSError:
             continue
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         already_fired: set[str] = set()
         for entry, pat in compiled:
             pid = entry.get("id", "<unknown>")

@@ -1,0 +1,162 @@
+[
+ {
+  "ghsa_id": "GHSA-m5vp-q3xq-jp2r",
+  "cve_id": null,
+  "html_url": "https://github.com/vercel/eve/security/advisories/GHSA-m5vp-q3xq-jp2r",
+  "summary": "Unauthenticated workflow invocation in eve",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2027-01-01T18:03:17Z",
+  "updated_at": "2027-01-01T18:03:17Z",
+  "withdrawn_at": null,
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "npm",
+     "name": "eve"
+    },
+    "vulnerable_version_range": ">= 0.11.9, < 1.34.0",
+    "patched_versions": "1.34.0",
+    "vulnerable_functions": []
+   }
+  ],
+  "cvss_severities": {
+   "cvss_v3": {
+    "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+    "score": 7.5
+   },
+   "cvss_v4": {
+    "vector_string": null,
+    "score": null
+   }
+  }
+ },
+ {
+  "ghsa_id": "GHSA-gcff-c5fw-v576",
+  "cve_id": null,
+  "html_url": "https://github.com/vercel/eve/security/advisories/GHSA-gcff-c5fw-v576",
+  "summary": "Path traversal in eve framework adapter proxies",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2027-01-01T18:03:20Z",
+  "updated_at": "2027-01-01T18:03:20Z",
+  "withdrawn_at": null,
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "npm",
+     "name": "eve"
+    },
+    "vulnerable_version_range": ">= 0.11.0, < 1.34.0",
+    "patched_versions": "1.34.0",
+    "vulnerable_functions": []
+   }
+  ],
+  "cvss_severities": {
+   "cvss_v3": {
+    "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+    "score": 5.3
+   },
+   "cvss_v4": {
+    "vector_string": null,
+    "score": null
+   }
+  }
+ },
+ {
+  "ghsa_id": "GHSA-7pxx-66m4-vx7f",
+  "cve_id": null,
+  "html_url": "https://github.com/vercel/eve/security/advisories/GHSA-7pxx-66m4-vx7f",
+  "summary": "Command argument injection in the eve Git extension",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2027-01-01T18:03:21Z",
+  "updated_at": "2027-01-01T18:03:21Z",
+  "withdrawn_at": null,
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "npm",
+     "name": "eve"
+    },
+    "vulnerable_version_range": ">= 0.66.0, < 1.34.0",
+    "patched_versions": "1.34.0",
+    "vulnerable_functions": []
+   }
+  ],
+  "cvss_severities": {
+   "cvss_v3": {
+    "vector_string": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:N",
+    "score": 6.8
+   },
+   "cvss_v4": {
+    "vector_string": null,
+    "score": null
+   }
+  }
+ },
+ {
+  "ghsa_id": "GHSA-p6jp-67cr-m7rg",
+  "cve_id": null,
+  "html_url": "https://github.com/vercel/eve/security/advisories/GHSA-p6jp-67cr-m7rg",
+  "summary": "Excessive repository and network access after GitHub checkout in eve",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2027-01-01T18:03:22Z",
+  "updated_at": "2027-01-01T18:03:22Z",
+  "withdrawn_at": null,
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "npm",
+     "name": "eve"
+    },
+    "vulnerable_version_range": ">= 0.11.0, < 1.34.0",
+    "patched_versions": "1.34.0",
+    "vulnerable_functions": []
+   }
+  ],
+  "cvss_severities": {
+   "cvss_v3": {
+    "vector_string": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:N",
+    "score": 6.8
+   },
+   "cvss_v4": {
+    "vector_string": null,
+    "score": null
+   }
+  }
+ },
+ {
+  "ghsa_id": "GHSA-m5mm-pvjp-746j",
+  "cve_id": null,
+  "html_url": "https://github.com/vercel/eve/security/advisories/GHSA-m5mm-pvjp-746j",
+  "summary": "Remote code execution in eve",
+  "severity": "critical",
+  "state": "published",
+  "published_at": "2027-01-01T18:03:18Z",
+  "updated_at": "2027-01-01T18:03:18Z",
+  "withdrawn_at": null,
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "npm",
+     "name": "eve"
+    },
+    "vulnerable_version_range": ">= 0.11.9, < 1.11.0",
+    "patched_versions": "1.11.0",
+    "vulnerable_functions": []
+   }
+  ],
+  "cvss_severities": {
+   "cvss_v3": {
+    "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "score": 9.8
+   },
+   "cvss_v4": {
+    "vector_string": null,
+    "score": null
+   }
+  }
+ }
+]

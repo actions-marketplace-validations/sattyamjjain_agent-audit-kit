@@ -61,8 +61,9 @@ pins no release, with no version, a tag (`@latest`) or a range, once per launch,
 naming every advisory of the package whose affected releases it admits, read as
 AAK-MALICIOUS-RELEASE-002 reads a launch. An advisory counts at its own severity
 when every release the launch can fetch is affected (the advisory names no end,
-or a range admits only affected releases), and at MEDIUM otherwise: the release
-that runs is the one the launcher picks, which the config does not say. A launch
+or a range admits only affected releases), and at MEDIUM otherwise, LOW for an
+advisory rated LOW: the release that runs is the one the launcher picks, which
+the config does not say. A launch
 pinned to one release stays -001's. A `dnx` launch of a NuGet package is read
 the same way: `Pkg@1.2.3`, `--version 1.2.3` or `[1.2.3]` pins one release, and
 a NuGet range or floating version (`1.*`, `[1.0,2.0)`) is not read, so it counts
@@ -77,8 +78,10 @@ omniauth's from 2.0.0.pre.rc1 takes 2.0.0.rc1 and a Composer 2.7.1-pl sits above
 A finding names the advisory,
 its CVE ids, the release and the fix, and carries the advisory's severity (the
 highest of them, for a finding naming several, below):
-CRITICAL from CVSS 9.0, HIGH from 7.0, MEDIUM otherwise (see
-`advisory_feed.record_severity`), INFO for a range. An advisory CISA's Known
+CRITICAL from CVSS 9.0, HIGH from 7.0, MEDIUM from 4.0, LOW below that or when
+GitHub or NVD rates it LOW (`advisory_feed.Advisory.level`; through 0.7.16 the
+feed's MEDIUM floor reported those at MEDIUM), MEDIUM for an advisory with no
+score or rating, INFO for a range. An advisory CISA's Known
 Exploited Vulnerabilities catalog lists (`advisory_feed`, "Known exploited") is
 CRITICAL whatever its score, and its label names the day CISA added it and the
 due date. On 0.7.3 a vite 8.3.6 lockfile gave no vite finding, offline or after
@@ -137,7 +140,7 @@ from agent_audit_kit.malicious_feed import canonical_name, version_order
 from agent_audit_kit.models import Finding, Severity
 
 from ._dependency_pins import read_text
-from ._helpers import MCP_SERVER_KEYS, loads_json, make_finding, refuse, shown_path
+from ._helpers import MCP_SERVER_KEYS, loads_json, make_finding, refuse, relative_posix, shown_path
 from ._launcher_caches import npx_cached, resolved, uv_cached
 from ._launchers import is_registry_spec, launch_head
 from ._ecosystem_deps import entries, read_limit, verb
@@ -174,7 +177,14 @@ _UNNAMED_RE = re.compile(r"; and \d+ more\. ")
 # The rating that ends each advisory's label (`advisory_feed.Advisory.label`): the
 # CVSS 3.x score in group 1, or a rating with no score, which matches with group 1 empty.
 _RATING_RE = re.compile(r"CVSS 3\.x (\d+\.\d)(?=[);])|(?:GitHub|NVD) rates it [A-Z]+|\bunscored\b")
-_LEVEL = {"CRITICAL": Severity.CRITICAL, "HIGH": Severity.HIGH, "MEDIUM": Severity.MEDIUM, "INFO": Severity.INFO}
+_LEVEL = {"CRITICAL": Severity.CRITICAL, "HIGH": Severity.HIGH, "MEDIUM": Severity.MEDIUM, "LOW": Severity.LOW,
+          "INFO": Severity.INFO}
+
+
+def at_most_medium(level: str) -> str:
+    """MEDIUM, the level of a finding that cannot say which release runs, unless the
+    advisory's own level is lower: a LOW advisory is never raised to MEDIUM."""
+    return "LOW" if level == "LOW" else "MEDIUM"
 
 
 def evidence_cves(evidence: str) -> frozenset[str]:
@@ -202,7 +212,10 @@ def evidence_ids(evidence: str) -> frozenset[str]:
 
 def evidence_scores_low(evidence: str) -> bool:
     """Whether every advisory a finding of this rule names scores below 4.0 under
-    CVSS 3.x, a LOW score that the feed, having no LOW level, reports at MEDIUM.
+    CVSS 3.x, a LOW score that the feed's file, having no LOW level, holds at MEDIUM.
+    Through 0.7.16 such a finding was MEDIUM; `advisory_feed.Advisory.level` now makes
+    it LOW, so this test (the 18 Dec 2026 rule) passes no finding this release makes,
+    and is kept so the pass judges a MEDIUM the same way whatever made it.
 
     Each advisory is named by `advisory_feed.Advisory.label`, whose last item is its
     rating: `CVSS 3.x 3.1`, `GitHub rates it MEDIUM`, `NVD rates it MEDIUM` or
@@ -789,7 +802,8 @@ def _launch_findings(
         if not overlap:
             continue  # the range admits no release the advisory lists
         seen.add(key)
-        level = advisory.level if _open_ended(advisory) or (spans is not None and overlap == spans) else "MEDIUM"
+        exact = _open_ended(advisory) or (spans is not None and overlap == spans)
+        level = advisory.level if exact else at_most_medium(advisory.level)
         parts.append(Part(advisory, level, f"{advisory.label()}: {_affected_text(advisory)}{_below(advisory, False)}"))
     if not parts:
         return []
@@ -826,11 +840,11 @@ def _installed_findings(project_root: Path, feed: AdvisoryFeed, scanned: set[str
             reported.add(resolved(directory))
             metadata = directory / "METADATA"
             where = metadata if metadata.is_file() else directory
-            rel = where.relative_to(project_root).as_posix()
+            rel = relative_posix(where, project_root)
             scanned.add(rel)
             line = _version_line(metadata) if where is metadata else None
             render = functools.partial(_release_text, feed, "PyPI", name, version,
-                                       f"`{directory.relative_to(project_root).as_posix()}` is an installed", "", "")
+                                       f"`{relative_posix(directory, project_root)}` is an installed", "", "")
             findings.append(_grouped_finding(rel, line, _release_parts(advisories, version), render))
     return findings
 
@@ -884,18 +898,18 @@ def scan(
     project, user, system = surfaces.scope_reach(include_user_config, surface_scope)
     lockfiles, manifests, dialects = _files(project_root) if project else ([], [], [])
     for path in lockfiles:
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         scanned.add(rel)
         findings.extend(_lockfile_findings(path, rel, feed, resolved))
     for path in manifests:
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         scanned.add(rel)
         findings.extend(_manifest_findings(path, rel, feed, resolved))
     for path in dialects:
         config = load_mcp_config(path)
         if config is None:
             continue  # a `manifest.json` or `server.json` of another program
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         scanned.add(rel)
         findings.extend(_manifest_findings(path, rel, feed, resolved, _dialect_declared(config)))
     for located in surfaces.host_mcp_files(user=user, system=system) if user or system else ():

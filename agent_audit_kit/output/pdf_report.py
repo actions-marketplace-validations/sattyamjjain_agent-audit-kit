@@ -1,4 +1,4 @@
-"""Auditor-ready PDF compliance report.
+"""PDF compliance report.
 
 When `reportlab` is installed, produces a cleanly-laid-out PDF for one
 framework, its findings grouped by control, with a severity summary. When
@@ -18,9 +18,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Callable, Iterable
 
+from agent_audit_kit._output_file import write_output
 from agent_audit_kit import __version__
 from agent_audit_kit.models import Finding, ScanResult, Severity
-from agent_audit_kit.output.frameworks import FRAMEWORKS, group_findings, scope_line
+from agent_audit_kit.output.assessment import judged_rules, not_assessed
+from agent_audit_kit.output.frameworks import FRAMEWORKS, applicability_lines, group_findings, scope_line
 
 
 def _group_by_control(result: ScanResult, framework: str) -> dict[str, list[Finding]]:
@@ -51,11 +53,35 @@ _MULTI_CONTROL_NOTE = "A finding that evidences more than one control is listed 
 _NOT_EVIDENCED_HEADING = "Not evidenced by a scan of files (judge these from the records named)"
 
 
+#: The heading over the controls the scan could not judge, and the line under it.
+_NOT_ASSESSED_HEADING = "Controls not assessed"
+_NOT_ASSESSED_NOTE = (
+    "No rule mapped to these controls had a file to read in this scan, so the absence of a finding "
+    "under one says nothing about it."
+)
+
+
+def _not_assessed(result: ScanResult, framework: str) -> tuple[str, ...]:
+    return not_assessed(result, framework, judged_rules(result))
+
+
+def _not_assessed_text(result: ScanResult, framework: str) -> list[str]:
+    controls = _not_assessed(result, framework)
+    if not controls:
+        return []
+    return [_NOT_ASSESSED_HEADING, "-" * 60, _NOT_ASSESSED_NOTE, *(f"- {control}" for control in controls), ""]
+
+
 def _severity_summary(findings: Iterable) -> str:
     c = {s: 0 for s in Severity}
     for f in findings:
         c[f.severity] = c.get(f.severity, 0) + 1
     return f"CRITICAL={c[Severity.CRITICAL]} HIGH={c[Severity.HIGH]} MEDIUM={c[Severity.MEDIUM]} LOW={c[Severity.LOW]} INFO={c[Severity.INFO]}"
+
+
+def _applicability(framework: str) -> list[str]:
+    entry = FRAMEWORKS.get(framework)
+    return applicability_lines(entry) if entry else []
 
 
 def _text_report(result: ScanResult, framework: str) -> str:
@@ -65,6 +91,8 @@ def _text_report(result: ScanResult, framework: str) -> str:
     lines.append(f"Generated: {datetime.now(timezone.utc).isoformat()}")
     lines.append(f"Scanner: agent-audit-kit {__version__}")
     lines.append("")
+    if _applicability(framework):
+        lines.extend([*_applicability(framework), ""])
     if _scope(framework):
         lines.extend([_scope(framework), ""])
     lines.append("Summary")
@@ -87,6 +115,7 @@ def _text_report(result: ScanResult, framework: str) -> str:
             if f.remediation:
                 lines.append(f"    fix: {f.remediation}")
         lines.append("")
+    lines.extend(_not_assessed_text(result, framework))
     lines.extend(_not_evidenced_text(framework))
     return "\n".join(lines)
 
@@ -106,13 +135,15 @@ def _not_evidenced_text(framework: str) -> list[str]:
     return lines + [""]
 
 
-def emit_pdf(result: ScanResult, framework: str, output_path: Path) -> tuple[bool, str]:
+def emit_pdf(result: ScanResult, framework: str, output_path: Path, project_root: Path) -> tuple[bool, str]:
     """Write a PDF report. Returns (ok, message)."""
-    if not _build_pdf(result, framework, str(output_path)):
+    buffer = io.BytesIO()
+    if not _build_pdf(result, framework, buffer):
         # Fallback: write the text report with a .txt extension and inform caller.
         text_path = output_path.with_suffix(".txt")
-        text_path.write_text(_text_report(result, framework), encoding="utf-8")
+        write_output(text_path, _text_report(result, framework), project_root)
         return False, _fallback_message(text_path)
+    write_output(output_path, buffer.getvalue(), project_root)
     return True, f"wrote PDF report to {output_path}"
 
 
@@ -212,6 +243,10 @@ def _build_pdf(result: ScanResult, framework: str, target: str | IO[bytes]) -> b
     story.append(Paragraph(title, styles["Heading2"]))
     story.append(Paragraph(f"Generated: {datetime.now(timezone.utc).isoformat()}", body_style))
     story.append(Paragraph(f"Scanner: agent-audit-kit {__version__}", body_style))
+    for line in _applicability(framework):
+        from xml.sax.saxutils import escape as _escape_line
+
+        story.append(Paragraph(_escape_line(line), body_style))
     if _scope(framework):
         from xml.sax.saxutils import escape as _escape
 
@@ -247,6 +282,15 @@ def _build_pdf(result: ScanResult, framework: str, target: str | IO[bytes]) -> b
             )
         )
         story.append(tbl)
+        story.append(Spacer(1, 0.15 * inch))
+
+    unread = _not_assessed(result, framework)
+    if unread:
+        from xml.sax.saxutils import escape as _esc
+
+        story.append(Paragraph(f"<b>{_NOT_ASSESSED_HEADING}</b>", styles["Heading3"]))
+        story.append(Paragraph(_NOT_ASSESSED_NOTE, body_style))
+        story.extend(Paragraph(_esc(control), body_style) for control in unread)
         story.append(Spacer(1, 0.15 * inch))
 
     clauses = _not_evidenced(framework)
@@ -368,7 +412,7 @@ def emit_report_pdf(
         Paragraph(escape(subtitle), styles["Heading3"]),
         Paragraph(escape(corpus), body),
         Spacer(1, 0.2 * inch),
-        Paragraph("<b>Headline findings — % of public MCP servers</b>", styles["Heading2"]),
+        Paragraph("<b>Headline findings — % of public MCP server configs</b>", styles["Heading2"]),
     ]
     # The frame is 6.5 in wide on letter paper. The rule column fits the longest id now in
     # the report at 7 pt; Finding takes the rest and wraps.

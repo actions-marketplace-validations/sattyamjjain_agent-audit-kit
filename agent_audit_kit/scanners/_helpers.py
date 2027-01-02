@@ -12,17 +12,18 @@ import re
 import stat
 import sys
 import threading
+import time
 import unicodedata
 import warnings
 from array import array
 from bisect import bisect_right
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import Context, ContextVar, copy_context
 from itertools import accumulate, chain
-from pathlib import Path
-from typing import AbstractSet, Any, Callable, Iterable, Iterator, NamedTuple, TypeVar
+from pathlib import Path, PurePath, PurePosixPath
+from typing import AbstractSet, Any, Callable, Iterable, Iterator, NamedTuple, Sequence, TypeVar
 from urllib.parse import unquote
 
 try:
@@ -331,8 +332,44 @@ def shown_path(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
 
 
+def _posix_below(path: PurePath, root: PurePath) -> str | None:
+    """`path.relative_to(root).as_posix()` worked out from the two paths' text, for
+    two POSIX paths of one class; None when the text cannot tell (another class,
+    a Windows path, a root of `/` or `//`, or `path` not spelled as `root` and
+    more), and the caller asks pathlib.
+
+    pathlib's `relative_to` builds a path object for each of the root's parents and
+    tests `path`'s parents one at a time, about 100 microseconds a call on 3.12
+    with a root ten levels deep; every scanner asks it for every file it reads, so
+    a scan of 2,655 Python files spent 21.8 seconds of a profiled run on it in
+    `in_skip_dir` alone. A POSIX path's text is normalised (single `/` between
+    parts, no `.` part, no trailing `/`), and it is compared case for case, so a
+    path is below the root exactly when its text starts with the root's and a `/`,
+    and the rest of the text is the relative path's (`tests/test_skip_dirs.py`
+    holds the two to the same answers).
+    """
+    if type(path) is not type(root) or not isinstance(path, PurePosixPath):
+        return None
+    whole, top = str(path), str(root)
+    if whole == top:
+        return "."
+    if top.endswith("/") or not whole.startswith(top) or whole[len(top) : len(top) + 1] != "/":
+        return None
+    return whole[len(top) + 1 :]
+
+
+def relative_posix(path: PurePath, root: PurePath) -> str:
+    """`path.relative_to(root).as_posix()`, raising the same ValueError for a path
+    not under `root`, without pathlib's cost where the text decides (`_posix_below`)."""
+    below = _posix_below(path, root)
+    return below if below is not None else path.relative_to(root).as_posix()
+
+
 def _parts_below(path: Path, root: Path) -> tuple[str, ...]:
     """The components of `path` below `root`; `()` when it is not under it."""
+    below = _posix_below(path, root)
+    if below is not None:
+        return () if below == "." else tuple(below.split("/"))
     try:
         return path.relative_to(root).parts
     except ValueError:
@@ -798,6 +835,168 @@ def newline_line(text: str, offset: int) -> int:
     if entry.past_newlines is None:
         entry.past_newlines = array("q", accumulate(len(part) + 1 for part in text.split("\n")[:-1]))
     return bisect_right(entry.past_newlines, offset) + 1
+
+
+# --- Where each server's own fields sit in a JSON MCP config -------------------------
+#
+# A finding placed by a search for its key (`placed`) takes the first line naming the
+# key, so two servers with an `API_KEY` each, or two launched with `npx`, were both
+# reported at the first one's line, which GitHub code scanning folds into one alert
+# (#792). One pass over the text finds each server's own fields: its name, the keys,
+# string values, `args`, `env` entries, `headers` and `command` of its object.
+
+# A JSON string, read whole (a backslash takes the character after it, so no quote or
+# bracket inside one is a token), then, when it is an object's key, the colon after
+# it and its value if that is a string; or a bracket.
+_JSON_STRING = r'"[^"\\]*(?:\\.[^"\\]*)*"'
+_JSON_PIECE_RE = re.compile(rf"({_JSON_STRING})(\s*:\s*({_JSON_STRING})?)?|[\[\]{{}}]")
+
+#: The keys a server keeps its variables under: `env`, and OpenCode's `environment`.
+_SERVER_ENV_KEYS = frozenset({"env", "environment"})
+
+
+def _json_text(token: str) -> str:
+    """The string a JSON string token of a parsed file spells."""
+    return str(json.loads(token, strict=False)) if "\\" in token else token[1:-1]
+
+
+def _server_named(keys: list[str | None]) -> str | None:
+    """The name a reader gives the server whose object is the innermost of `keys`, the
+    keys of the open objects and arrays: that object's own key, or, for a server of a
+    project in Claude Code's `~/.claude.json`, `<name> (project <path>)`, as
+    `_mcp_dialects._claude_user` names it."""
+    if len(keys) == 5 and keys[1] == "projects" and keys[3] == "mcpServers":
+        return f"{keys[4]} (project {keys[2]})"
+    return keys[-1]
+
+
+def _server_of(owners: list[str | None]) -> str | None:
+    """The server a field belongs to when `owners[-1]` is the key of the object or
+    array holding it: the server whose object holds that key, or, inside Zed's older
+    `{"command": {"path", "args", "env"}}`, the server holding that `command`."""
+    return _server_named(owners[:-2] if len(owners) > 2 and owners[-2] == "command" else owners[:-1])
+
+
+def server_field_offsets(
+    text: str, wanted: AbstractSet[tuple[str, ...]],
+) -> dict[tuple[str, ...], list[int]]:
+    """Where each of the `wanted` spots of a server starts in `text`, in file order.
+
+    A spot is one of:
+
+    - `("server", map, server)`, at the server's own key in the object under `map`;
+    - `("key", server, field)`, at a key of the server's object;
+    - `("value", server, value)`, at a string value of a key of the server's object;
+    - `("command", server, command)`, at a server's string `command`, the `path` of
+      Zed's older `{"command": {"path", "args", "env"}}` (whose `args` and `env` are
+      that server's too) or the first string of OpenCode's argv `command`;
+    - `("arg", server, arg)`, at each string of a server's `args` and the strings
+      after the first of OpenCode's argv `command`;
+    - `("env", server, variable, value)`, at the name of each string variable of a
+      server's `env` (or OpenCode's `environment`);
+    - `("header", server, header)`, at each key of a server's `headers`.
+
+    Those are the lines a search of the text for the field gave a lone server. A
+    server is any object, named as `_server_named` names it, so an object elsewhere in
+    the file under a server's name, holding the same field and value, is counted too.
+    Only the spots asked for are kept, so the index is as large as the findings it
+    places, whatever the size of the file.
+
+    One pass over `text`, which is JSON with its comments blanked (`strip_jsonc`):
+    a stack holds, per open object or array, the key it is the value of.
+    """
+    found: dict[tuple[str, ...], list[int]] = {}
+    owners: list[str | None] = []
+    key: str | None = None  # the key whose value is read next
+    key_at = 0  # where that key starts
+    argv = 0  # strings read so far of an argv `command`, while in one
+
+    def keep(spot: tuple[str, ...], at: int) -> None:
+        if spot in wanted:
+            found.setdefault(spot, []).append(at)
+
+    for m in _JSON_PIECE_RE.finditer(text):
+        if m.group(1) is None:  # a bracket, which also ends a key whose value was a number
+            if m.group() in "[{":
+                argv = 1 if m.group() == "[" and key == "command" else 0
+                if m.group() == "{" and key is not None and owners:
+                    server = _server_named([*owners, key])
+                    if server is not None and owners[-1] is not None:
+                        keep(("server", owners[-1], server), key_at)
+                owners.append(key)
+            else:
+                argv = 0
+                owners.pop()
+            key = None
+            continue
+        if m.group(2) is None:  # a string in an array, which no key comes before
+            item, at = _json_text(m.group(1)), m.start(1)
+            if argv:
+                server = _server_named(owners[:-1])
+                if server is not None:
+                    keep(("command", server, item) if argv == 1 else ("arg", server, item), at)
+                argv += 1
+            elif owners and owners[-1] == "args":
+                server = _server_of(owners)
+                if server is not None:
+                    keep(("arg", server, item), at)
+            continue
+        name, value = _json_text(m.group(1)), m.group(3)
+        holder = owners[-1] if owners else None  # never the outermost, whose key is None
+        if holder is None:
+            key, key_at = (name, m.start(1)) if value is None else (None, 0)
+            continue
+        server = _server_named(owners)
+        if server is not None:
+            keep(("key", server, name), m.start(1))
+        if holder == "headers":
+            owner = _server_of(owners)
+            if owner is not None:
+                keep(("header", owner, name), m.start(1))
+        if value is None:  # an object, an array, a number or a literal follows
+            key, key_at = name, m.start(1)
+            continue
+        key = None
+        text_value = _json_text(value)
+        if server is not None:
+            keep(("value", server, text_value), m.start(3))
+        if holder in _SERVER_ENV_KEYS:
+            owner = _server_of(owners)
+            if owner is not None:
+                keep(("env", owner, name, text_value), m.start(1))
+        elif name == "command" or (name == "path" and holder == "command"):
+            owner = server if name == "command" else _server_named(owners[:-1])
+            if owner is not None:
+                keep(("command", owner, text_value), m.start(3))
+    return found
+
+
+def placed_at(
+    text: str, offsets: dict[tuple[str, ...], list[int]], items: Sequence[tuple[Finding, tuple[str, ...]]]
+) -> list[int]:
+    """Give each finding the line of its own spot in `text`; return the indexes of the
+    items left as they were.
+
+    Each item is `(finding, spot)`, the spot a key of `offsets`
+    (`server_field_offsets`). Where the text holds a spot more often than one rule
+    reports it, as a server written twice in one map, of which a JSON reader keeps
+    the last, the last ones are taken, in order. Where it holds a spot less often
+    (a server whose own key is not its name, as an MCPB manifest's, or a value its
+    reader rewrote), the first findings get no line here, for the caller to place.
+    """
+    reported = Counter((finding.rule_id, spot) for finding, spot in items)
+    used: dict[tuple[str, tuple[str, ...]], int] = {}
+    left: list[int] = []
+    for i, (finding, spot) in enumerate(items):
+        tag = (finding.rule_id, spot)
+        at, taken = offsets.get(spot, ()), used.get(tag, 0)
+        used[tag] = taken + 1
+        index = len(at) - reported[tag] + taken
+        if index >= 0:
+            finding.line_number = line_at(text, at[index])
+        else:
+            left.append(i)
+    return left
 
 
 def source_lines(text: str) -> tuple[str, ...]:
@@ -1854,12 +2053,14 @@ def _js_skip_regex(text: str, start: int, stop: int | None = None) -> int:
             return end
 
 
-def blank_js_comments(text: str, *, literals: bool = False) -> str:
+def blank_js_comments(text: str, *, literals: bool = False, squeeze: bool = False) -> str:
     """Blank TS/JS comments with spaces, leaving every literal intact.
 
     `_ssrf_reach` stripped comments with two regexes, `/\\*.*?\\*/` and
-    `//[^\\n]*`, which do not know what a string is, and seven other scanners
-    still carry the same pair. `//` inside a literal therefore started a
+    `//[^\\n]*`, which do not know what a string is. Four other scanners still
+    carry the same pair, and `approval_parser_desync` does for Rust and Go, since
+    this reads JS only: `dns_rebind` and `transport_limits`, which strip `#` lines
+    too, and `mcp_ssrf_toolarg` and `mcp_auth_pathtraversal`, which read Rust. `//` inside a literal therefore started a
     "comment" that ran to the end of the line, and every URL with a scheme
     carries one: `fetch("http://169.254.169.254/latest/meta-data/")` came out as
     `fetch("http:` followed by spaces, the call lost its closing parenthesis, and
@@ -1882,6 +2083,11 @@ def blank_js_comments(text: str, *, literals: bool = False) -> str:
     so a reader looking for names and sources sees only code: a line of a
     script written out as a string (`'const p = process.env.LOG;'`) is not a
     binding. A regex literal is left as written.
+
+    With `squeeze`, each comment becomes one space and its newlines, so line
+    numbers still match and offsets do not. It is for a reader whose pattern
+    looks a bounded number of characters ahead: a comment left at full length
+    would use that reach up, and hide what follows it.
     """
     n = len(text)
     out = list(text)
@@ -1894,6 +2100,13 @@ def blank_js_comments(text: str, *, literals: bool = False) -> str:
         for k in range(start, end):
             if out[k] != "\n":
                 out[k] = " "
+
+    def erase(start: int, end: int) -> None:
+        blank(start, end)
+        if squeeze:
+            for k in range(start + 1, end):
+                if out[k] == " ":
+                    out[k] = ""
 
     while i < n:
         if in_template:
@@ -1945,12 +2158,12 @@ def blank_js_comments(text: str, *, literals: bool = False) -> str:
             if nxt == "/":
                 end = text.find("\n", at)
                 end = n if end == -1 else end
-                blank(at, end)
+                erase(at, end)
                 i = end
             elif nxt == "*":
                 end = text.find("*/", at + 2)
                 end = n if end == -1 else end + 2
-                blank(at, end)
+                erase(at, end)
                 i = end
             elif _js_regex_allowed(prev, word):
                 i = _js_skip_regex(text, at)
@@ -2191,6 +2404,49 @@ class FileNotRead(OSError):
     """A path `read_bytes_capped` does not read: not a regular file, or over its cap."""
 
 
+# ---- The scan's time budget --------------------------------------------------------
+#
+# `aak scan --max-scan-time` (`run_scan(time_budget=...)`) bounds how long the
+# scanners run. The engine starts no scanner once the budget is spent, and a
+# scanner still running then is stopped at its next bounded read: every scanner
+# reads its files through `read_bytes_capped`, which raises `ScanTimeSpent` once
+# the deadline set here has passed. Each scanner stopped or not started is
+# reported as AAK-INTERNAL-SCANNER-FAIL, so the scan is INCOMPLETE and says which
+# rules did not run: a budget never drops a finding in silence.
+
+class ScanTimeSpent(BaseException):
+    """The scan's time budget is spent (see `scan_deadline`).
+
+    A BaseException, as KeyboardInterrupt is, so that no scanner's `except
+    OSError` reads it as one file it could not read, and no `except Exception`
+    as a parse it could not finish: a scanner that skipped the rest of its files
+    one by one could report what it saw as missing, and a scanner that did not
+    finish must not report as if it had. It goes on up to `run_scan`, which
+    reports the scanner stopped and none of its findings.
+    """
+
+
+_DEADLINE: ContextVar[float | None] = ContextVar("aak_deadline", default=None)
+
+
+@contextmanager
+def scan_deadline(deadline: float | None) -> Iterator[None]:
+    """Stop every bounded read in the block once `time.monotonic()` reaches
+    `deadline` (None: never)."""
+    token = _DEADLINE.set(deadline)
+    try:
+        yield
+    finally:
+        _DEADLINE.reset(token)
+
+
+def check_deadline() -> None:
+    """Raise `ScanTimeSpent` when the deadline `scan_deadline` set has passed."""
+    deadline = _DEADLINE.get()
+    if deadline is not None and time.monotonic() >= deadline:
+        raise ScanTimeSpent
+
+
 def _check_readable(st: os.stat_result, path: Path | str, max_bytes: int) -> None:
     if not stat.S_ISREG(st.st_mode):
         raise FileNotRead(errno.EINVAL, "not a regular file", str(path))
@@ -2209,8 +2465,10 @@ def read_bytes_capped(path: Path | str, max_bytes: int) -> bytes:
     is read. Type and size are checked again on the open descriptor, and no
     more than `max_bytes + 1` bytes are ever read, so a size the system
     misreports, or a file that grows, still stops at the cap. Any other
-    OSError propagates, as it does from `Path.read_bytes`.
+    OSError propagates, as it does from `Path.read_bytes`. Past the scan's time
+    budget it raises `ScanTimeSpent` before it looks at the path (`check_deadline`).
     """
+    check_deadline()
     _check_readable(os.stat(path), path, max_bytes)
     fd = os.open(path, _READ_FLAGS)
     try:
@@ -2844,7 +3102,17 @@ def parse_python(source: str | bytes, path: Path | str | None) -> ast.Module:
     every other file (found by the `parse_python` fuzz target,
     `fuzz/targets.py`). Such a source is no Python, so it is not refused, as a
     source with a syntax error is not.
+
+    Inside `sharing_parses` (every `run_scan`), a source parsed before in the
+    block returns the tree built then, the same object: see `sharing_parses`.
+    Only a tree is kept, never a refusal or an error, so a source that was
+    refused or did not parse goes through all of this again, as it did.
     """
+    share = _PARSE_SHARE.get()
+    if share is not None:
+        kept = share.tree(source)
+        if kept is not None:
+            return kept
     if _SCREEN_SOURCES:
         text = source if isinstance(source, str) else source.decode("utf-8", errors="replace")
         bound = python_nesting_bound(text)
@@ -2859,7 +3127,7 @@ def parse_python(source: str | bytes, path: Path | str | None) -> ast.Module:
             refuse(path, reason)
             raise RefusedSource(reason)
     try:
-        return _ast_parse(source, _PARSE_FILENAME)
+        tree = _ast_parse(source, _PARSE_FILENAME)
     except _OVERFLOW as exc:
         if path is None:
             raise
@@ -2868,6 +3136,120 @@ def parse_python(source: str | bytes, path: Path | str | None) -> ast.Module:
         raise RefusedSource(reason) from None
     except ValueError as exc:
         raise SyntaxError(str(exc)) from None
+    if share is not None:
+        share.keep(source, tree)
+    return tree
+
+
+# ---- One parse of a source per scan --------------------------------------------
+#
+# Every scanner that reads Python reads and parses the files itself, and they run
+# one after another, so a scan parsed each file once for every scanner that read
+# it, and walked each tree as often: 26,097 parses of a project's 1,264 Python
+# files and 44,663 of another's 2,655 in 0.7.16, about 20 a file. While
+# `sharing_parses` is active, `parse_python` keeps the tree it builds for a
+# source, and `walk_nodes` the order `ast.walk` meets its nodes in, so the next
+# scanner to parse the same text gets the same tree, and its walk is a pass over
+# a list.
+#
+# The trees are kept by the text itself, not by its path: a scanner that reads a
+# file under another cap, or as bytes, parses its own text, and gets a tree of
+# what it read. A shared tree is read by every later scanner, so none may change
+# it; `tests/test_shared_parses.py` runs every scanner with sharing on and fails
+# on a tree that differs afterwards from a fresh parse of its text, or a node
+# that gained an attribute other than `chain_ends`' memo, which depends only on
+# the subtree it sits on.
+#
+# Kept until the block ends, up to `SHARED_TREE_MAX_NODES` nodes in all. Not a
+# least-recently-used cache: each scanner reads every file in turn, so a cache
+# smaller than the project evicts each tree just before the next scanner asks
+# for it, and never hits. The first trees are kept until the budget is spent
+# and the rest are parsed as they were; on a project whose trees all fit, each
+# file is parsed once.
+
+#: The most syntax-tree nodes one `sharing_parses` block keeps, about 255 MiB of
+#: trees at the 266 bytes a node measured on CPython 3.12 (an `ast` node keeps
+#: its fields in a dict of its own). Each node also costs 8 bytes in its tree's
+#: `walk_nodes` list.
+SHARED_TREE_MAX_NODES = 1_000_000
+
+
+class _ParseShare:
+    """The trees `parse_python` keeps in one `sharing_parses` block.
+
+    `texts` and `raw` map a source (a str, or bytes) to its tree, and `walks`
+    maps a kept tree's id to the tree and its nodes in `ast.walk` order; the
+    tree is held, so its id cannot be reused while it is listed. `room` is the
+    node budget left. A source whose tree did not fit is listed in `declined` by
+    its hash, so later parses of it do not count its nodes again; a hash shared
+    with another source only makes that one parse as it would without sharing.
+    """
+
+    __slots__ = ("texts", "raw", "walks", "room", "declined")
+
+    def __init__(self, max_nodes: int) -> None:
+        self.texts: dict[str, ast.Module] = {}
+        self.raw: dict[bytes, ast.Module] = {}
+        self.walks: dict[int, tuple[ast.Module, list[ast.AST]]] = {}
+        self.room = max_nodes
+        self.declined: set[tuple[bool, int]] = set()
+
+    def tree(self, source: str | bytes) -> ast.Module | None:
+        if isinstance(source, str):
+            return self.texts.get(source)
+        return self.raw.get(source)
+
+    def keep(self, source: str | bytes, tree: ast.Module) -> None:
+        if self.room <= 0:
+            return
+        key = (isinstance(source, str), hash(source))
+        if key in self.declined:
+            return
+        nodes = list(ast.walk(tree))
+        if len(nodes) > self.room:
+            self.declined.add(key)
+            return
+        self.room -= len(nodes)
+        if isinstance(source, str):
+            self.texts[source] = tree
+        else:
+            self.raw[source] = tree
+        self.walks[id(tree)] = (tree, nodes)
+
+
+_PARSE_SHARE: ContextVar[_ParseShare | None] = ContextVar("aak_parse_share", default=None)
+
+
+@contextmanager
+def sharing_parses(max_nodes: int | None = None) -> Iterator[None]:
+    """Share each tree `parse_python` builds with every later parse of the same
+    source in the block, and its walk with `walk_nodes`, up to `max_nodes`
+    nodes in all (`SHARED_TREE_MAX_NODES` as it stands when the block opens);
+    everything kept is dropped when the block ends.
+
+    `engine.run_scan` holds it around the scanners, so one scan parses a file
+    once for each text its scanners read it as. A scanner's own `scan()`
+    called outside it parses every time, as before. Blocks nest: an inner one
+    keeps its own trees, and the outer's come back when it ends.
+    """
+    token = _PARSE_SHARE.set(_ParseShare(SHARED_TREE_MAX_NODES if max_nodes is None else max_nodes))
+    try:
+        yield
+    finally:
+        _PARSE_SHARE.reset(token)
+
+
+def walk_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    """`ast.walk(node)`: `node` and every node below it, in the order `ast.walk`
+    yields them. For a tree `parse_python` shares (see `sharing_parses`), the
+    nodes listed when it was kept, without walking it again; scanners walk with
+    this, never `ast.walk` (`tests/test_shared_parses.py`)."""
+    share = _PARSE_SHARE.get()
+    if share is not None:
+        kept = share.walks.get(id(node))
+        if kept is not None and kept[0] is node:
+            return iter(kept[1])
+    return ast.walk(node)
 
 
 # ---- Walking a parsed tree ----------------------------------------------------

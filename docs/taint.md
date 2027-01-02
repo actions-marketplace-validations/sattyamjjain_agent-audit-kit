@@ -38,8 +38,10 @@ Without it, the TypeScript and JavaScript arms fall back to sink patterns:
 every `eval(`, `child_process.exec(` or interpolated `.query(` in a file that
 looks like an MCP server is reported, whether or not a tool argument reaches
 it. A `child_process` call that runs a command written out in full
-(`spawnSync("docker", ["info"])`, `execSync("pnpm build", { cwd })`) leaves a
-tool argument no way in and is not reported, and an AAK-TAINT-001 pattern
+(`spawnSync("docker", ["info"])`, `execSync("pnpm build", { cwd })`), or a
+path built from the module's own location by `path`, `url` or `new URL`
+(`spawnSync(process.execPath, [join(__dirname, "cli.js")])`), leaves a tool
+argument no way in and is not reported, and an AAK-TAINT-001 pattern
 finding is HIGH, not the rule's CRITICAL, because it cannot show that a tool
 argument reaches the call. Each finding says which arm ran, and so does the
 scan (below).
@@ -54,7 +56,7 @@ same file defines (`.bind(this)` included).
 |---|---|---|
 | MCP TypeScript SDK | `server.registerTool(name, config, handler)` | the handler's first parameter, when `config` declares an `inputSchema` |
 | MCP TypeScript SDK | `server.tool(name, [description], schema, [annotations], handler)` | the handler's first parameter, when a schema sits before it |
-| MCP TypeScript SDK, low level | `server.setRequestHandler(CallToolRequestSchema, handler)` | `request.params.arguments` only, not the tool name |
+| MCP TypeScript SDK, low level | `server.setRequestHandler(CallToolRequestSchema, handler)`, or SDK 2.x's `server.setRequestHandler("tools/call", handler)` | `request.params.arguments` only, not the tool name |
 | MCP TypeScript SDK, resources | `server.registerResource(name, new ResourceTemplate(...), meta, handler)`, `server.resource(name, template, handler)` | the handler's second parameter, the template's variables |
 | FastMCP | `server.addTool({ execute })` | `execute`'s first parameter |
 | Vercel AI SDK | `tool({ execute })`, `tool` imported from `ai` | `execute`'s first parameter |
@@ -77,7 +79,7 @@ one.
 
 | Rule | Sinks |
 |---|---|
-| AAK-TAINT-001 | `child_process` `exec` and `execSync` (the command); `spawn`, `spawnSync`, `execFile`, `execFileSync` (the command, or any argument when an option sets `shell`); execa and shelljs command calls; `Bun.spawn`'s first element |
+| AAK-TAINT-001 | `child_process` `exec` and `execSync` (the command); `spawn`, `spawnSync`, `execFile`, `execFileSync` (the command, or any argument when an option sets `shell`); execa and shelljs command calls; `Bun.spawn`'s first element; the script a shell named as the program is given in an array written in the call (`sh`, `bash`, `zsh`, `dash` or `ksh`: the first operand after `-c`; `cmd`: everything after `/c` or `/k`; PowerShell: everything after `-Command` or `-EncodedCommand`) |
 | AAK-TAINT-002 | `eval`, `Function` (called or constructed), `vm`'s run and compile calls, `new vm.Script`, a string passed to `setTimeout` or `setInterval` |
 | AAK-TAINT-003 | the path of an `fs`, `fs/promises` or `fs-extra` read, write, append, open, stream, unlink, remove, rename, mkdir, truncate, link or copy call, through `path.join` and `path.resolve` too |
 | AAK-TAINT-004 | the URL of `fetch`, axios, `http` and `https` `get` and `request`, got, ky and undici, or the `url`, `baseURL`, `host` or `hostname` of an options object |
@@ -215,7 +217,7 @@ grammar no Go file is analysed, and the scan says so.
 
 | Rule | Sinks |
 |---|---|
-| AAK-TAINT-001 | `Command::new` (std or tokio) given the argument as the program; a shell (`sh`, `bash` and the rest) given `-c` and then the argument in a `.arg` or `.args`, on the builder chain or on a variable holding the command; `libc::system` and `libc::popen` |
+| AAK-TAINT-001 | `Command::new` (std or tokio) given the argument as the program; the script a shell named as the program is given in a `.arg` or `.args`, on the builder chain or on a variable holding the command (its calls read in source order, starting over where it is assigned another command), read as the TypeScript arm reads an argument array, except that it reads through `env`, takes a non-literal before `-c` as an option, reads every non-literal after a non-literal script, and after a literal script the operands that follow unless it passes them only as quoted arguments of data commands (`git log "$1"`); `libc::system` and `libc::popen` |
 | AAK-TAINT-003 | `std::fs` and `tokio::fs` reads, writes, creates, removes, copies, renames and permission changes, `File::open`, `File::create`, `OpenOptions`'s `open`, through `Path::new`, `PathBuf::from` and `join` |
 | AAK-TAINT-004 | `reqwest::get`, and a reqwest `Client`'s `get`, `post`, `put`, `patch`, `delete`, `head` and `request` |
 | AAK-TAINT-005 | SQL built by `format!`, `+` or `push_str` reaching `sqlx::query`, `query_as` or `query_scalar`, a rusqlite or tokio-postgres `execute`, `query`, `query_row`, `prepare` or `batch_execute`, or a `query!`, `query_as!` or `sql!` macro holding a `format!` |
@@ -396,6 +398,20 @@ module that re-exports it is not resolved.
 A file with no registration the engine recognises (its handlers registered in
 another file, or through a wrapper of the project's own) is read by the
 pattern arm instead, and its findings say so.
+
+The pattern arm takes a TypeScript file for an MCP server when it names the
+class `McpServer` (spelled so, or `MCPServer`) or `@tool`, or names
+`createServer`, or `McpServer` in another case, beside an import of the SDK's
+server modules (1.x's `@modelcontextprotocol/sdk/server/...`, or 2.x's
+`@modelcontextprotocol/server`, its HTTP middleware `@modelcontextprotocol/node`,
+`/express`, `/hono` and `/fastify`, or `@modelcontextprotocol/server-legacy`), a
+registered tool (`server.tool(`,
+`server.registerTool(`) or a `CallToolRequestSchema` handler. `createServer`
+alone is Node's `http.createServer` and `net.createServer` too, and `mcpServer`
+alone any variable or property: on 16 vendors' MCP server repositories every
+file either word let in alone was a test, a script, a CLI or a module that
+registers no tool, none a server. A JavaScript file needs one of those three
+markers.
 
 ## Caps
 

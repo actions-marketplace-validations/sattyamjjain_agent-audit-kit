@@ -34,7 +34,7 @@ these commands connect; every other setting is the command's offline default.
 |---|---|---|
 | `aak scan PATH --format json --fail-on none` | None | The default scan, with the tree's own `.agent-audit-kit.yml` (which sets only command-line keys) |
 | `aak scan PATH --format sarif --fail-on none` | None | Names the checkout in `versionControlProvenance` by reading `.git/HEAD`, its ref and the `origin` URL in `.git/config` as text; no git runs |
-| `aak scan PATH --diff HEAD --format json --fail-on none` | `diff`, `ls-files` | Lists the changed and untracked files with git |
+| `aak scan PATH --diff HEAD --format json --fail-on none` | `cat-file`, `diff`, `ls-files` | Lists the changed and untracked files with git, and reads the older version of a changed config |
 | `aak discover PATH --format json` | None | The project's agent configs as well as this machine's |
 | `aak score PATH` | None | Scans, then grades |
 | `aak vet PATH --fail-on none` | None | The tree as a downloaded skill or server directory |
@@ -91,13 +91,14 @@ drops any of these fails it.
 <!-- runs-nothing:git:begin -->
 - It opens with `git -c core.fsmonitor=false` (no fsmonitor command) and `-c core.hooksPath=` the null device (`/dev/null`, `nul`), where no hook is found.
 - Then, for each filter driver git's configuration names, in name order: `-c filter.<driver>.clean=` `-c filter.<driver>.smudge=` `-c filter.<driver>.process=` `-c filter.<driver>.required=false`. A driver whose name holds `=` gets `--config-env=filter.<driver>.<key>=<variable>` instead (`AAK_SAFE_GIT_EMPTY` is empty; `AAK_SAFE_GIT_FALSE` holds `false`).
+- Then `-c hook.<name>.enabled=false` for each hook the configuration defines, the same way.
 - `git diff` is followed by `--no-ext-diff` `--no-textconv` `--ignore-submodules=dirty`.
 - `git log` is followed by `--no-ext-diff` `--no-textconv`.
 - `git show` is followed by `--no-ext-diff` `--no-textconv`.
 - `git status` is followed by `--ignore-submodules=dirty`.
 - Nothing after the subcommand may be `-c`, `--config-env`, `--ext-diff`, `--textconv`, `--ignore-submodules`, `--recurse-submodules`, `--exec-path`, `--git-dir`, `--work-tree`, `--upload-pack`, `--receive-pack`.
-- Its environment holds `GIT_OPTIONAL_LOCKS=0`, `AAK_SAFE_GIT_EMPTY=`, `AAK_SAFE_GIT_FALSE=false`.
-- Before each, the filter drivers are read with `git -c core.fsmonitor=false config --null --get-regexp ^filter\..+\.(clean|smudge|process|required)$`, which runs no program.
+- Its environment holds `GIT_OPTIONAL_LOCKS=0`, `AAK_SAFE_GIT_EMPTY=`, `AAK_SAFE_GIT_FALSE=false`, `GIT_NO_LAZY_FETCH=1`, and `GIT_ALLOW_PROTOCOL` set to a random value, so no transport matches.
+- Before each, the filter drivers and hooks are read with `git -c core.fsmonitor=false config --null --name-only --list`, which runs no program. If that read fails, the command is not run.
 <!-- runs-nothing:git:end -->
 
 ## Every command: what it starts and when it connects
@@ -118,7 +119,7 @@ Network cell from the CLI reference.
 | `aak coverage` | No | No | No |
 | `aak diff` | No | No | No |
 | `aak discover` | No | No (it reads local files only, the machine-wide inventory included) | `aak discover` |
-| `aak evidence create` | Always, when PATH is inside a git repository: git `rev-parse` and `status`, through the hardened command line | Only with `--sign` (Sigstore and an OIDC sign-in) or `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does; the config's `verify-secrets` and `llm-scan` are not run | `aak evidence create` |
+| `aak evidence create` | Always, when PATH is inside a git repository: git `rev-parse` and `status`, through the hardened command line | Only with `--sign` (Sigstore and an OIDC sign-in) or `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does; an org policy's `verify-secrets` and `llm-scan` are not run | `aak evidence create` |
 | `aak evidence verify` | No | Only with `--signature`, unless `--offline` | No |
 | `aak export-rules` | No | No | No |
 | `aak fix` | No | Only with `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does | `aak fix --dry-run` |
@@ -144,7 +145,7 @@ Network cell from the CLI reference.
 | `aak rule test` | No | No | No |
 | `aak rule validate` | No | No | No |
 | `aak sbom` | No | No | No |
-| `aak scan` | `--diff REF`, or `diff` in `.agent-audit-kit.yml`: git `diff` and `ls-files`, through the hardened command line; `--advisories`: `gh api`, once per CRITICAL finding, to open a private security advisory; `--live`: each stdio MCP server the configs name that you approve (`--yes` approves them all), by the command line its config gives | Only with `--verify-secrets`, `--probe-tls`, `--llm-scan` (a local Ollama model stays on the machine), `--advisories`, `--live` (which also starts the stdio servers you approve), `--allow-policy-fetch` (an org policy URL not in the cache), or `AAK_FETCH_SERVER_CARD_URL` set; --machine and --include-user-config read local files only | `aak scan`, `aak scan --format sarif`, `aak scan --diff` |
+| `aak scan` | `--diff REF`, or `diff` in `.agent-audit-kit.yml`: git `diff`, `ls-files` and `cat-file`, through the hardened command line; `--advisories`: `gh api`, once per CRITICAL finding, to open a private security advisory; `--live`: each stdio MCP server the configs name that you approve (`--yes` approves them all), by the command line its config gives | Only with `--verify-secrets`, `--probe-tls`, `--llm-scan` (a local Ollama model stays on the machine), `--advisories`, `--live` (which also starts the stdio servers you approve), `--allow-policy-fetch` (an org policy URL not in the cache), or `AAK_FETCH_SERVER_CARD_URL` set; --machine and --include-user-config read local files only | `aak scan`, `aak scan --format sarif`, `aak scan --diff` |
 | `aak scanners` | No | No | No |
 | `aak score` | No | Only with `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does | `aak score` |
 | `aak suggest` | `--auto-pr`: git `checkout`, `add`, `commit` and `push` in your own repository, with its filters and hooks (only `core.fsmonitor` off), and `gh pr create` | Only with `--auto-pr`, which pushes a branch and opens a draft PR through `gh`; a scan for `--apply-trivial` or `--auto-pr` also reads `AAK_FETCH_SERVER_CARD_URL` | No |

@@ -57,13 +57,13 @@ and which credential is read.
 
 | Command | What it does | Network |
 |---|---|---|
-| [`aak report`](#aak-report) | Produce an auditor-ready compliance report (EU AI Act Article 15 etc.). | Only with `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does |
+| [`aak report`](#aak-report) | Produce a compliance report for your own review (EU AI Act Article 15 etc.). | Only with `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does |
 | [`aak score`](#aak-score) | Score a project (legacy AAK letter grade) OR annotate a SARIF file with AIVSS v0.8 scores via --aivss. | Only with `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does |
 | [`aak sbom`](#aak-sbom) | Emit a CycloneDX 1.7 SBOM or AI-BOM (`--format aibom`), an SPDX 2.3 SBOM, or a CycloneDX 1.7 CBOM (`--format cbom`). | No |
 | [`aak vex`](#aak-vex) | Emit an OpenVEX v0.2.0 exploitability document for the scanned project. | Only with `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does |
-| [`aak evidence create`](#aak-evidence-create) | Scan PATH and write its reports, SBOMs, rule bundle and pins into one deterministic zip. | Only with `--sign` (Sigstore and an OIDC sign-in) or `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does; the config's `verify-secrets` and `llm-scan` are not run |
+| [`aak evidence create`](#aak-evidence-create) | Scan PATH and write its reports, SBOMs, rule bundle and pins into one deterministic zip. | Only with `--sign` (Sigstore and an OIDC sign-in) or `AAK_FETCH_SERVER_CARD_URL` set, which its scan reads as `aak scan` does; an org policy's `verify-secrets` and `llm-scan` are not run |
 | [`aak evidence verify`](#aak-evidence-verify) | Check every file of an evidence bundle against its manifest, and its signature with --signature. | Only with `--signature`, unless `--offline` |
-| [`aak coverage`](#aak-coverage) | Report AAK's coverage of external manifests (OX, Prisma AIRS). | No |
+| [`aak coverage`](#aak-coverage) | Report how many entries of two hand-made lists AAK's rules cover. | No |
 | [`aak export-rules`](#aak-export-rules) | Write a deterministic JSON bundle of every rule (for Sigstore signing). | No |
 | [`aak verify-bundle`](#aak-verify-bundle) | Verify a release file's SHA-256, or its Sigstore signature and signer. | Only with `--signature`, unless `--offline` |
 
@@ -158,7 +158,7 @@ and which credential is read.
 | `--include-advisory` | | Also list the findings of [advisory-tier rules](#advisory-findings), posture checks that fire on nearly every config (AAK-MCP-ATTEST-001). Without it the scan counts them and leaves them out of the report, the score and `--fail-on`; their severity is unchanged, and naming such a rule in `--rules` lists it too. Config key `include-advisory` |
 | `--verify-secrets` | | Ask Anthropic, OpenAI, GitHub and GitLab whether leaked keys are live (opt-in, network; AWS and GCP keys are reported but not checked) |
 | `--probe-tls` | | Send one TLS 1.3 ClientHello to each https remote MCP or A2A URL in the project and report an endpoint that chose a classical group over X25519MLKEM768 (opt-in, network; at most 10 endpoints, 5 s each; no config-file key) |
-| `--diff BASE_REF` | | Only report findings in files changed since BASE_REF |
+| `--diff BASE_REF` | | Only report findings in files changed since BASE_REF, and warn when the change [loosens the scan's own config](how-to/org-policy.md#when-a-change-loosens-the-config) |
 | `--llm-scan` | | Ask a model whether each tool's metadata tries to manipulate the agent (opt-in; sends that text to the provider). See [LLM scan](llm-scan.md) |
 | `--llm MODEL` | `ollama/gemma2:2b` | Model for `--llm-scan`: `claude-*` (`ANTHROPIC_API_KEY`), `gpt-*` (`OPENAI_API_KEY`), `gemini-*` (`GEMINI_API_KEY`) or `ollama/<model>` (local) |
 | `--live` | | Start each configured stdio MCP server after you approve it, connect to each https one, list their tools, prompts and resources, and run the tool-poisoning rules on what they return (opt-in, starts processes and makes network connections; never calls a tool; no config-file key). See [Live enumeration](live.md) |
@@ -170,6 +170,7 @@ and which credential is read.
 | `--live-out FILE` | | With `--live`: write what each server listed, and why any was not, as JSON (`live-v1`) |
 | `--allow-scanner-failure` | | Exit 0 even when a scanner crashed, `--llm-scan` left a tool unanalyzed or `--live` could not list a server |
 | `--max-feed-age DAYS` | `3` | Call the malicious-release and advisory feeds stale past this age: a line in the console (on stderr for JSON, SARIF, `-o` and `--quiet`), a notification in the SARIF run, and `ageDays` and `stale` in each report's `dataFeeds`. The line is a NOTE, and the notification level `note`, for the copy bundled with the release, which each release refreshes within two days of its tag; a cached copy from `agent-audit-kit update` or an unreadable feed gets a WARNING and level `warning`. `0` turns the age test off; a feed of unknown age is always stale. `agent-audit-kit update` refreshes both feeds |
+| `--max-scan-time SECONDS` | `1800`, else the config's `max-scan-time` | How long the scanners and the custom rules may run, counted from the first scanner's start; `0` is no limit. Once it is spent no scanner starts, and one still running stops at its next file read. Each is reported as AAK-INTERNAL-SCANNER-FAIL with evidence `TimeBudget` and none of its findings, so the scan is INCOMPLETE and exits 1 unless `--allow-scanner-failure`. `--live`, `--llm-scan`, `--probe-tls` and `--sessions` run after the scanners and are not counted |
 | `--fail-on-stale-feed` | | Exit 2 after writing the report when either feed is stale |
 | `--org-policy SOURCE` | `AAK_ORG_POLICY`, else the config's `extends` | Run under an [org policy](how-to/org-policy.md): a path, or an https URL ending `#sha256=<hex>`. Its defaults sit under the config, its floor holds the gate, severity, feed age, locked rules, ignored paths and waivers (one stderr line per change), and its lists report MCP servers, hosts and packages (AAK-ORGPOLICY-*). Command line only |
 | `--allow-policy-fetch` | | Download an org policy URL that is not in the cache: 10 s, 1 MB, public addresses only, checked against its pin (opt-in, network). Command line only |
@@ -297,7 +298,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
-  - uses: sattyamjjain/agent-audit-kit@v0.7.16
+  - uses: sattyamjjain/agent-audit-kit@v0.7.19
     id: scan
     with:
       fail-on: high
@@ -411,7 +412,7 @@ Pull the corpus manifest and refresh local data files (SHA-256 pinned).
 
 ### `aak coverage`
 
-Report AAK's coverage of external manifests (OX, Prisma AIRS).
+Report how many entries of two hand-made lists AAK's rules cover.
 
 `aak coverage [OPTIONS]`
 
@@ -691,7 +692,7 @@ Log-and-inspect proxy for one MCP server, Streamable HTTP or stdio.
 
 ### `aak report`
 
-Produce an auditor-ready compliance report (EU AI Act Article 15 etc.).
+Produce a compliance report for your own review (EU AI Act Article 15 etc.).
 
 `aak report [OPTIONS] [PATH]`
 

@@ -1,6 +1,6 @@
 # MCP security coverage & crosswalk
 
-> **The corpus study is [`research/state-of-mcp-2026/REPORT.md`](https://sattyamjjain.github.io/agent-audit-kit/docs/research/state-of-mcp-2026/REPORT/) (v2.0, citable).**
+> **The corpus study is [`research/state-of-mcp-2026/REPORT.md`](https://sattyamjjain.github.io/agent-audit-kit/docs/research/state-of-mcp-2026/REPORT/) (v2.1, citable).**
 > This page is not a second report and does not restate its findings. It covers
 > what only lives here: the framework crosswalk generated from the committed rule
 > registry, the dated evidence anchors, and the reserved-surface status table for
@@ -9,7 +9,7 @@
 > Regenerate the coverage data with
 > `python -c "from agent_audit_kit.output.coverage_map import render_json; open('docs/coverage.json','w').write(render_json())"`.
 
-AgentAuditKit ships **<!-- rule-count:total -->856<!-- /rule-count --> deterministic rules**,
+AgentAuditKit ships **<!-- rule-count:total -->879<!-- /rule-count --> deterministic rules**,
 each mapped — rule by rule — to the framework control it evidences. The full,
 machine-readable crosswalk is [`docs/coverage.json`](coverage.json); the live
 per-framework counts (severity, OWASP MCP Top-10, OWASP Agentic Top-10 2026, NSA
@@ -34,7 +34,7 @@ each framework. The NSA-CSI + OWASP-Agentic view is also in
 The data run over **<!-- report:corpus -->18,146<!-- /report --> distinct public MCP server configs** — a GitHub crawl
 plus every server in the official MCP Registry as of 2026-07-26, deduped by content — is
 published in full as [`research/state-of-mcp-2026/REPORT.md`](https://sattyamjjain.github.io/agent-audit-kit/docs/research/state-of-mcp-2026/REPORT/)
-(v2.0, with methods, limitations and a citation block), over the raw
+(v2.1, with methods, limitations and a citation block), over the raw
 [`results.json`](https://sattyamjjain.github.io/agent-audit-kit/docs/research/state-of-mcp-2026/results.json). Per-rule prevalence
 is in [`PREVALENCE.md`](https://sattyamjjain.github.io/agent-audit-kit/docs/research/state-of-mcp-2026/PREVALENCE/).
 

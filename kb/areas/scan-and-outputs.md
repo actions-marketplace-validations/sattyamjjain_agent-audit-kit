@@ -77,16 +77,24 @@ starts or connects to, or that its findings are ignored.
   `--require-policy-sha256`, `--extra-report`, `--airlock-policy-out`, `--no-suppressions` and
   `--create-baseline` are command-line or environment only. In a config file they are ignored with a warning
   ([why](../decisions/2026-12-06-scanned-repo-cannot-choose-output-or-network.md)).
-- Every new network flag is command-line only. `verify-secrets` and `llm-scan` predate the rule and are
-  still settable from a config; whether to change that is an open question.
+- Every new network flag is command-line only. `verify-secrets` and `llm-scan` may also be turned on by
+  the `defaults` of an org policy the operator names (`--org-policy`, `AAK_ORG_POLICY`), never by a
+  repository's config or a policy its `extends` names
+  ([why](../decisions/2026-12-28-scanned-repo-cannot-turn-on-verify-secrets-or-llm-scan.md)).
+- Under `--diff`, a change that loosens the scan's own config gets a `config-loosened` notice. It is a
+  warning and gates nothing: an org policy's floor is what holds a setting. A full scan has no older
+  version to compare with, so it says nothing, the GitHub Action included.
 - `aak notify` reads its sinks and credentials only from the operator's own config under `AAK_HOME`,
   never from a `.aak-notify.yaml` in the scanned folder
   ([why](../decisions/2026-12-06-notify-destinations-set-by-operator.md)).
 - A custom rule file, a nested config and an `extends` path resolve inside the project.
-- Git in the scanned directory runs only through `agent_audit_kit/_safe_git.py`: reads turn off
-  fsmonitor, hooks, filters, external diff and textconv drivers and submodule status; `--auto-pr`'s
+- Git in the scanned directory runs only through `agent_audit_kit/_safe_git.py`: reads fetch
+  nothing and turn off fsmonitor, hooks, filters, external diff and textconv drivers and submodule status; `--auto-pr`'s
   checkout, add, commit and push keep the repository's filters and hooks
   ([why](../decisions/2026-12-18-auto-pr-writes-keep-repository-filters-and-hooks.md)).
+- A new command that writes a file a user names calls `_output_file.write_output` (or
+  `commands/_common.write_report`) and passes the project it read, never `Path.write_text`: inside the
+  project or the current directory only a regular file or a new one is written.
 - A program AAK starts by name (git, gh, a `--live` server's command) starts from the absolute path
   `agent_audit_kit/_programs.find_program` finds in PATH's absolute entries, never from its bare
   name; taskkill starts from the Windows system folder. `tests/test_programs.py` fails on a
@@ -167,12 +175,14 @@ denials did not change. A new report path goes through one of the two doors name
   An unknown framework exits 2. The merge regrouped some PDF sections, noted in the CHANGELOG for
   auditors ([why](../decisions/2026-12-06-one-compliance-framework-table.md)).
 - A framework row maps only controls a rule really checks. RBI MRM para 54 is left unmapped, because a
-  row built from loosely related rules would print PASS on a project whose gap no listed rule reads
+  row built from loosely related rules would look clean on a project whose gap no listed rule reads
   ([why](../decisions/2026-12-11-rbi-para-54-left-unmapped.md)).
-- Known bug, not fixed: the compliance console prints PASS, and "Controls met: N/N", for a control with
-  no findings even when nothing was judged. A framework with a `Scope` (`nist-800-53`, `nist-800-171`)
+- A control none of whose mapped rules had a file to read is NOT ASSESSED, never NO FINDING, and
+  "Controls with no finding" does not count it ([why](../decisions/2026-12-28-unread-control-is-not-assessed.md)). The answer
+  leans that way: a rule no scanner module names in its own code counts as not judged unless it
+  reported. A framework with a `Scope` (`nist-800-53`, `nist-800-171`)
   says above its controls, in the console, text and PDF reports, how many controls of the whole list
-  it maps and that the rest are not judged, and its "Controls met" line says the same.
+  it maps and that the rest are not judged, and its "Controls with no finding" line says the same.
 - `nist-800-53` maps controls of the FedRAMP Rev. 5 Moderate baseline and `nist-800-171` the
   requirements of NIST SP 800-171 Rev. 2 (CMMC Level 2, DFARS 252.204-7012). The figures are counted
   from the lists in `output/federal_baselines.py`, which say where each came from; each 800-171 row
@@ -185,11 +195,15 @@ denials did not change. A new report path goes through one of the two doors name
   memory. The exception is CERT-In's AI Security Auditing Guidelines (`cert-in-ai-audit-2026`): no
   licence, so rows cite section numbers and name controls in AAK's own words
   ([why](../decisions/2026-12-19-cert-in-text-never-quoted.md)).
-- A clause no file can evidence goes in the framework's `not_evidenced`, printed apart, never as PASS
-  and not in "Controls met"; it is never made a control
+- A clause no file can evidence goes in the framework's `not_evidenced`, printed apart, never as NO FINDING
+  and not in "Controls with no finding"; it is never made a control
   ([why](../decisions/2026-12-19-clauses-a-scan-cannot-evidence-listed-apart.md)).
 - `cert-in-ai-audit-2026`'s s.9.7 rows read the rule lists of `output/auditor_index.py`, so the
   framework report and the evidence bundle's `auditor-index.md` cannot disagree on a record.
+- A law's or standard's row carries the number and heading its official text gives, the pack's `source`
+  says whom it binds, from when and when the text was last read, and only findings that bear on the duty
+  sit under it. Everything else is Unmapped. A row says NO FINDING, never PASS or met
+  ([why](../decisions/2026-12-29-legal-rows-follow-the-official-text.md)).
 - A new framework moves the guarded framework count and the GitHub About text
   ([counts-and-generated-pages](counts-and-generated-pages.md)).
 

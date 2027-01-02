@@ -1,6 +1,6 @@
 ---
 owners: [sattyamjjain]
-last_verified: 2026-12-25
+last_verified: 2026-12-28
 ---
 # Advisory feeds
 
@@ -64,6 +64,8 @@ traps. Related pages: [releases](releases.md) (the 2-day freshness gate and the 
   the 12 Dec malware entry went through `refresh_bundled_malicious.py`.
 - When a campaign's only gap is names missing from the bundled feed, the fix is a refresh through the
   normal feed path, not a hand edit and not a new rule.
+- The feeds keep their sources' licences, CC BY 4.0 for GitHub's, PyPA's and Go's records. A new source
+  needs its licence checked and a credit in `NOTICE`, which ships in the wheel, image and binaries.
 - Test convention: save the OSV record unedited as a fixture, and assert the bundled entry equals
   `osv_entries(record)` byte for byte. Edit the JSON as text, minimally: re-dumping it reformats untouched
   lines. `advisories.json` is one line; when two branches change it, merge by content from git's three
@@ -133,7 +135,7 @@ nothing for litellm 1.114.0 ([why](../decisions/2026-12-21-read-advisories-publi
   package's own registry record names the repository (`checked` says which field). The rows: litellm,
   mcp-server-git, @modelcontextprotocol/server-filesystem, @modelcontextprotocol/inspector,
   langgraph-checkpoint, open-webui, awslabs.aws-serverless-mcp-server, @zereight/mcp-gitlab, fastmcp,
-  fastmcp-slim, eve and n8n. A repository's advisories for packages no row names are not read (FastMCP's
+  fastmcp-slim, eve, n8n, vibe-kanban and jupyter-mcp-server. A repository's advisories for packages no row names are not read (FastMCP's
   for npm `@prefecthq/fastmcp-ts`, gitlab-mcp's and n8n's for their Docker images).
 - `fastmcp` requires `fastmcp-slim` at its own version, and FastMCP's advisories name both, so a file
   that declares both gets one finding per package, each naming every advisory. The @zereight/mcp-gitlab row is there for
@@ -166,9 +168,26 @@ nothing for litellm 1.114.0 ([why](../decisions/2026-12-21-read-advisories-publi
   plain npm releases: 0 name the same releases as GitHub's copy as read, 94 by line. Of the other eight,
   three have an end in n8n's text that GitHub's copy does not (GHSA-cw9w-vv67-hf73, GHSA-65xw-2v52-jhxc,
   GHSA-xwx6-jjhv-84p8), and in five GitHub starts the 2.17 line at 2.17.0 where this reads 2.0.0. GitHub
-  also starts n8n's 2.x line at 2.0.0-rc.0, so this reading leaves out 2.0.0's five pre-releases. An
-  advisory that lists no fix on a line keeps that line reported: GHSA-73vr-6rfj-jg48 gives only
-  `< 2.50.19` for npm, so 1.123.112 stays reported for it.
+  also starts n8n's 2.x line at 2.0.0-rc.0, which this reading alone leaves out (2.0.0's five
+  pre-releases). An advisory that lists no fix on a line keeps that line reported: GHSA-73vr-6rfj-jg48
+  gives only `< 2.50.19` for npm, so 1.123.112 stays reported for it. When the majors differ the later
+  range starts at the next major: n8n's `< 3.2.2` after `< 2.48.3` (CVE-2026-130167) reads from 3.0.0
+  alone, and npm has no 3.x release.
+- A start that reading guesses gives way to a lower one the advisory's CVE record states
+  ([why](../decisions/2026-12-26-feed-follows-a-cve-record-s-lower-explicit-floor.md)). For each
+  advisory with a CVE id whose start it guesses (`advisory_feed.release_line_record`), the refresh reads
+  NVD's copy of the record, one request each, with `--nvd-days 0` too, and a failed read fails the
+  refresh. From the record's entries whose vendor and product are the repository's owner and name
+  (`nvd_feed.repo_record_ranges`), a range takes the lowest start one gives for the same end, compared on
+  the registry's order. A start of `0` or one at or above the guess changes nothing, and nor does any
+  record for an advisory naming two packages in one registry: the record names the repository, not a
+  package. So a bundle the refresh builds reads CVE-2026-130167 from 2.49.0 and reports `n8n` 2.49.0 to
+  2.50.20, and starts CVE-2026-130166's 2.x range at 2.0.0-rc.0. Measured on 26 Dec over the 751
+  advisories the rows' repositories had published: 65 asked for a record and 27 moved, all n8n's, 26 of
+  them to 2.0.0-rc.0. Two of the 27 are repository entries in the bundle; OSV's copies of the other 25
+  already start at 2.0.0-rc.0, and a scan reads those. The watcher reads repository advisories without
+  the record, so its `pin floor stale` check can miss a floor that only the record's lower start runs
+  past.
 - 20 of n8n's 260 npm advisories write constraints the reader cannot parse (`< 1.123.22, >= 2.0.0 < 2.9.3`,
   `<1.123.17, <2.5.2`) and add nothing; GitHub-reviewed copies of all 20 were in the bundle on 24 Dec.
 - A finding names the GHSA id and the repository: `GHSA-6g5v-v6mm-qqfv (advisory on
@@ -196,14 +215,20 @@ nothing for litellm 1.114.0 ([why](../decisions/2026-12-21-read-advisories-publi
   file and advisory.
 - Where a pin rule reports the same CVE on the same line at or above the level the feed finding carries
   for that advisory, the pin's finding stands and the advisory leaves the feed's, which is dropped once it
-  names none ([why](../decisions/2026-12-18-low-pin-stands-down-floored-feed-finding.md)).
-- The feed has no LOW level, so a record CVSS 3.x scores below 4.0 comes back MEDIUM. Such a finding,
-  when every advisory it names scores below 4.0 and none is KEV-listed, counts as LOW in that comparison,
-  so a LOW pin stands it down (mcp-atlassian's 3.1, concord-mcp's 3.7). A record with no CVSS 3.x score
-  (NocoDB's, which GitHub labels LOW) or one scoring 4.0 or more keeps its MEDIUM beside a LOW pin.
+  names none ([why](../decisions/2026-12-25-feed-advisory-rated-low-reports-low.md)).
+- The feed file has no LOW level, so a record CVSS 3.x scores below 4.0, or one GitHub or NVD labels
+  LOW, is held at MEDIUM. A finding reads the score, or the label kept as `rated`, and reports such an
+  advisory at LOW (`Advisory.level`; NVD's CVSS 4.0 NONE too, not INFO), so a LOW pin stands it down by
+  severity alone: mcp-atlassian's 3.1, concord-mcp's 3.7, and NocoDB's CVE-2026-47388, which GitHub labels
+  LOW ([why](../decisions/2026-12-25-feed-advisory-rated-low-reports-low.md)). A KEV-listed advisory is
+  CRITICAL. An unscored record, a label-scored entry with no `rated`, or one scoring 4.0 or more keeps its
+  MEDIUM beside a LOW pin. A MEDIUM feed finding whose advisories all score below 4.0 still counts as LOW
+  in the stand-down.
+- -003's launch that may fetch a fixed release, and -002's launch whose version could not be read, are
+  MEDIUM, or LOW for a LOW advisory: never above the advisory's own level.
 - A finding on a record scored only by a label names the label the source gave (`rated` in the feed
   entry): "GitHub rates it LOW", not the bucket. An entry written before the field says "MODERATE or LOW"
-  or "MEDIUM or lower". A label still counts as no score in the stand-down.
+  or "MEDIUM or lower".
 - A manifest range is reported at full severity only when every release it admits is affected; otherwise
   one INFO finding ([why](../decisions/2026-10-29-ranges-report-info.md)).
 - The advisory feed exists so a release need not wait for a hand-written pin
@@ -257,8 +282,15 @@ Rules and traps:
   ([why](../decisions/2026-12-06-release-pr-refreshes-feeds.md)). Through 0.6.39 it held five hand-picked
   OSV records, so offline coverage was close to zero.
 - It admits the agent lane's names, the packages the pin tables name, the scopes and packages listed in
-  `EXTRA_SCOPES` and `EXTRA_PACKAGES` of `scripts/refresh_bundled_advisories.py`, and every KEV-listed
-  entry. A package an order names must be admitted, or the PR says why it already is.
+  `EXTRA_SCOPES`, `EXTRA_PACKAGES` and `AGENT_PACKAGES` of `scripts/refresh_bundled_advisories.py`, and
+  every KEV-listed entry. The lane reads names, so an agent, MCP or LLM package whose name holds no lane
+  token (`langgraph`, `rmcp`) is missing until `AGENT_PACKAGES` lists it. A name added there gets only its
+  OSV entries from a rebuild with `--nvd-days 0`, which carries the NVD half over from the previous copy:
+  its NVD-only records (VulnCheck's for `supergateway`, `aegra-cli`, `ccglass` and Go's `github.com/charmbracelet/crush`) arrive
+  at the next refresh that reads NVD: the release cut's, or one the change that adds the name runs. A
+  rebuild with no token carries the repository advisories over the same way. A general tool with an MCP mode, a vector store or a machine-learning
+  library is left to `aak update`; SiYuan's Go kernel module is also too big, at 228 OSV entries and about
+  93 KB of the budget. A package an order names must be admitted, or the PR says why it already is.
 - Its budget is 2,500,000 bytes (`BUNDLED_ADVISORY_MAX_BYTES`). Past that only HIGH and CRITICAL stay,
   KEV entries first, and the PR says so. On 12 Dec it was 1,890,565 bytes.
 - Each release refresh must carry the malware and GHSA entries the work order names that today show only

@@ -4,10 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-audit-kit"
-version = "0.7.16"
-description = "Security scanner for MCP-connected AI agent pipelines"
+version = "0.7.19"
+description = "Offline security scanner for MCP servers, Claude Code skills and AI agent configs, with SARIF and a GitHub Action"
 readme = "README.md"
 license = "Apache-2.0"
+# NOTICE credits the vulnerability data in agent_audit_kit/data/, so it ships with it.
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.9"
 authors = [
     {name = "Sattyam Jain"}
@@ -167,8 +169,8 @@ aak = "agent_audit_kit.cli:main"
 # PyPI shows these in the sidebar. Documentation pointed at the Pages root, which
 # serves the MCP Security Index, not the docs; tests/test_pyproject_urls.py now
 # holds every github.io URL to the Index root or a /docs/ page that has a source.
-# Homepage is the project page on the author's site.
-Homepage = "https://www.sattyamjjain.in/oss/agent-audit-kit"
+# Homepage is the product site; the old project page redirects there.
+Homepage = "https://auditkit.sattyamjjain.in"
 Documentation = "https://sattyamjjain.github.io/agent-audit-kit/docs/getting-started/"
 Source = "https://github.com/sattyamjjain/agent-audit-kit"
 Issues = "https://github.com/sattyamjjain/agent-audit-kit/issues"

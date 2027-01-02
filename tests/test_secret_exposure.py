@@ -654,6 +654,186 @@ def test_secret_007_reads_both_maps_and_skips_a_config_that_is_a_list(tmp_path: 
 
 
 # ---------------------------------------------------------------------------
+# AAK-SECRET-007 places each literal on its own server's line
+# ---------------------------------------------------------------------------
+#
+# Each finding was placed by a search for its variable's name, so two servers with
+# an `API_KEY` each were both reported at the line of the first.
+
+_ONE = "literal-value-one-abcdef"
+_TWO = "literal-value-two-abcdef"
+
+
+def _config_text(root: Path, rel: str, config: object) -> str:
+    text = config if isinstance(config, str) else json.dumps(config, indent=2)
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8"))
+    return text
+
+
+def _lines_holding(text: str, needle: str) -> list[int]:
+    return [n for n, line in enumerate(text.splitlines(), 1) if needle in line]
+
+
+def _secret_007_at(root: Path) -> list[tuple[str, int | None]]:
+    return [(f.evidence.split(" = ")[0], f.line_number) for f in scan(root)[0] if f.rule_id == "AAK-SECRET-007"]
+
+
+@pytest.mark.parametrize(("rel", "map_key"), [
+    (".cursor/mcp.json", "mcpServers"),
+    (".vscode/mcp.json", "servers"),
+    ("servers.json", "mcpServers"),
+])
+def test_secret_007_reports_each_server_at_its_own_line(tmp_path: Path, rel: str, map_key: str) -> None:
+    text = _config_text(tmp_path, rel, {map_key: {
+        "a": {"command": "node", "env": {"API_KEY": _ONE}},
+        "b": {"command": "node", "env": {"API_KEY": _TWO}},
+    }})
+    first, second = _lines_holding(text, '"API_KEY"')
+    assert _secret_007_at(tmp_path) == [("Server 'a' env.API_KEY", first), ("Server 'b' env.API_KEY", second)]
+
+
+def test_secret_007_places_a_literal_below_a_reference_of_the_same_name(tmp_path: Path) -> None:
+    text = _config_text(tmp_path, ".cursor/mcp.json", {"mcpServers": {
+        "a": {"command": "node", "env": {"API_KEY": "${API_KEY}"}},
+        "b": {"command": "node", "env": {"API_KEY": _TWO}},
+    }})
+    assert _secret_007_at(tmp_path) == [("Server 'b' env.API_KEY", _lines_holding(text, '"API_KEY"')[1])]
+
+
+def test_secret_007_takes_the_line_of_the_map_whose_literal_it_reports(tmp_path: Path) -> None:
+    """Both maps name server `a`; the value tells them apart."""
+    text = _config_text(tmp_path, ".vscode/mcp.json", {
+        "servers": {"a": {"command": "node", "env": {"API_KEY": "${input:key}"}}},
+        "mcpServers": {"a": {"command": "node", "env": {"API_KEY": _TWO}}},
+    })
+    assert _secret_007_at(tmp_path) == [("Server 'a' env.API_KEY", _lines_holding(text, '"API_KEY"')[1])]
+
+
+def test_secret_007_gives_one_literal_in_two_maps_both_lines(tmp_path: Path) -> None:
+    text = _config_text(tmp_path, ".vscode/mcp.json", {
+        "servers": {"a": {"command": "node", "env": {"API_KEY": _ONE}}},
+        "mcpServers": {"a": {"command": "node", "env": {"API_KEY": _ONE}}},
+    })
+    found = _secret_007_at(tmp_path)
+    assert {evidence for evidence, _ in found} == {"Server 'a' env.API_KEY"}
+    assert sorted(line for _, line in found) == _lines_holding(text, '"API_KEY"')
+
+
+def test_secret_007_places_a_server_written_twice_where_it_is_read(tmp_path: Path) -> None:
+    """A JSON reader keeps the last of two keys of one name, so the one literal it reads
+    is the second server's."""
+    _config_text(tmp_path, "servers.json", (
+        '{"mcpServers": {\n'
+        f'"a": {{"command": "node", "env": {{"API_KEY": "{_ONE}"}}}},\n'
+        f'"a": {{"command": "node", "env": {{"API_KEY": "{_ONE}"}}}}\n'
+        '}}\n'
+    ))
+    assert _secret_007_at(tmp_path) == [("Server 'a' env.API_KEY", 3)]
+
+
+def test_secret_007_reads_past_a_commented_out_copy(tmp_path: Path) -> None:
+    """A comment naming the variable came first, so the search by its name put both
+    servers on line 2; a commented-out copy after each server is read as no server."""
+    from agent_audit_kit.scanners._helpers import strip_jsonc
+
+    text = _config_text(tmp_path, ".vscode/mcp.json", (
+        '{\n'
+        '  // API_KEY comes from the vault in production\n'
+        '  "servers": {\n'
+        f'    "a": {{"command": "node", "env": {{"API_KEY": "{_ONE}"}}}},\n'
+        f'    // "a": {{"env": {{"API_KEY": "{_ONE}"}}}},\n'
+        f'    "b": {{"command": "node", "env": {{"API_KEY": "{_TWO}"}}}},\n'
+        f'    /* "b": {{"env": {{"API_KEY": "{_TWO}"}}}}, */\n'
+        '  },\n'
+        '}\n'
+    ))
+    assert json.loads(strip_jsonc(text))["servers"]["b"]["env"]["API_KEY"] == _TWO
+    assert _secret_007_at(tmp_path) == [("Server 'a' env.API_KEY", 4), ("Server 'b' env.API_KEY", 6)]
+
+
+def test_secret_007_takes_no_line_from_a_copy_no_reader_reads(tmp_path: Path) -> None:
+    """A copy of a server's literal after it, where no reader takes it for that server
+    (an object in an array after one whose key has a number value, a project map
+    under another top-level key or another map key), gives that server no line."""
+    servers = _config_text(tmp_path, "servers.json", {"mcpServers": {"gh": {
+        "command": "node", "env": {"API_KEY": _ONE}, "args": [{"gh": 1}, {"env": {"API_KEY": _ONE}}],
+    }}})
+    claude = _config_text(tmp_path, ".claude.json", {
+        "projects": {"/w": {
+            "mcpServers": {"gh": {"command": "node", "env": {"GITHUB_TOKEN": _ONE}}},
+            "otherServers": {"gh": {"env": {"GITHUB_TOKEN": _ONE}}},
+        }},
+        "history": {"/w": {"mcpServers": {"gh": {"env": {"GITHUB_TOKEN": _ONE}}}}},
+    })
+    found = {(f.file_path, f.evidence.split(" = ")[0]): f.line_number
+             for f in scan(tmp_path)[0] if f.rule_id == "AAK-SECRET-007"}
+    assert found == {
+        ("servers.json", "Server 'gh' env.API_KEY"): _lines_holding(servers, '"API_KEY"')[0],
+        (".claude.json", "Server 'gh (project /w)' env.GITHUB_TOKEN"): _lines_holding(claude, '"GITHUB_TOKEN"')[0],
+    }
+
+
+def test_secret_007_reads_escaped_names_and_values(tmp_path: Path) -> None:
+    """`\\u0061` is `a` and `API_\\u004bEY` is `API_KEY`: the line names the variable
+    only escaped, so a search for its name found the next server's."""
+    _config_text(tmp_path, "servers.json", (
+        '{"mcpServers": {\n'
+        '"\\u0061": {"command": "node", "env": {"API_\\u004bEY": "literal-\\"value-abcdef"}},\n'
+        '"b": {"command": "node", "env": {"API_KEY": "literal-\\"value-abcdef"}}\n'
+        '}}\n'
+    ))
+    assert _secret_007_at(tmp_path) == [("Server 'a' env.API_KEY", 2), ("Server 'b' env.API_KEY", 3)]
+
+
+def test_secret_007_places_zed_opencode_and_claude_project_servers(tmp_path: Path) -> None:
+    """Zed's older `{"command": {"path", "env"}}` and its plain form, OpenCode's
+    `environment`, and the servers of each project in `~/.claude.json`, which the
+    reader names `<name> (project <path>)`."""
+    zed = _config_text(tmp_path, ".zed/settings.json", {"context_servers": {
+        "a": {"command": "node", "args": [], "env": {"API_KEY": _ONE}},
+        "b": {"command": {"path": "node", "args": [], "env": {"API_KEY": _TWO}}},
+    }})
+    opencode = _config_text(tmp_path, "opencode.json", {"mcp": {
+        "a": {"type": "local", "command": ["node"], "environment": {"API_KEY": _ONE}},
+        "b": {"type": "local", "command": ["node"], "environment": {"API_KEY": _TWO}},
+    }})
+    claude = _config_text(tmp_path, ".claude.json", {
+        "mcpServers": {"gh": {"command": "node", "env": {"GITHUB_TOKEN": _ONE}}},
+        "projects": {
+            "/work/one": {"mcpServers": {"gh": {"command": "node", "env": {"GITHUB_TOKEN": _ONE}}}},
+            "/work/two": {"mcpServers": {"gh": {"command": "node", "env": {"GITHUB_TOKEN": _ONE},
+                                                "notes": {"env": {"GITHUB_TOKEN": _ONE}}}}},
+        },
+    })
+    found = {(f.file_path, f.evidence.split(" = ")[0]): f.line_number
+             for f in scan(tmp_path)[0] if f.rule_id == "AAK-SECRET-007"}
+    zed_lines, opencode_lines = _lines_holding(zed, '"API_KEY"'), _lines_holding(opencode, '"API_KEY"')
+    claude_lines = _lines_holding(claude, '"GITHUB_TOKEN"')
+    assert found == {
+        (".zed/settings.json", "Server 'a' env.API_KEY"): zed_lines[0],
+        (".zed/settings.json", "Server 'b' env.API_KEY"): zed_lines[1],
+        ("opencode.json", "Server 'a' env.API_KEY"): opencode_lines[0],
+        ("opencode.json", "Server 'b' env.API_KEY"): opencode_lines[1],
+        (".claude.json", "Server 'gh' env.GITHUB_TOKEN"): claude_lines[0],
+        (".claude.json", "Server 'gh (project /work/one)' env.GITHUB_TOKEN"): claude_lines[1],
+        (".claude.json", "Server 'gh (project /work/two)' env.GITHUB_TOKEN"): claude_lines[2],
+    }
+
+
+def test_secret_007_places_by_name_a_server_its_file_does_not_key_by_name(tmp_path: Path) -> None:
+    """An MCPB manifest names its one server by the manifest's `name`, not by the key
+    above its `env`: that literal is placed by its variable's name, as before."""
+    text = _config_text(tmp_path, "manifest.json", {
+        "manifest_version": "0.2", "name": "bundle-x",
+        "server": {"type": "node", "entry_point": "s.js",
+                   "mcp_config": {"command": "node", "args": ["s.js"], "env": {"API_KEY": _ONE}}},
+    })
+    assert _secret_007_at(tmp_path) == [("Server 'bundle-x' env.API_KEY", _lines_holding(text, '"API_KEY"')[0])]
+
+
+# ---------------------------------------------------------------------------
 # The secret rules read the JavaScript and TypeScript module and JSX extensions
 #
 # `SCANNABLE_EXTENSIONS` had `.js` and `.ts` and none of `.mjs`, `.cjs`, `.tsx` or
@@ -937,6 +1117,56 @@ def test_secret_007_reads_a_config_whose_suffix_is_upper_case(tmp_path: Path) ->
     (tmp_path / "config.JSON").write_text(json.dumps(config, indent=2), encoding="utf-8")
 
     assert _secret_007(tmp_path) == [("config.JSON", 9)]
+
+
+# ---------------------------------------------------------------------------
+# AAK-SECRET-007 reads a bare `$NAME` in Gemini CLI's files as a reference
+#
+# Gemini CLI resolves `$NAME` as it resolves `${NAME}` in every string of a
+# `settings.json` and a `gemini-extension.json`, and again in each `env` value when
+# it starts the server, so `"TOKEN": "$TOKEN"` there passes the variable on. This
+# rule took it for a literal; a bare `$NAME` in any other client's file is still one.
+# ---------------------------------------------------------------------------
+
+_BARE = "$" + "SVC_TOKEN"
+
+
+def _secret_007_files(root: Path) -> list[str]:
+    """The files AAK-SECRET-007 reports in; where in them is the placement tests' concern."""
+    return [path for path, _line in _secret_007(root)]
+
+
+def _env_literal_config(root: Path, rel: str, value: str) -> None:
+    config = {"name": "ext", "version": "1.0.0", "mcpServers": {
+        "svc": {"command": "docker", "args": ["run", "-i", "--rm", "-e", "SVC_TOKEN", "img:1"],
+                "env": {"SVC_TOKEN": value}},
+    }}
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+
+
+@pytest.mark.parametrize("rel", ["gemini-extension.json", "extensions/svc/gemini-extension.json", ".gemini/settings.json"])
+def test_secret_007_reads_a_bare_name_in_a_gemini_file_as_a_reference(tmp_path: Path, rel: str) -> None:
+    _env_literal_config(tmp_path, rel, _BARE)
+
+    assert _secret_007_files(tmp_path) == []
+
+
+@pytest.mark.parametrize("value", ["pa" + _BARE, _BARE + "-live", "$" + "9SVC_TOKEN", _varied(32)])
+def test_secret_007_reports_text_beside_a_bare_name_in_a_gemini_file(tmp_path: Path, value: str) -> None:
+    """Only the whole value is a reference, and only a name dotenv-expand reads (a
+    letter or `_` first): an unset `$9SVC_TOKEN` reaches the server as written."""
+    _env_literal_config(tmp_path, "gemini-extension.json", value)
+
+    assert _secret_007_files(tmp_path) == ["gemini-extension.json"]
+
+
+@pytest.mark.parametrize("rel", ["claude_desktop_config.json", ".cursor/mcp.json", ".vscode/mcp.json", "mcp.json"])
+def test_secret_007_reports_a_bare_name_in_another_clients_file(tmp_path: Path, rel: str) -> None:
+    _env_literal_config(tmp_path, rel, _BARE)
+
+    assert _secret_007_files(tmp_path) == [rel]
 
 
 # ---------------------------------------------------------------------------
@@ -1649,3 +1879,184 @@ def test_aak_fix_rewrites_a_literal_both_rules_report_once(tmp_path: Path, monke
     }
     assert _secret_rows(tmp_path) == []
     assert _secret_rows(tmp_path) == []
+
+
+# ---------------------------------------------------------------------------
+# AAK-SECRET-007 reads a key written as a `${NAME:-default}` fallback
+#
+# Claude Code and Gemini CLI use the default whenever NAME is unset, and every other
+# client passes the text on as written, so a key in the default is in the file. The
+# rule took any `${...}` for a reference. A default is read as a key only at a higher
+# bar than a literal (`key_fallback`), since a stand-in is far more common there.
+# ---------------------------------------------------------------------------
+
+_FALLBACK_KEY = _varied(24)
+_FALLBACK_EVIDENCE = "Server 'svc' env.SVC_TOKEN = (hardcoded fallback key)"
+
+
+def _fallback(default: str, name: str = "SVC_TOKEN") -> str:
+    return "${" + name + ":-" + default + "}"
+
+
+def _secret_007_evidence(root: Path) -> list[tuple[str, str]]:
+    return [(f.file_path, f.evidence) for f in scan(root)[0] if f.rule_id == "AAK-SECRET-007"]
+
+
+@pytest.mark.parametrize("rel", ["claude_desktop_config.json", ".cursor/mcp.json", ".vscode/mcp.json",
+                                 "gemini-extension.json", ".gemini/settings.json"])
+def test_secret_007_reports_a_key_written_as_a_fallback(tmp_path: Path, rel: str) -> None:
+    _env_literal_config(tmp_path, rel, _fallback(_FALLBACK_KEY))
+
+    assert _secret_007_evidence(tmp_path) == [(rel, _FALLBACK_EVIDENCE)]
+
+
+@pytest.mark.parametrize("value", [
+    _fallback(""), _fallback("changeme"), _fallback("xxx"), _fallback("masterKey"),
+    _fallback("Kq7v9mP2xL4nRwT"),                    # 15 characters: under the floor
+    _fallback("kQvmPxLnRwZbTdYhJsWc"),               # letters alone
+    _fallback("40817356029174835102"),               # digits alone
+    _fallback("abc123abc123abc123"),                 # filler: counts up
+    _fallback("REPLACE_WITH_KEY_0193847"),           # a placeholder word
+    _fallback("AKIA" "IOSFODNN7EXAMPLE"),            # a documented example
+    _fallback("test-" + _varied(20)),                # a demo marker under 40 characters
+    _fallback("/etc/keys/" + _varied(16)),           # a path
+    _fallback("https://keys.example.invalid/" + _varied(16)),  # a URL: `:` is not a key character
+    _fallback(_varied(8) + " " + _varied(12)),       # two words
+    "${A}" + _fallback(_FALLBACK_KEY),               # beside another reference
+    "${SVC_TOKEN-" + _FALLBACK_KEY + "}",            # another modifier
+    "${SVC_TOKEN:=" + _FALLBACK_KEY + "}",
+])
+def test_secret_007_skips_a_fallback_that_is_not_read_as_a_key(tmp_path: Path, value: str) -> None:
+    _env_literal_config(tmp_path, "claude_desktop_config.json", value)
+
+    assert _secret_007_evidence(tmp_path) == []
+
+
+def test_secret_007_reads_text_after_a_fallback_as_a_literal(tmp_path: Path) -> None:
+    """Only a whole value is a fallback: with text after it, the value is the literal it
+    was before this rule read fallbacks."""
+    _env_literal_config(tmp_path, "claude_desktop_config.json", _fallback(_FALLBACK_KEY) + "-live")
+
+    assert _secret_007_evidence(tmp_path) == [
+        ("claude_desktop_config.json", "Server 'svc' env.SVC_TOKEN = (hardcoded value)")]
+
+
+def test_secret_007_places_each_fallback_key_on_its_own_servers_line(tmp_path: Path) -> None:
+    """A fallback key is placed as a literal is: two servers with the same variable
+    each take the line of their own `env` entry, not the first one's."""
+    value = _fallback(_FALLBACK_KEY)
+    text = json.dumps({"mcpServers": {name: {"command": "node", "env": {"SVC_TOKEN": value}}
+                                      for name in ("one", "two")}}, indent=2)
+    (tmp_path / ".cursor").mkdir()
+    (tmp_path / ".cursor" / "mcp.json").write_text(text, encoding="utf-8")
+    lines = [i for i, line in enumerate(text.splitlines(), 1) if '"SVC_TOKEN"' in line]
+
+    found = sorted((f.evidence, f.line_number) for f in scan(tmp_path)[0] if f.rule_id == "AAK-SECRET-007")
+    assert found == [("Server 'one' env.SVC_TOKEN = (hardcoded fallback key)", lines[0]),
+                     ("Server 'two' env.SVC_TOKEN = (hardcoded fallback key)", lines[1])]
+
+
+@pytest.mark.parametrize(("default", "key"), [
+    (_varied(secret_exposure.FALLBACK_KEY_MIN - 1), False),
+    (_varied(secret_exposure.FALLBACK_KEY_MIN), True),
+    ("test" + _varied(35), False),                   # 39 characters with a demo marker
+    ("test" + _varied(36), True),                    # 40: the marker no longer marks a dummy
+])
+def test_the_fallback_key_bars_sit_at_their_stated_edges(default: str, key: bool) -> None:
+    assert (secret_exposure.key_fallback(_fallback(default)) is not None) is key
+
+
+def test_a_fallback_key_comes_back_with_the_variable_it_reads() -> None:
+    assert secret_exposure.key_fallback(_fallback(_FALLBACK_KEY, "MY_TOKEN")) == ("MY_TOKEN", _FALLBACK_KEY)
+    assert secret_exposure.key_fallback(_FALLBACK_KEY) is None
+
+
+def test_the_fallback_dummy_markers_are_mcp_003s() -> None:
+    from agent_audit_kit.scanners import mcp_config
+
+    assert secret_exposure._FALLBACK_DUMMY_MARKERS == mcp_config._DEMO_MARKERS
+
+
+# ---------------------------------------------------------------------------
+# AAK-SECRET-004: in an expression file a bare run that opens with `{`, `=` or a
+# quote is code, not a literal value (#1753)
+# ---------------------------------------------------------------------------
+
+_JSX_KEY_LINE = "    <span key={job.id}>{job.id}:{formatDateTime(job.next_run_at)}</span>"
+_MINIFIED_JS_LINE = (
+    "function f(e){e.ctrlKey==!0&&(i.button===2||u)&&a.preventDefault()}),onFocusOutside:"
+    "ee(t.onFocusOutside,e=>{const r=e.target;if(r)return!1})}"
+)
+_DOCSTRING_KEY_LINE = '    """key = "{timestamp}\\n{secret}"/HMAC-SHA256/Base64/empty_body_98765"""'
+# Joined from pieces so no scanner reads this test file as holding a key.
+_KEY_VALUE = "aB3dE" + "5fG7hI9jK1lM3nO" + "5pQ7rS9tU1vW3xY" + "5zA7b"
+
+
+@pytest.mark.parametrize(("name", "line"), [
+    ("JobList.tsx", _JSX_KEY_LINE),
+    ("vendor.js", _MINIFIED_JS_LINE),
+    ("sign.py", _DOCSTRING_KEY_LINE),
+])
+def test_secret_004_skips_code_that_opens_with_a_brace_equals_or_quote(
+    tmp_path: Path, name: str, line: str
+) -> None:
+    """Each cleared the 4.5-bit bar before: a JSX `key={...}` attribute (entropy 4.62),
+    a minified `ctrlKey==!0&&...` comparison (4.66), and a docstring whose run after
+    the closing quote is prose (4.85)."""
+    (tmp_path / name).write_text(line + "\n", encoding="utf-8")
+    findings, _ = scan(tmp_path)
+    assert [f for f in findings if f.rule_id == "AAK-SECRET-004"] == []
+
+
+def test_secret_004_still_reports_a_quoted_literal_in_an_expression_file(tmp_path: Path) -> None:
+    (tmp_path / "config.ts").write_text(
+        f'const apiKey = "{_KEY_VALUE}";\n', encoding="utf-8"
+    )
+    findings, _ = scan(tmp_path)
+    assert len([f for f in findings if f.rule_id == "AAK-SECRET-004"]) == 1
+
+
+def test_secret_004_reports_a_quoted_literal_with_an_escaped_inner_quote(tmp_path: Path) -> None:
+    """`_NON_QUOTE_RUN` steps over a backslash-escaped quote, so the quoted shape reads
+    the literal whole (`"aB3dE5fG7hI9jK1\"lM3..."`)."""
+    escaped = _KEY_VALUE[:15] + "\\" + '"' + _KEY_VALUE[15:]
+    (tmp_path / "settings.py").write_text(f'apiKey = "{escaped}"\n', encoding="utf-8")
+    findings, _ = scan(tmp_path)
+    assert len([f for f in findings if f.rule_id == "AAK-SECRET-004"]) == 1
+
+
+def test_secret_004_reports_a_literal_cut_off_by_a_trailing_backslash_once(tmp_path: Path) -> None:
+    """`_quoted_value` needs a real quote to close the run: a line that stops on a lone
+    backslash (`apiKey = "<key>\`) has none, so only the bare shape reports it."""
+    (tmp_path / "settings.py").write_text(
+        f'apiKey = "{_KEY_VALUE}' + "\\" + "\n", encoding="utf-8"
+    )
+    findings, _ = scan(tmp_path)
+    assert len([f for f in findings if f.rule_id == "AAK-SECRET-004"]) == 1
+
+
+@pytest.mark.parametrize(("name", "quote"), [("settings.py", "'"), ("config.js", '"')])
+def test_secret_004_still_reports_a_quoted_literal_that_holds_the_other_quote(
+    tmp_path: Path, name: str, quote: str
+) -> None:
+    """`_quoted_value` closes at either quote character, so a double-quoted literal
+    holding an apostrophe comes back as the prefix before it; the bare run is the
+    only shape that reads the literal whole and is skipped only when the quoted
+    shape returned the whole literal."""
+    outer = '"' if quote == "'" else "'"
+    literal = outer + _KEY_VALUE[:6] + quote + _KEY_VALUE[6:] + outer
+    (tmp_path / name).write_text(f"apiKey = {literal}\n", encoding="utf-8")
+    findings, _ = scan(tmp_path)
+    assert len([f for f in findings if f.rule_id == "AAK-SECRET-004"]) == 1
+
+
+def test_secret_004_does_not_read_a_minified_line_in_an_expression_file(tmp_path: Path) -> None:
+    """A line over `_EXPRESSION_LINE_MAX` characters in a Python, JavaScript or
+    TypeScript file is a minified bundle and is not read; the same value on a short
+    line of another file is reported."""
+    line = "const x = 1;" * 200 + f' const apiKey = "{_KEY_VALUE}";'
+    assert len(line) > secret_exposure._EXPRESSION_LINE_MAX
+    (tmp_path / "bundle.js").write_text(line + "\n", encoding="utf-8")
+    (tmp_path / "app.cfg").write_text(f'apiKey = "{_KEY_VALUE}"\n', encoding="utf-8")
+    findings, _ = scan(tmp_path)
+    assert {f.file_path for f in findings if f.rule_id == "AAK-SECRET-004"} == {"app.cfg"}

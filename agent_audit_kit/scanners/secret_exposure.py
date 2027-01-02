@@ -24,10 +24,19 @@ from agent_audit_kit.scanners._helpers import (
     loads_jsonc,
     make_finding,
     placed,
+    placed_at,
     read_bytes_capped,
     read_text_capped,
+    relative_posix,
+    server_field_offsets,
+    strip_jsonc,
 )
-from agent_audit_kit.scanners._mcp_dialects import parse as parse_mcp_config, server_maps
+from agent_audit_kit.scanners._mcp_dialects import (
+    bare_reference,
+    parse as parse_mcp_config,
+    reference_fallback,
+    server_maps,
+)
 
 # API key patterns
 ANTHROPIC_KEY = re.compile(r"sk-ant-[a-zA-Z0-9_-]{20,}")
@@ -226,6 +235,53 @@ def _is_filler(value: str) -> bool:
     return _counts_up(body)
 
 
+#: The shortest fallback read as a key: AAK-SECRET-004's floor for a high-entropy value.
+FALLBACK_KEY_MIN = 16
+# One token of the characters keys are written in: no space, `:` or `<`, so a URL, a
+# `host:port`, a sentence and a `<your-key>` are not one.
+_ONE_WORD_RE = re.compile(r"[A-Za-z0-9_+/=.~-]+")
+_HAS_LETTER_RE = re.compile(r"[A-Za-z]")
+_HAS_DIGIT_RE = re.compile(r"[0-9]")
+_PATH_START_RE = re.compile(r"~?/|\.\.?/")
+# AAK-MCP-003's demo markers (`mcp_config._DEMO_MARKERS`), which mark a dummy under 40
+# characters; `tests/test_secret_exposure.py` holds the two tuples equal.
+_FALLBACK_DUMMY_MARKERS = ("test", "demo", "password", "1234", "abcd")
+
+
+def fallback_evidence(server_name: str, key: str) -> str:
+    """The evidence AAK-SECRET-007 and AAK-MCP-003 give a key written as a fallback;
+    the same text from both, so the engine stands AAK-SECRET-007 down on it."""
+    return f"Server '{server_name}' env.{key} = (hardcoded fallback key)"
+
+
+def key_fallback(value: str) -> tuple[str, str] | None:
+    """`(NAME, default)` when `value` is wholly one `${NAME:-default}` whose default
+    reads as a real key, else None.
+
+    The default is in the file whether or not the client expands it (Claude Code and
+    Gemini CLI use it whenever NAME is unset), so AAK-SECRET-007 and AAK-MCP-003 read
+    it as a literal, at a higher bar than a literal: a stand-in is far more common in a
+    fallback (`${KEY:-changeme}`, `${PW:-xxx}`, `${MEILI_KEY:-masterKey}`). It is read
+    as a key when it is at least `FALLBACK_KEY_MIN` characters of one token of key
+    characters, holds a letter and a digit, does not start as a path, is not filler or
+    a placeholder (`_is_filler`, `_is_placeholder`: the tests the prefix rules skip a
+    stand-in by) and, under 40 characters, holds none of AAK-MCP-003's demo markers.
+    """
+    found = reference_fallback(value)
+    if found is None:
+        return None
+    default = found[1]
+    if len(default) < FALLBACK_KEY_MIN or not _ONE_WORD_RE.fullmatch(default):
+        return None
+    if not (_HAS_LETTER_RE.search(default) and _HAS_DIGIT_RE.search(default)) or _PATH_START_RE.match(default):
+        return None
+    if _is_filler(default) or _is_placeholder(default):
+        return None
+    if len(default) < 40 and any(marker in default.lower() for marker in _FALLBACK_DUMMY_MARKERS):
+        return None
+    return found
+
+
 def _is_placeholder(value: str) -> bool:
     """Whether a key-shaped value is a documentation stand-in: a documented example, a
     placeholder word or a run of `x` in it, or one repeated character after its
@@ -318,14 +374,15 @@ class LineIndex:
 _WORD_RUN = re.compile(r"\w+")
 _SPACE_RUN = re.compile(r"\s*")
 _NON_SPACE_RUN = re.compile(r"\S*")
-_NON_QUOTE_RUN = re.compile(r"""[^"']*""")
+_NON_QUOTE_RUN = re.compile(r"""(?:[^"'\\]|\\.)*""")
 _QUOTES = frozenset("\"'")
 _ASSIGNERS = frozenset(":=")
 
 
 def _run_end(pattern: re.Pattern[str], line: str, at: int) -> int:
     """Where the run ``pattern`` reads from ``at`` ends. Each pattern passed in is one class
-    followed by ``*``, so it always matches, if only the empty run."""
+    (or an alternation of two disjoint ones) followed by ``*``, so it always matches, if only
+    the empty run."""
     match = pattern.match(line, at)
     return match.end() if match else at
 
@@ -350,14 +407,31 @@ def _quoted_value(line: str, at: int) -> tuple[str, int] | None:
     if line[i : i + 1] not in _QUOTES:
         return None
     close = _run_end(_NON_QUOTE_RUN, line, i + 1)
-    # Empty, or no quote left on the line to close it
-    if close == i + 1 or close >= len(line):
+    # Empty, no quote left on the line to close it, or the run stopped on a backslash
+    # that escapes nothing (a line ending in a lone `\\`): not a quoted literal.
+    if close == i + 1 or close >= len(line) or line[close] not in _QUOTES:
         return None
     return line[i + 1 : close], close + 1
 
 
-def _secret_assignments(line: str) -> list[tuple[str, str]]:
+#: Languages in which a string is always quoted, so an unquoted value is an expression.
+_EXPRESSION_SUFFIXES = frozenset({".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"})
+#: A line in an expression file longer than this is a minified bundle, not source:
+#: AAK-SECRET-004 does not read it (a secret in it would be buried in the rest of the line).
+_EXPRESSION_LINE_MAX = 1_000
+# A call or an index: a dotted name, then `(` or `[`. No generated key holds either
+# bracket. A dotted name alone is not enough: some keys are written with dots.
+_CALL_OR_INDEX = re.compile(r"[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*[(\[]")
+# A quoted run of key characters among a call's arguments: `SecretStr("q7Zp...")`.
+_KEY_ARGUMENT = re.compile(r"""["'`]([\w+/=.\-]{16,})["'`]""")
+
+
+def _secret_assignments(line: str, code: bool = False) -> list[tuple[str, str]]:
     """``(name, value)`` for each secret-looking assignment on one line.
+
+    With ``code``, a bare value that calls or indexes something stands for the strings
+    it is given: ``httpToken = parseHttpToken(env["HTTP_TOKEN"])`` reads a token and
+    holds none, ``api_key = SecretStr("...")`` can hold one.
 
     The quoted shape comes first, then the bare one, each in line order: the order the
     two patterns this replaces were applied in. A line can yield the same assignment
@@ -370,16 +444,43 @@ def _secret_assignments(line: str) -> list[tuple[str, str]]:
         start, end = word.span()
         if not SECRET_KEY_NAMES.search(line, start, end):
             continue
+        quoted_literal: tuple[str, str] | None = None
         if start >= quoted_from:
             found = _quoted_value(line, end)
             if found is not None:
                 quoted.append((word.group(), found[0]))
                 quoted_from = found[1]
+                quoted_literal = (found[0], line[found[1] - 1])
         if start >= bare_from:
             found = _bare_value(line, end)
             if found is not None:
-                bare.append((word.group(), found[0]))
                 bare_from = found[1]
+                value = found[0]
+                # In a language where a string is quoted, a bare run that opens with `{`
+                # (a JSX expression or an object literal) or `=` (a comparison, not even
+                # an assignment) is code, not a literal secret: `key={job.id}`,
+                # `ctrlKey==!0`. A run that opens with a quote is the quoted literal the
+                # quoted shape already returned, plus whatever follows its closing quote
+                # -- but only when that shape read the whole literal. `_quoted_value`
+                # stops at either quote character, so `"it's..."` comes back as `it` and
+                # this bare run is the only one that sees the literal; keep it then.
+                if code and value[:1] in ("{", "="):
+                    continue
+                if code and value[:1] in ('"', "'"):
+                    if quoted_literal is None and start < quoted_from:
+                        continue
+                    if quoted_literal is not None:
+                        text, close_quote = quoted_literal
+                        if (
+                            close_quote == value[0]
+                            and value[1 : 1 + len(text)] == text
+                            and value[1 + len(text) : 2 + len(text)] == close_quote
+                        ):
+                            continue
+                if code and _CALL_OR_INDEX.match(value):
+                    bare.extend((word.group(), v) for v in _KEY_ARGUMENT.findall(value))
+                else:
+                    bare.append((word.group(), value))
     return quoted + bare
 
 
@@ -402,7 +503,7 @@ def _should_scan_file(path: Path) -> bool:
 
 def _scan_file_for_secrets(file_path: Path, project_root: Path) -> list[Finding]:
     findings: list[Finding] = []
-    rel_path = file_path.relative_to(project_root).as_posix()
+    rel_path = relative_posix(file_path, project_root)
 
     # The cap is enforced by the read itself, not by a stat before it: a file whose
     # reported size is under the cap but whose bytes are not is refused, where a
@@ -496,11 +597,15 @@ def _scan_file_for_secrets(file_path: Path, project_root: Path) -> list[Finding]
     # AAK-SECRET-004: Generic high-entropy secrets. Not in Markdown, where it measured
     # at most 56% precision (see SCANNABLE_EXTENSIONS).
     for line_num, line in enumerate([] if docs else content.splitlines(), 1):
+        # A minified bundle is one line of many thousands of characters; a secret in it
+        # would be buried in the rest of the line anyway.
+        if suffix in _EXPRESSION_SUFFIXES and len(line) > _EXPRESSION_LINE_MAX:
+            continue
         # Most lines name nothing secret-looking; one pass tells them apart
         if not SECRET_KEY_NAMES.search(line):
             continue
         # Look for KEY=VALUE or "KEY": "VALUE" patterns
-        for key, value in _secret_assignments(line):
+        for key, value in _secret_assignments(line, code=suffix in _EXPRESSION_SUFFIXES):
             # Skip variable references and short values
             if value.startswith("${") or value.startswith("$") or len(value) < 16:
                 continue
@@ -525,21 +630,27 @@ def _scan_file_for_secrets(file_path: Path, project_root: Path) -> list[Finding]
     # Skips `.mcp.json` by name, as the rule text says (AAK-MCP-003 reports its env literals). The
     # other MCP configs keep this rule, and with it the `aak fix` rewrite AAK-MCP-003 does not offer.
     if suffix == ".json" and file_path.name != ".mcp.json":
+        # Gemini CLI reads a bare `$NAME` in its files as it reads `${NAME}` (`bare_reference`).
+        dialect = surfaces.mcp_dialect_of(rel_path)
         data, servers = _json_servers(content, file_path, rel_path)
-        unplaced: list[tuple[Finding, str]] = []
+        unplaced: list[tuple[Finding, str, str, str]] = []
         for server_name, server_cfg in servers:
             env = server_cfg.get("env", {})
             if not isinstance(env, dict):
                 continue
             for key, value in env.items():
                 if MCP_ENV_SECRET_KEYS.search(key) and isinstance(value, str):
-                    if not re.match(r"^\$\{.+\}$", value) and value:
+                    if key_fallback(value) is not None:
+                        # A `${NAME:-default}` whose default reads as a key: the key is in the file.
+                        unplaced.append((_make_finding(
+                            "AAK-SECRET-007", rel_path, fallback_evidence(server_name, key),
+                        ), server_name, key, value))
+                    elif not re.match(r"^\$\{.+\}$", value) and value and not bare_reference(value, dialect):
                         unplaced.append((_make_finding(
                             "AAK-SECRET-007", rel_path,
                             f"Server '{server_name}' env.{key} = (hardcoded value)",
-                        ), key))
-        # Every reported variable's line in one pass over the file, not one search of it per variable.
-        findings.extend(placed(content, unplaced))
+                        ), server_name, key, value))
+        findings.extend(_placed_env_literals(content, unplaced))
 
     # AAK-SECRET-010: a credential Claude Code saved inside a permission rule.
     if data is not None and is_permission_file(file_path):
@@ -574,6 +685,31 @@ def _json_servers(content: str, file_path: Path, rel_path: str) -> tuple[Any, li
     except json.JSONDecodeError:
         return None, []
     return data, list(iter_mcp_servers(data))
+
+
+def _placed_env_literals(content: str, unplaced: list[tuple[Finding, str, str, str]]) -> list[Finding]:
+    """The AAK-SECRET-007 findings, each `(finding, server, variable, value)`, each on
+    the line of its own variable in its own server's `env`.
+
+    Each was placed by a search for its variable's name, so every server holding
+    the same variable, as two servers with an `API_KEY` each, was reported at the
+    line of the first. The value is part of the key, so of two maps naming one
+    server only the one whose literal is reported gives a line. Where the text holds
+    the same variable more often than it is reported, as a server written twice in
+    one map, of which a JSON reader keeps the last, the last ones are taken. A
+    variable not found that way (a server whose own key is not its name, as an MCPB
+    manifest's, or a value the reader rewrote) is placed by its name, as before.
+    """
+    if not unplaced:
+        return []
+    # The file parsed, so its strings close and `strip_jsonc` cannot raise here.
+    spots: list[tuple[Finding, tuple[str, ...]]] = [
+        (finding, ("env", server, key, value)) for finding, server, key, value in unplaced
+    ]
+    offsets = server_field_offsets(strip_jsonc(content), {spot for _finding, spot in spots})
+    # Every variable placed by name in one pass over the file, not one search per variable.
+    placed(content, [(unplaced[i][0], unplaced[i][2]) for i in placed_at(content, offsets, spots)])
+    return [finding for finding, *_ in unplaced]
 
 
 # The prefix rules' patterns: a value one of them matches is already reported in this
@@ -731,7 +867,7 @@ def _check_private_key_files(project_root: Path) -> list[Finding]:
             continue
         name = path.name
         suffix = path.suffix.lower()
-        rel_path = path.relative_to(project_root).as_posix()
+        rel_path = relative_posix(path, project_root)
         by_name = f"Private key file: {name}"
 
         if name in PRIVATE_KEY_FILENAMES:
@@ -1049,7 +1185,7 @@ def _check_env_gitignore(project_root: Path) -> list[Finding]:
 
     if not (project_root / ".gitignore").is_file():
         for env_file in env_files:
-            rel_path = env_file.relative_to(project_root).as_posix()
+            rel_path = relative_posix(env_file, project_root)
             findings.append(_make_finding(
                 "AAK-SECRET-006", rel_path,
                 f"{env_file.name} exists but no .gitignore found",
@@ -1064,7 +1200,7 @@ def _check_env_gitignore(project_root: Path) -> list[Finding]:
     for env_file in env_files:
         if _gitignore_ignores(rules, env_file.name):
             continue
-        rel_path = env_file.relative_to(project_root).as_posix()
+        rel_path = relative_posix(env_file, project_root)
         findings.append(_make_finding(
             "AAK-SECRET-006", rel_path,
             f"{env_file.name} exists but .gitignore does not ignore it",
@@ -1184,7 +1320,7 @@ def _check_settings_local_gitignore(project_root: Path) -> list[Finding]:
     settings = project_root.joinpath(*_SETTINGS_LOCAL)
     if not settings.is_file():
         return []
-    rel_path = settings.relative_to(project_root).as_posix()
+    rel_path = relative_posix(settings, project_root)
     root_has, folder_has = (project_root / ".gitignore").is_file(), (project_root / ".claude" / ".gitignore").is_file()
     if not root_has and not folder_has:
         return [_make_finding("AAK-SECRET-011", rel_path, f"{rel_path} exists but no .gitignore found")]
@@ -1204,7 +1340,7 @@ def scan(project_root: Path, ignore_paths: list[str] | None = None) -> tuple[lis
             continue
         if not path.is_file():
             continue
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         if any(rel.startswith(ip) for ip in ignore_set):
             continue
         if _should_scan_file(path):

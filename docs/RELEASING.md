@@ -37,8 +37,10 @@ next planned cut. The policy users read is in
   `GITHUB_TOKEN` set (`GITHUB_TOKEN=$(gh auth token) make bundled-feeds`): the
   advisory refresh then reads the security advisories the repositories in
   `agent_audit_kit/data/repo_advisory_sources.json` publish, the file's
-  `repo_advisories` list; without a token it keeps the list the file has and
-  says so. If the
+  `repo_advisories` list, plus NVD's record of each such advisory's CVE whose
+  range start the feed would guess (65 requests on 2026-12-26, one every six
+  seconds without `NVD_API_KEY`, with `--nvd-days 0` too); without a token it
+  keeps the list the file has and says so. If the
   malicious-feed step prints a `REVIEW` line (its lane cap held packages back),
   run it again until it does not, or `checked_at` stays where it was. Then
   `make bundled-feeds-check`: it fails when any of the three files is more than 2
@@ -67,8 +69,10 @@ next planned cut. The policy users read is in
 ## 2. Tag
 
 - `git tag vX.Y.Z <merge-commit>` after the PR is squash-merged.
-- `git push origin vX.Y.Z` triggers `release.yml`.
-- Watch the 22 release jobs, named as `release.yml` names them. Seven start at once:
+- `git push origin vX.Y.Z` triggers `release.yml`. A pushed `v*` tag is final: a
+  ruleset refuses to move or delete it, for everyone. Read the CVE gate and
+  `make bundled-feeds-check` before pushing.
+- Watch the 23 release jobs, named as `release.yml` names them. Seven start at once:
   Test suite (tagged commit), Test suite (macOS), CVE-response gate, Bundled
   feeds fresh at tag, Repo description liveness, Repo-wide count liveness and
   CVE-to-rule latency doc. Test suite (macOS) calls `.github/workflows/macos.yml`,
@@ -90,26 +94,31 @@ next planned cut. The policy users read is in
   release](verify.md)). Rule bundle + SBOM (Sigstore) waits for the same three
   gates and the build, and signs the rule bundle, the package SBOMs and the
   binaries' checksums file. Publish
-  to PyPI waits for the same three gates and the build, and publishes the wheel
-  and sdist the build attested. Three more publish what the release describes,
+  to PyPI waits for the same three gates, the build, and Sattyam's approval of the
+  `pypi` environment (Review deployments on the run's page), and publishes the wheel
+  and sdist the build attested. The run pauses there until he approves; nobody approves
+  it for him. Three more publish what the release describes,
   once PyPI has it: Publish the VS Code extension waits for the same three gates
   and PyPI; Publish to the MCP Registry waits for PyPI and the build; Mirror the
-  agent plugin waits for PyPI. Create GitHub Release waits for PyPI, the build
-  and the signed bundle, and attaches the six binary archives and their
-  checksums file. It also waits for the VS Code extension job to finish,
+  agent plugin waits for PyPI. Draft the GitHub Release waits for PyPI, the build
+  and the signed bundle, and makes a draft that only maintainers see, with the
+  six binary archives and their checksums file. It also waits for the VS Code extension job to finish,
   but runs whatever that job's result, and attaches its `.vsix` when the job
   packaged one, beside the Codex directory zip it builds itself. Attach the feed
-  bundle waits for the release and the feed bundle, and adds
+  bundle waits for the draft and the feed bundle, and adds
   `aak-feeds-X.Y.Z.tar.gz` with its `.sha256` and `.sigstore.json` to the
-  release. The feed bundle refreshes the feeds itself (`update --nvd-days 30`,
+  draft. The feed bundle refreshes the feeds itself (`update --nvd-days 30`,
   with `NVD_API_KEY` from the repository secret when set), so a slow or failed
-  download delays or drops only that asset, never the release; re-run the two
-  jobs to attach it. Attach the CI templates waits for the release and the build,
+  download holds the GitHub Release back, but not PyPI or the image. Attach the
+  CI templates waits for the draft and the build,
   and adds `ci-templates-X.Y.Z.tar.gz`, whose image digest the release notes
-  print. Update the Homebrew tap, Update the Scoop bucket and Submit to winget
-  wait for the release, render their formula and manifests from its checksums
+  print. Publish the GitHub Release waits for those three jobs, checks that the
+  draft holds exactly the files they attached, by SHA-256, and publishes it
+  (`scripts/release_assets.py`). Nothing is attached after that.
+  Update the Homebrew tap, Update the Scoop bucket and Submit to winget
+  wait for the published release, render their formula and manifests from its checksums
   file (`scripts/render_packaging.py`), and point each package manager at its
-  binaries (§8). Two jobs run last, once the release exists: Verify the
+  binaries (§8). Two jobs run last, once the release is published: Verify the
   published release runs the checks of [Verify a release](verify.md) against
   what was published (§4), and Sync repo metadata proposes the README and docs
   pins as a pull request (§6), which you merge after the tag.
@@ -117,10 +126,36 @@ next planned cut. The policy users read is in
   beyond PyPI and Verify the published release turn the run red but gate
   nothing. A publishing job whose owner setup is missing (§8) does not fail: it
   writes what to set up to the run's step summary and stays green. When Bundled
-  feeds fresh at tag fails, nothing publishes: run `make bundled-feeds` in a new
-  PR and tag its merge. When the build fails, nothing reaches PyPI or the
+  feeds fresh at tag fails, nothing publishes: cut the next patch version with a
+  fresh `make bundled-feeds`, since the tag cannot move. When the build fails, nothing reaches PyPI or the
   release; the image may already be on GHCR if only a later step failed. A
   binary that fails its smoke test on any one runner fails the build.
+- When a job fails, choose "Re-run failed jobs" on the same run. It repeats the
+  failed jobs and the jobs that wait on them, on the same tagged commit; GitHub
+  allows it for 30 days. For the CVE-response gate, dispose or date the issues
+  first (§5). When the fix needs a changed file, leave the tag where it is and
+  cut the next patch version; the CHANGELOG says which version never published.
+- When a job fails between the draft and Publish the GitHub Release, PyPI and the
+  image already have the version and the GitHub Release is still a draft: the
+  run is red, the releases page shows "Draft" to maintainers, and "Latest" stays
+  on the previous version. The package-manager jobs, Sync repo metadata and
+  Verify the published release have not run. "Re-run failed jobs" carries on
+  from the draft. Do not add a file to the draft by hand: the publish job refuses
+  one that no job attached. If a draft is beyond repair, delete it with
+  `gh release delete vX.Y.Z` (without `--cleanup-tag`), then re-run Draft the
+  GitHub Release. When the version is abandoned for the next patch, delete its
+  draft too.
+- Re-running a job after the release is published is safe. It checks that the
+  published files are the ones it holds and changes nothing; it fails when they
+  differ, as they do after re-running Feed bundle (Sigstore), which builds a new
+  bundle.
+- A VS Code extension job that fails does not hold the release back. If it fails
+  before it packages the `.vsix`, that release never carries one.
+- GitHub's "immutable releases" setting gets switched on once `main` has the
+  draft-then-publish workflow. It then locks each newly published release: no
+  asset can be added, replaced or deleted, and a tag name is never usable again,
+  even after its release is deleted. The title, the notes and the "Latest" mark
+  stay editable.
 - Before the first tag after a change to `build-and-attest.yml`, the
   `Dockerfile` or `packaging/`, run Release build dry run (`build-dry-run.yml`;
   Actions > Release build dry run > Run workflow) on the branch. It runs the
@@ -188,7 +223,8 @@ correct number. Future releases use the README-grep form.
 ## 4. Verify
 
 - PyPI index shows new version as `latest`. Index can lag the workflow's `Publish to PyPI: success` by 1–2 minutes; poll until propagated.
-- GitHub Release published, non-draft, non-prerelease.
+- GitHub Release published, non-draft, non-prerelease. A draft means a job before
+  Publish the GitHub Release failed (§2).
 - GHCR Docker image pushed.
 - Verify the published release is green: the image's provenance and SBOM
   attestations and the wheel's and sdist's provenance verify with
@@ -348,7 +384,7 @@ templates under `packaging/` and the checksums file the release carries, so a
 formula or manifest names only archives the release has, with their SHA-256.
 They run in the `distribution` environment and read their tokens from it.
 
-Create GitHub Release also builds `agent-audit-kit-codex-X.zip`
+Draft the GitHub Release also builds `agent-audit-kit-codex-X.zip`
 (`build_plugin_dist.py --target codex-directory --zip`), the plugin without its
 hooks, for OpenAI's plugin directory.
 
@@ -371,7 +407,7 @@ hooks, for OpenAI's plugin directory.
       `vscode-marketplace`.
    3. In this repository, create the environment `vscode-marketplace`
       (Settings > Environments). If you limit its deployment branches, allow
-      tags matching `v*`. If you give it required reviewers, Create GitHub
+      tags matching `v*`. If you give it required reviewers, Draft the GitHub
       Release waits for that approval too, because it attaches the `.vsix`.
    4. In that environment, add the variable `VSCE_TRUSTED_PUBLISHING` with the
       value `true`. The job publishes only when it is set, so set it after the
@@ -445,12 +481,13 @@ changes.
 
 1. MCP Registry: confirm the entry (the job's summary links it) and that
    GitHub's MCP registry picks it up.
-2. Docker MCP Catalog: open a pull request to `docker/mcp-registry` adding
-   `servers/agent-audit-kit/server.yaml` and `tools.json` from
-   `integrations/docker-mcp/`. Set `source.commit` to the tag's 40-hex commit,
-   set `icon`, and check `run` and `volumes` against the image. Run
-   `task build -- --tools agent-audit-kit` there first (Go 1.24 or later,
-   Docker Desktop and Task). A Docker reviewer approves it.
+2. GitHub Marketplace, on every release: a release the workflow creates is not
+   listed there, so edit it on GitHub, tick "Publish this Action to the GitHub
+   Marketplace", click Update release and confirm access. GitHub's Confirm access
+   page can drop the first save, so check that the release page shows the
+   Marketplace badge and the listing shows X. It stayed on 0.7.4 until 0.7.17.
+   GitHub's documentation does not say whether that box can be ticked on an
+   immutable release, so check it on the first one.
 3. Anthropic plugin directory: work through
    `claude.com/docs/plugins/pre-submission-checklist`, then submit the mirror
    repository at claude.ai/directory/manage (needs a paid claude.ai plan).
@@ -459,9 +496,10 @@ changes.
    GitHub Release through "Submit desktop-only plugins". The zip carries no
    hooks, which that directory does not accept. Its `mcp.json` starts a local
    stdio server, and OpenAI takes local MCP submissions only from partners an
-   OpenAI representative has allowlisted; a package without `mcp.json`, marked
-   `requires_local_executor`, is the self-serve route, and a skills-only plugin
-   cannot add an MCP server later.
+   OpenAI representative has allowlisted. A package without `mcp.json`, marked
+   `requires_local_executor`, was the self-serve route until OpenAI refused it on
+   29 December 2026: it takes no more skills-only submissions for now. Read its
+   rules again before building one.
 5. Copilot `awesome-copilot`: open an external-plugin issue (not a pull request
    to `plugins/external.json`) naming the mirror repository,
    `source.source: "github"`, tag `vX` and the 40-hex commit the Mirror the

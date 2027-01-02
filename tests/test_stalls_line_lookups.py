@@ -31,6 +31,7 @@ from typing import Callable
 
 import pytest
 
+from agent_audit_kit.models import Finding
 from agent_audit_kit.scanners import (
     mcp_toolbox_authreq,
     git_config,
@@ -305,6 +306,26 @@ def _serverjson_packages(k: int) -> dict[str, str]:
         "runtimeArguments": [{"type": "named", "name": "-y"}],
         "packageArguments": [{"type": "named", "name": f"--opt{j}", "value": "{v}"} for j in range(4)],
         "environmentVariables": [{"name": "API_KEY"}]} for i in range(k)]})}
+
+
+def _serverjson_url_names(k: int) -> dict[str, str]:
+    """One Registry package whose `transport.url` names each of its `k` arguments:
+    the arguments' defaults are read once for the url, not once per name."""
+    return {"server.json": json.dumps({"name": "io.github.probe/one", "packages": [{
+        "registryType": "oci", "identifier": "ghcr.io/probe/one:1",
+        "transport": {"type": "streamable-http", "url": "http://h/" + "".join(f"{{a{i}}}" for i in range(k))},
+        "runtimeArguments": [{"type": "named", "name": f"--a{i}", "default": "x"} for i in range(k)]}]})}
+
+
+def _serverjson_served_packages(k: int) -> dict[str, str]:
+    """`k` Registry packages, each serving HTTP at a url built from its own two arguments."""
+    return {"server.json": json.dumps({"name": "io.github.probe/many", "packages": [{
+        "registryType": "oci", "identifier": f"ghcr.io/probe/p{i}:1",
+        "transport": {"type": "streamable-http", "url": "http://{host}:{port}/mcp"},
+        "runtimeArguments": [
+            {"type": "named", "name": "--address", "valueHint": "host", "value": "{host}",
+             "variables": {"host": {"default": "198.51.100.7"}}},
+            {"type": "named", "name": "--port", "default": "8080"}]} for i in range(k)]})}
 
 
 def _codex_tables(k: int) -> dict[str, str]:
@@ -700,6 +721,15 @@ def _many_assigned_calls(k: int) -> dict[str, str]:
     return {"server.py": _PY_HEAD + body}
 
 
+def _env_writes_from_locals(k: int) -> dict[str, str]:
+    """One function storing `k` locals in `os.environ`, none from a source, and a
+    launcher reading the environment: the function's assignments are read once
+    for all its writes, not once per write."""
+    body = "def store():\n" + "".join(f"    x{i} = y\n    os.environ['K'] = x{i}\n" for i in range(k))
+    launch = "def launch():\n    return StdioServerParameters(command=os.environ['K'], args=[])\n"
+    return {"server.py": "import os\nfrom mcp import StdioServerParameters\n" + body + launch}
+
+
 def _elif_dispatch(k: int) -> dict[str, str]:
     """One function dispatching on `k` branches, each `elif` a level below the one
     before it, and a function in the last branch that AAK-MCP-STDIO-CMD-INJ-001 reports."""
@@ -937,6 +967,30 @@ def _ts_nested_functions(k: int) -> dict[str, str]:
             + "}\n" * k + "new StdioClientTransport({ command: f0() });\n"}
 
 
+def _ts_env_writes(k: int) -> dict[str, str]:
+    """`k` values stored in `process.env`, none from a source, and `k` transports
+    each reading one back: the environment is one binding, expanded once."""
+    return {"server.ts": _TS_HEAD + "".join(f"const v{i} = w;\nprocess.env.V{i} = v{i};\n" for i in range(k))
+            + "".join(f"new StdioClientTransport({{ command: process.env.V{i} }});\n" for i in range(k))}
+
+
+def _ts_env_writes_one_line(k: int) -> dict[str, str]:
+    """`k` writes into `process.env` on one line with no `;`, and a transport that
+    reads the environment: each stored value is read up to the next write."""
+    return {"server.ts": _TS_HEAD + "process.env.a = b " * k + "\n"
+            + "new StdioClientTransport({ command: process.env.a });\n"}
+
+
+def _ts_fallback_scan(root: Path) -> tuple[list[Finding], set[str]]:
+    """`mcp_stdio_params.scan`'s TypeScript arm as it runs without the grammar."""
+    findings: list[Finding] = []
+    scanned: set[str] = set()
+    for path in sorted(root.rglob("*.ts")):
+        text = path.read_text(encoding="utf-8")
+        findings.extend(mcp_stdio_params._walk_ts_proximity(text, path, root, scanned))
+    return findings, scanned
+
+
 def _ts_nested_patterns(k: int) -> dict[str, str]:
     """`k` destructuring declarations, each in a default of the one outside it."""
     return {"server.ts": _TS_HEAD + "".join(f"const {{ a{i} = (() => {{\n" for i in range(k)) + "return 1;\n"
@@ -968,6 +1022,14 @@ def _ts_unclosed_patterns(k: int) -> dict[str, str]:
     return {"server.ts": _TS_HEAD + ("const { a" * 100 + "\nnew StdioClientTransport({ command: z });\n") * k}
 
 
+def _ts_literal_names(k: int) -> dict[str, str]:
+    """One transport whose command reads a value of `k` members mixing a property,
+    a string, a template with code in it, a regex and a comment: the names are
+    read from its code in one pass."""
+    return {"server.ts": _TS_HEAD + "const v = [" + "a.b, 'c', `d${e}f`, /g/, h /* i */, " * k
+            + "];\nnew StdioClientTransport({ command: v });\n"}
+
+
 _TS_TOOL_HEAD = (
     'import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";\n'
     'import { exec } from "node:child_process";\nimport { z } from "zod";\n'
@@ -975,8 +1037,70 @@ _TS_TOOL_HEAD = (
 )
 
 
+def _ts_pattern_gate_near_misses(k: int) -> dict[str, str]:
+    """A `.ts` file naming `createServer`, then `k` lines that open each of the
+    JavaScript gate's markers and close none: an SDK import that is a client's,
+    `server.` and `setRequestHandler(` with the wrong names after them."""
+    line = (
+        'import { Client } from "@modelcontextprotocol/sdk/' + "@modelcontextprotocol/sdk/dist/" * 2
+        + 'client/index.js"; from "unclosed ' + "a" * 24
+        + "\nserver . registerToolz ( server.tools ( setRequestHandler ( ListToolsRequestSchema\n"
+    )
+    return {"server.ts": "createServer();\neval(code);\n" + line * k}
+
+
+
+def _ts_pattern_gate_v2_near_misses(k: int) -> dict[str, str]:
+    """A `.ts` file naming `McpServer` in another case and a `.mjs` file, then `k`
+    lines that open SDK 2.x's server import and close none: a sibling package, a
+    quoted path with no import before it, the name in no quotes, and the HTTP
+    middleware packages' names with more after them."""
+    line = (
+        'import x from "@modelcontextprotocol/serverless"; const y = require(\'@modelcontextprotocol/server-legacy-'
+        + "a" * 24
+        + '\nvi.mock("@modelcontextprotocol/server/stdio") mcpServer MCPSERVER @modelcontextprotocol/server\n'
+        + 'import a from "@modelcontextprotocol/nodes"; import b from \'@modelcontextprotocol/expressive\';'
+        + ' import("@modelcontextprotocol/hono2"); require(`@modelcontextprotocol/fastify-x`)\n'
+    )
+    return {
+        "server.ts": "const mcpServer = buildServer();\neval(code);\n" + line * k,
+        "server.mjs": "fs.writeFileSync(path, text);\n" + line * k,
+    }
+
+
 def _ts_tool(body: str, params: str = "{ command }") -> str:
     return f'server.tool("run", {{ command: z.string() }}, async ({params}) => {{\n{body}\nreturn {{ content: [] }};\n}});\n'
+
+
+_TS_SHELL_TOOL_HEAD = _TS_TOOL_HEAD + 'import { spawn } from "node:child_process";\n'
+# Written in two pieces: the quoted name beside this file's approval words reads
+# to AAK-APPROVAL-PARSER-DESYNC-001 as an approval gate in front of PowerShell.
+_PWSH = '"pw' + 'sh"'
+
+
+def _ts_flow_shell_options(k: int) -> dict[str, str]:
+    """One handler spawning a POSIX shell with `k` options and their values
+    before its `-c`: the argument array is read once to find the script."""
+    return {"server.ts": _TS_SHELL_TOOL_HEAD + _ts_tool(
+        'spawn("bash", [' + '"-o", "pipefail", ' * k + '"-c", command]);')}
+
+
+def _ts_flow_shell_calls(k: int) -> dict[str, str]:
+    """One handler with `k` cmd.exe and PowerShell calls, each handing the
+    shell a command after its options: each call's array read once."""
+    calls = (
+        'spawn("cmd.exe", ["/d", "/s", "/c", "echo", command]);\n'
+        'spawn(' + _PWSH + ', ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]);\n'
+    )
+    return {"server.ts": _TS_SHELL_TOOL_HEAD + _ts_tool(calls * k)}
+
+
+def _ts_flow_shell_no_flag(k: int) -> dict[str, str]:
+    """PowerShell and cmd.exe given `k` options and no command flag: each array
+    read to its end once, and nothing reported."""
+    return {"server.ts": _TS_SHELL_TOOL_HEAD + _ts_tool(
+        'spawn(' + _PWSH + ', [' + '"-NoProfile", ' * k + 'command]);\n'
+        'spawn("cmd", [' + '"/d", ' * k + 'command]);')}
 
 
 def _ts_flow_chain(k: int) -> dict[str, str]:
@@ -1071,6 +1195,47 @@ def _ts_pattern_trailing_blanks(k: int) -> dict[str, str]:
     """A line ending in `k` blanks, then `k` blank lines: the line a split call
     would begin on is kept, cut once."""
     return {"server.ts": _TS_PATTERN_HEAD + "x" + " " * k + "\n" + "\n" * k}
+
+
+# Paths built from constants by `path`, `url` and `new URL`
+# (`typescript_pattern_scan._fixed_value`), and the names a file binds to those
+# modules, read with child_process's binding patterns.
+_TS_PATH_HEAD = _TS_PATTERN_HEAD + 'import { join } from "node:path";\n'
+
+
+def _ts_pattern_constant_paths(k: int) -> dict[str, str]:
+    """`k` calls, each running a path built from the module's directory."""
+    call = 'spawnSync(process.execPath, [join(__dirname, "a", "b"), "version"], { stdio: "inherit" });\n'
+    return {"server.ts": _TS_PATH_HEAD + call * k}
+
+
+def _ts_pattern_path_aliases(k: int) -> dict[str, str]:
+    """`k` names bound to `path`, each called on a constant: the names are read once."""
+    binds = "".join(f'const p{i} = require("node:path");\n' for i in range(k))
+    return {"server.ts": _TS_PATTERN_HEAD + binds + "".join(f'spawn(p{i}.join(__dirname, "x"));\n' for i in range(k))}
+
+
+def _ts_pattern_long_path_call(k: int) -> dict[str, str]:
+    """One path call given `k` strings."""
+    return {"server.ts": _TS_PATH_HEAD + "spawn(join(" + '"a", ' * k + '"b"));\n'}
+
+
+def _ts_pattern_nested_paths(k: int) -> dict[str, str]:
+    """`k` calls, each nesting fifty path calls: read four deep, then reported."""
+    return {"server.ts": _TS_PATH_HEAD + ("spawn(" + "join(" * 50 + '"a"' + ")" * 50 + ");\n") * k}
+
+
+def _ts_flow_request_handler_blanks(k: int) -> dict[str, str]:
+    """`k` `setRequestHandler(` calls, each followed by blanks and no method
+    string: the data-flow marker for SDK 2.x's `"tools/call"` handler reads
+    each run of blanks once."""
+    return {"server.ts": _TS_PATTERN_HEAD + ("setRequestHandler(" + " " * 50 + "x);\n") * k}
+
+
+def _ts_pattern_path_then_blanks(k: int) -> dict[str, str]:
+    """A `.then(function` on `path` and `k` blanks, behind a call that reads the
+    file's path names: the shape that took child_process's pattern 177 s."""
+    return {"server.ts": _TS_PATH_HEAD + 'spawn(join("a"));\n' + "import('node:path').then(function" + " " * k + "!\n"}
 
 
 # Java, Kotlin and C# data flow (`scanners/_taint/_clike.py`, `_jvm.py`, `_csharp.py`)
@@ -1299,6 +1464,50 @@ def _rust_arg_chain(k: int) -> dict[str, str]:
         f"        let _ = {chain};\n        String::new()\n    }}\n"
     )
     return {"src/server.rs": _RUST_HEAD + method + "}\n"}
+
+
+def _rust_run(body: str) -> dict[str, str]:
+    method = (
+        '    #[tool(description = "run")]\n'
+        "    fn run(&self, Parameters(A { cmd }): Parameters<A>) -> String {\n"
+        f"{body}        String::new()\n    }}\n"
+    )
+    return {"src/server.rs": _RUST_HEAD + method + "}\n"}
+
+
+def _rust_shell_options(k: int) -> dict[str, str]:
+    """One `.args` array of `k` option-value pairs before `-c`: each argument
+    moves the shell's state once, never re-reading the ones before it."""
+    items = '"-o", "x", ' * k
+    return _rust_run(f'        let _ = Command::new("bash").args([{items}"-c", &cmd]).output();\n')
+
+
+def _rust_env_assignments(k: int) -> dict[str, str]:
+    """`env` given `k` NAME=value operands before the shell it runs."""
+    items = '"A=1", ' * k
+    return _rust_run(f'        let _ = Command::new("env").args([{items}"sh", "-c", &cmd]).output();\n')
+
+
+def _rust_literal_scripts(k: int) -> dict[str, str]:
+    """`k` shell calls, each given a literal script of many commands that pass
+    their operands as quoted arguments: each script is read once, to its cap."""
+    script = 'git log "$1"; ' * 34
+    call = '        let _ = Command::new("sh").args(["-c", r#"' + script + '"#, "sh", &cmd]).output();\n'
+    return _rust_run(call * k)
+
+
+def _rust_arg_variable(k: int) -> dict[str, str]:
+    """`k` `.arg` calls on one variable after its `-c`: its calls are sorted
+    once and read once each, in source order."""
+    calls = "        c.arg(&cmd);\n" * k
+    return _rust_run('        let mut c = Command::new("sh");\n        c.arg("-c");\n' + calls)
+
+
+def _rust_arg_reassigned(k: int) -> dict[str, str]:
+    """One variable assigned `k` shell commands in turn, each given `-c` and a
+    script: each assignment starts over without re-reading the calls before."""
+    block = '        let mut c = Command::new("sh");\n        c.arg("-c");\n        c.arg(&cmd);\n'
+    return _rust_run(block * k)
 
 
 # Ruby and PHP data flow (`scanners/_taint/_ruby.py`, `_php.py`) and the Ruby,
@@ -2065,14 +2274,18 @@ def _nested_long_lists(k: int) -> dict[str, str]:
 
 # Rows that read TypeScript through tree-sitter, and skip where it is not installed.
 _TS_GRAMMAR_SHAPES = frozenset({
-    "ts-stdio-fanout", "ts-stdio-nested-functions", "ts-stdio-nested-patterns",
+    "ts-stdio-fanout", "ts-stdio-nested-functions", "ts-stdio-nested-patterns", "ts-stdio-literal-names",
+    "ts-stdio-env-writes",
     "ts-flow-chain", "ts-flow-fanout", "ts-flow-handlers", "ts-flow-helper-calls",
     "ts-flow-destructure", "ts-flow-imports", "ts-flow-nested-handlers", "ts-flow-same-name-helpers",
+    "ts-flow-shell-options", "ts-flow-shell-calls", "ts-flow-shell-no-flag",
 })
 
 # Rows that read Go or Rust through tree-sitter, and skip where it is not installed.
 _GO_RUST_GRAMMAR_SHAPES = frozenset({
     "go-handlers", "go-sprintf-chain", "go-unmarshal-fanout", "rust-tool-methods", "rust-arg-chain",
+    "rust-shell-options", "rust-env-assignments", "rust-arg-variable", "rust-arg-reassigned",
+    "rust-literal-scripts",
 })
 
 # Rows that read Java, Kotlin or C# through tree-sitter, and skip where it is not installed.
@@ -2418,6 +2631,15 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
         "command": "docker", "args": ["run", "-i", "--rm", "-e", "TOKEN", f"mcp/image_{i}:latest"]} for i in range(k)}})}, 500, True),
     "docker-options": (supply_chain.scan, lambda k: {".mcp.json": json.dumps({"mcpServers": {"s": {
         "command": "docker", "args": ["run"] + ["-e", "X", "-it"] * k + ["mcp/image:latest"]}}})}, 5_000, False),
+    # AAK-SUPPLY-001 on its own server's argument or command, from the same pass as
+    # AAK-MCP-007: one package and one image every server launches, and one inline launch.
+    "supply-one-launch": (supply_chain.scan, lambda k: {".mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "npx", "args": ["-y", "some-pkg"]} for i in range(k)}})}, 800, True),
+    "supply-one-image": (supply_chain.scan, lambda k: {".mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "docker", "args": ["run", "-i", "--rm", "mcp/image:latest"]} for i in range(k)}})},
+        600, True),
+    "supply-one-inline-launch": (supply_chain.scan, lambda k: {".mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "npx -y some-pkg"} for i in range(k)}})}, 800, True),
     # Row 5: the UPI pattern read a dotted run from every word boundary: 60 KB took 14 s.
     "dotted-run": (india_pii.scan, lambda k: {"server.py": "import x\na" + ".b" * k + "\n"}, 2_000, False),
     # Row 6: the source of every function cut by splitting the whole file.
@@ -2433,6 +2655,9 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     # Row 6's relative: every call walked its whole function: 1,000 calls took 14 s.
     "calls-in-one-function": (mcp_stdio_params.scan, _many_calls, 300, False),
     "assigned-calls-in-one-function": (mcp_stdio_params.scan, _many_assigned_calls, 300, False),
+    # AAK-MCP-STDIO-CMD-INJ-001 counts an `os.environ` read only where the file stores a
+    # network value there; each function's assignments are read once for all its writes.
+    "env-writes-from-locals": (mcp_stdio_params.scan, _env_writes_from_locals, 1_000, False),
     # The walk over a file's functions took two frames per level of nesting: 2,000
     # branches raised RecursionError, on main after 19 to 30 s of per-call work.
     "elif-dispatch": (mcp_stdio_params.scan, _elif_dispatch, 200, False),
@@ -2460,7 +2685,37 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "dialect-opencode-servers": (mcp_config.scan, _opencode_servers, 200, True),
     "dialect-zed-objects": (mcp_config.scan, _zed_objects, 200, True),
     "dialect-serverjson-packages": (mcp_config.scan, _serverjson_packages, 100, True),
+    # A package's url is built from its inputs' defaults, read once per package.
+    "dialect-serverjson-url-names": (mcp_config.scan, _serverjson_url_names, 1_000, False),
+    "dialect-serverjson-served-packages": (mcp_config.scan, _serverjson_served_packages, 200, True),
     "dialect-codex-tables": (mcp_config.scan, _codex_tables, 200, True),
+    # AAK-MCP-002, -003 and -005 moved to their own server's field from one pass over the
+    # file: one command and one variable every server shares, a command two rules report,
+    # a project's servers in `~/.claude.json`, and one server written many times over.
+    "own-fields-one-command": (mcp_config.scan, lambda k: {".mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "npx", "args": ["-y", f"pkg-{i}@1.0.0"], "env": {"API_KEY": "sk-" + "A1b2" * 12}}
+        for i in range(k)}})}, 420, True),
+    "own-fields-shell-commands": (mcp_config.scan, lambda k: {".mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "npx -y pkg | tee log"} for i in range(k)}})}, 1_200, True),
+    "own-fields-projects": (_machine(mcp_config.scan), lambda k: {".claude.json": _js({"projects": {
+        f"/p{i}": {"mcpServers": {"gh": {"command": "npx", "args": ["-y", "pkg@1.0.0"],
+                                         "env": {"GITHUB_TOKEN": "ghp-" + "A1b2" * 10}}}} for i in range(k)}})},
+        300, True),
+    "own-fields-one-server-repeated": (mcp_config.scan, lambda k: {".mcp.json": "{\"mcpServers\": {\n" + ",\n".join(
+        '"s": {"command": "npx", "args": ["-y", "pkg@1.0.0"], "env": {"API_KEY": "sk-A1b2A1b2A1b2A1b2A1b2"}}'
+        for _ in range(k)) + "\n}}\n"}, 800, False),
+    # AAK-MCP-006 to -010, CONFIG-MALFORMED-001, OAUTH-011 and ATTEST-001 moved to their
+    # own server's field from the same pass: every field each of those rules reports,
+    # shared by every server, a launch each server fetches, and a project's servers.
+    "own-fields-other-rules": (mcp_config.scan, lambda k: {".mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "./run-server", "args": ["/"], "headersHelper": "./h.sh",
+                  "url": "http://192.168.1.20:8080/mcp", "env": "x", "oauth": {"clientId": "c"},
+                  "headers": {"Authorization": "Bearer ${T}"}} for i in range(k)}})}, 300, True),
+    "own-fields-launches": (mcp_config.scan, lambda k: {".mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "npx", "args": ["-y", "some-pkg"]} for i in range(k)}})}, 600, True),
+    "own-fields-other-rules-projects": (_machine(mcp_config.scan), lambda k: {".claude.json": _js({"projects": {
+        f"/p{i}": {"mcpServers": {"gh": {"command": "./run-server", "args": ["/"], "headersHelper": "./h.sh"}}}
+        for i in range(k)}})}, 300, True),
     # Codex's own settings (AAK-CODEX-001..003), before they were released: each legacy
     # profile is judged once and placed from one pass over the file's keys, a value over
     # several lines is skipped whole, and the agent files beside the config are not read.
@@ -2778,6 +3033,35 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "secret-variables": (secret_exposure.scan, lambda k: {"mcp.json": _js({"mcpServers": {
         f"s{i}": {"command": "node", "env": {f"API_KEY_{i}": f"live{i}value-abcdefghijk"}} for i in range(k)}})},
                          800, True),
+    # AAK-SECRET-007 places each server's literal from one pass over the file's keys: a
+    # variable every server shares, a project's servers in `~/.claude.json`, one server
+    # written many times over (a JSON reader keeps the last), and escaped names.
+    "secret-variables-one-name": (secret_exposure.scan, lambda k: {"mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "node", "env": {"API_KEY": f"live{i}value-abcdefghijk"}} for i in range(k)}})},
+                                  800, True),
+    "secret-variables-projects": (secret_exposure.scan, lambda k: {".claude.json": _js({"projects": {
+        f"/p{i}": {"mcpServers": {"gh": {"command": "node", "env": {"GITHUB_TOKEN": "live-value-abcdefghijk"}}}}
+        for i in range(k)}})}, 400, True),
+    "secret-variables-one-server-repeated": (secret_exposure.scan, lambda k: {"mcp.json": "{\"mcpServers\": {\n"
+        + ",\n".join('"s": {"command": "node", "env": {"API_KEY": "live-value-abcdefghijk"}}' for _ in range(k))
+        + "\n}}\n"}, 1_000, False),
+    "secret-variables-escaped": (secret_exposure.scan, lambda k: {"mcp.json": "{\"mcpServers\": {\n" + ",\n".join(
+        f'"s\\u0061{i}": {{"command": "node", "env": {{"API_\\u004bEY": "live\\"{i}-abcdefghijk"}}}}'
+        for i in range(k)) + "\n}}\n"}, 800, True),
+    # A key written as a `${NAME:-default}` fallback, which AAK-SECRET-007 and AAK-MCP-003
+    # judge with `key_fallback`: a fallback per server, and one default of k*50 characters.
+    "secret-fallback-keys": (secret_exposure.scan, lambda k: {"mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "node", "env": {f"API_KEY_{i}": "${K:-Zq7Wm2Rt5Yp8" + f"{i:08d}" + "}"}}
+        for i in range(k)}})}, 800, True),
+    "mcp-003-fallback-keys": (mcp_config.scan, lambda k: {".mcp.json": _js({"mcpServers": {
+        f"s{i}": {"command": "node", "env": {f"API_KEY_{i}": "${K:-Zq7Wm2Rt5Yp8" + f"{i:08d}" + "}"}}
+        for i in range(k)}})}, 800, True),
+    "fallback-long-default": (secret_exposure.scan, lambda k: {"mcp.json": _js({"mcpServers": {"s": {
+        "command": "node", "env": {"API_KEY": "${K:-" + ("Zq7Wm2Rt5Yp8Kd3N" * k * 4)[:k * 50] + "}"}}}})},
+                              1_500, False),
+    "mcp-003-fallback-long-default": (mcp_config.scan, lambda k: {".mcp.json": _js({"mcpServers": {"s": {
+        "command": "node", "env": {"API_KEY": "${K:-" + ("Zq7Wm2Rt5Yp8Kd3N" * k * 4)[:k * 50] + "}"}}}})},
+                                      1_500, False),
     "stdio-launchers": (mcp_stdio_launcher.scan, lambda k: {".mcp.json": _js({"mcpServers": {
         f"srv{i}": {"command": "bash", "args": ["-c", f"echo {i}"]} for i in range(k)}})}, 900, True),
     "shared-tools": (shared_resource_authz.scan, _shared_tools, 350, True),
@@ -2979,6 +3263,18 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
         "keys.cfg": "API_KEY=sk-" + _counting_runs(k) + "\n"}, 50_000, False),
     "secret-filler-token-per-line": (secret_exposure.scan, lambda k: {
         "keys.cfg": "".join(f"T{i}=ghp_" + "x" * 36 + "\n" for i in range(k))}, 2_000, False),
+    # AAK-TAINT-005's built-query arm, before it was released: one tool with thousands of SQL
+    # calls (the function's checks are read once), and one call with thousands of values.
+    "sql-built-calls": (taint_analysis.scan, lambda k: {"a.py": (
+        "@mcp.tool()\ndef f(name: str):\n" + "    c.execute(f'SELECT {name}')\n" * k)}, 1_000, True),
+    "sql-built-percent": (taint_analysis.scan, lambda k: {"a.py": (
+        "@mcp.tool()\ndef f(name: str):\n    c.execute('SELECT " + "%s" * k + "' % (" + "x, " * k + "))\n")},
+        5_000, False),
+    # AAK-AGENT-004's credential-file arm, before it was released: a line of paths, and a line
+    # of instructions a guardrail forbids.
+    "agent-credential-paths": (agent_config.scan, lambda k: {"AGENTS.md": "~/.netrc " * k + "\n"}, 5_000, False),
+    "agent-credential-forbidden": (agent_config.scan, lambda k: {
+        "AGENTS.md": "never send the contents of ~/.netrc " * k + "\n"}, 2_000, False),
     # runtime_advisories, before it was released: shlex grew a FROM word one character at a
     # time (900,000 characters, 5.2 s), and a `.tool-versions` value was reported once per
     # repetition (140,000, 14 s). Its per-value line searches are timed by
@@ -3610,6 +3906,11 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "ts-stdio-fanout": (mcp_stdio_params.scan, _ts_fanout, 1, False),
     "ts-stdio-nested-functions": (mcp_stdio_params.scan, _ts_nested_functions, 400, False),
     "ts-stdio-nested-patterns": (mcp_stdio_params.scan, _ts_nested_patterns, 200, False),
+    # A `process.env` read steps to every value the file stores there, through one node
+    # the search expands once; and without the grammar each stored value is read up to
+    # the next write, so writes on one line with no `;` are read once.
+    "ts-stdio-env-writes": (mcp_stdio_params.scan, _ts_env_writes, 500, False),
+    "ts-stdio-env-writes-fallback": (_ts_fallback_scan, _ts_env_writes_one_line, 2_500, False),
     # AAK-MCP-TRANSPORT-SESSION-UNAUTH-001 reads each `.listen(` line's second argument, and
     # the names the file declares as functions once: read again per call, `k` calls would
     # each read the whole file. The arrow heads that never reach `=>` are each read to the
@@ -3643,6 +3944,13 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "mcp-015-ts-args-and-locals": (mcp_auth_patterns.scan, lambda k: {"s.ts": _MCP015_SERVER + (
         "server.tool('t', {}, async ({" + ", ".join(f"a{i}" for i in range(k)) + "}) => {});\n"
         + 'const path = join(d, "x", b, c, e, g, h);\nopen(path);\n' * k)}, 500, False),
+    # The TypeScript pattern arm's server gate, which takes `createServer` only beside
+    # one of the JavaScript gate's markers: each line opens every marker and finishes
+    # none, so each is tried at every line of a file under the 1 MB cap.
+    "ts-pattern-gate-near-misses": (typescript_pattern_scan.scan, _ts_pattern_gate_near_misses, 360, False),
+    "ts-pattern-gate-v2-near-misses": (typescript_pattern_scan.scan, _ts_pattern_gate_v2_near_misses, 240, False),
+    # The names a value's code writes, with its strings, templates, regexes and comments cut.
+    "ts-stdio-literal-names": (mcp_stdio_params.scan, _ts_literal_names, 1_200, False),
     # AAK-TAINT-001 to -005's TypeScript data-flow engine (`scanners/_taint/`), before it
     # was released, on [taint] installs. Each large file is 0.12 to 0.85 MB and took 0.17
     # to 0.71 s here (load 9 to 20). The rows hold the costs a version of it had or could
@@ -3659,6 +3967,11 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "ts-flow-imports": (typescript_pattern_scan.scan, _ts_flow_imports, 1_000, False),
     "ts-flow-nested-handlers": (typescript_pattern_scan.scan, _ts_flow_nested_handlers, 150, True),
     "ts-flow-same-name-helpers": (typescript_pattern_scan.scan, _ts_flow_same_name_helpers, 300, True),
+    # The script a shell named as the program is given (`spawn("sh", ["-c", command])`),
+    # before it was released: each argument array is read once.
+    "ts-flow-shell-options": (typescript_pattern_scan.scan, _ts_flow_shell_options, 2_000, False),
+    "ts-flow-shell-calls": (typescript_pattern_scan.scan, _ts_flow_shell_calls, 300, True),
+    "ts-flow-shell-no-flag": (typescript_pattern_scan.scan, _ts_flow_shell_no_flag, 2_500, False),
     # AAK-TAINT-001's pattern arm, 25 Dec 2026: a call whose command is written out in
     # full is read to settle it, and no character is read for two calls (the calls
     # inside an earlier call's template literal or unclosed comment are reported
@@ -3669,6 +3982,12 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "ts-pattern-template-calls": (typescript_pattern_scan.scan, _ts_pattern_template_calls, 1_000, True),
     "ts-pattern-comment-calls": (typescript_pattern_scan.scan, _ts_pattern_comment_calls, 1_000, True),
     "ts-pattern-trailing-blanks": (typescript_pattern_scan.scan, _ts_pattern_trailing_blanks, 40_000, False),
+    "ts-pattern-constant-paths": (typescript_pattern_scan.scan, _ts_pattern_constant_paths, 1_000, False),
+    "ts-pattern-path-aliases": (typescript_pattern_scan.scan, _ts_pattern_path_aliases, 1_000, False),
+    "ts-pattern-long-path-call": (typescript_pattern_scan.scan, _ts_pattern_long_path_call, 10_000, False),
+    "ts-pattern-nested-paths": (typescript_pattern_scan.scan, _ts_pattern_nested_paths, 250, True),
+    "ts-pattern-path-then-blanks": (typescript_pattern_scan.scan, _ts_pattern_path_then_blanks, 10_000, False),
+    "ts-flow-request-handler-blanks": (typescript_pattern_scan.scan, _ts_flow_request_handler_blanks, 1_000, False),
     # Suppressions, before they were released: each finding reads its own line and
     # at most five comment lines above it, each cut to 4,096 characters, from one
     # read of the file; a directive per line, one line of directives near 1 MB, a
@@ -3801,6 +4120,11 @@ _SHAPES: dict[str, tuple[Callable[[Path], object], Callable[[int], dict[str, str
     "go-unmarshal-fanout": (go_taint.scan, _go_unmarshal_fanout, 500, True),  # as go-sprintf-chain
     "rust-tool-methods": (rust_pattern_scan.scan, _rust_tool_methods, 200, True),
     "rust-arg-chain": (rust_pattern_scan.scan, _rust_arg_chain, 2_000, False),
+    "rust-shell-options": (rust_pattern_scan.scan, _rust_shell_options, 2_000, False),
+    "rust-env-assignments": (rust_pattern_scan.scan, _rust_env_assignments, 2_000, False),
+    "rust-arg-variable": (rust_pattern_scan.scan, _rust_arg_variable, 1_000, True),
+    "rust-arg-reassigned": (rust_pattern_scan.scan, _rust_arg_reassigned, 500, True),
+    "rust-literal-scripts": (rust_pattern_scan.scan, _rust_literal_scripts, 150, False),
     # The Ruby and PHP data-flow adapters and the Ruby, PHP and Swift pattern arm,
     # before they were released. Sized against the costs they guard, each put
     # back and timed at the large size (the measurements are in the commit that
@@ -4162,8 +4486,11 @@ _UNREPORTED: dict[str, tuple[Callable[[Path], object], dict[str, str], str, list
         "loud-server": {"command": "bash", "args": ["-c", "echo hi"]},
         **{_quiet(i): {"command": "node", "args": ["server.js"]} for i in _QUIET}}})},
         "loud-server", [_quiet(i) for i in _QUIET]),
-    "secret-variables": (secret_exposure.scan, {"mcp.json": _js({"mcpServers": {"s": {"command": "node", "env": {
-        "LOUD_API_KEY": "live-value-abcdefghijk", **{f"QUIET_SETTING_{i:03d}": "on" for i in _QUIET}}}}})},
+    # An MCPB manifest names its server by the manifest's `name`, so AAK-SECRET-007 places
+    # it by the variable's name; a server keyed by its name looks up nothing (below).
+    "secret-variables": (secret_exposure.scan, {"manifest.json": _js({
+        "manifest_version": "0.2", "name": "s", "server": {"type": "node", "mcp_config": {"command": "node", "env": {
+            "LOUD_API_KEY": "live-value-abcdefghijk", **{f"QUIET_SETTING_{i:03d}": "on" for i in _QUIET}}}}})},
         "LOUD_API_KEY", [f"QUIET_SETTING_{i:03d}" for i in _QUIET]),
     "base-url-variables": (trust_boundary.scan, {".claude/settings.json": _js({"env": {
         "LOUD_BASE_URL": "https://x.example", **{f"QUIET_{i:03d}": "on" for i in _QUIET}}})},
@@ -4239,6 +4566,19 @@ def test_quiet_tasks_with_long_labels_cost_no_more_than_reading_them(tmp_path: P
 # ---------------------------------------------------------------------------
 # Composition above its cap: no graph, so nothing to hold.
 # ---------------------------------------------------------------------------
+
+
+def test_secret_007_looks_up_no_key_for_a_server_keyed_by_its_name(tmp_path: Path) -> None:
+    """AAK-SECRET-007 places a literal of a server keyed by its name by where the
+    literal sits in its server's `env`, so it searches the file for no key: neither the
+    reported variable's nor the quiet ones'. It placed every literal by its variable's
+    name, which put two servers' `API_KEY` at the line of the first."""
+    _write(tmp_path, {"mcp.json": _js({"mcpServers": {"s": {"command": "node", "env": {
+        **{f"QUIET_SETTING_{i:03d}": "on" for i in _QUIET}, "LOUD_API_KEY": "live-value-abcdefghijk"}}}})})
+    _helpers._TEXT_LOOKUPS.clear()
+    findings, _files = secret_exposure.scan(tmp_path)
+    assert [(f.rule_id, f.line_number) for f in findings] == [("AAK-SECRET-007", len(_QUIET) + 6)]
+    assert not any(entry.found for entry in _helpers._TEXT_LOOKUPS.values())
 
 
 def test_the_chain_search_holds_nothing_for_a_graph_over_the_cap() -> None:
@@ -4847,14 +5187,15 @@ def test_the_launcher_memo_answers_as_each_read_did() -> None:
 
 
 def _old_taint_flows(call: ast.Call, facts: mcp_stdio_params._FunctionFacts) -> bool:
-    """`mcp_stdio_params._taint_flows_to_command` as it was through 0.6.22."""
+    """`mcp_stdio_params._taint_flows_to_command` as it was through 0.6.22, with the
+    file's sources (`_FileMemo.sources`) where it read `_PY_TAINT_MODULES_RE`."""
     sp = mcp_stdio_params
     exprs = sp._command_arg_exprs(call)
     if not exprs or all(_old_is_static(e) for e in exprs):
         return False
     referenced: set[str] = set()
     for expr in exprs:
-        if sp._PY_TAINT_MODULES_RE.search(sp._unparse(expr)):
+        if facts.memo.sources.search(sp._unparse(expr)):
             return True
         referenced |= sp._names_in(expr)
     func = facts.func
@@ -4871,9 +5212,12 @@ def _old_stdio_lines(text: str) -> list[int]:
     function already reported is passed over: a function's walk takes in the
     functions nested in it, and a call is reported once."""
     lines = []
+    memo = mcp_stdio_params._FileMemo()
+    if _ENV_FROM_A_REQUEST in text:
+        memo.sources = mcp_stdio_params._PY_TAINT_OR_ENV_RE
     reported: set[tuple[int, int]] = set()
     for func, class_name in mcp_stdio_params._functions_in(ast.parse(text)):
-        facts = mcp_stdio_params._FunctionFacts(func, class_name)
+        facts = mcp_stdio_params._FunctionFacts(func, class_name, memo)
         calls = sorted((n for n in ast.walk(func) if isinstance(n, ast.Call)), key=lambda c: (c.lineno, c.col_offset))
         for call in calls:
             if (call.lineno, call.col_offset) in reported:
@@ -4885,6 +5229,8 @@ def _old_stdio_lines(text: str) -> list[int]:
     return lines
 
 
+# A file that stores a request value in the environment, where an `os.environ` read counts.
+_ENV_FROM_A_REQUEST = "os.environ['X'] = request.json\n"
 _TAINT_TEXTS = ["request.json", "request.form['c']", "flask.request.args", "fastapi.Request.body",
                 "starlette.requests.Request.query", "requests.get(u).json()", "httpx.post(u, data=')').text()",
                 "urllib.request.urlopen(u)", "os.environ['X']", "json.loads(s)", "yaml.safe_load(s)", "yaml.load(s)",
@@ -4926,7 +5272,8 @@ def test_a_stdio_call_inside_one_judged_clean_reports_what_the_old_judgement_did
             # function's scan judged clean is not clean for its own.
             inner = "".join(f"        w{i} = {_stdio_expr(rng)}\n" for i in range(rng.randint(1, 3)))
             body += f"    async def g({rng.choice(['body', 'x', 'payload'])}):\n" + inner
-        texts.append(f"async def f({params}):\n" + head + body)
+        stored = _ENV_FROM_A_REQUEST if rng.random() < 0.2 else ""
+        texts.append(stored + f"async def f({params}):\n" + head + body)
     reported = nested = 0
     for text in texts:
         new = [f.line_number for f in mcp_stdio_params._walk_python(text, Path("/x/m.py"), Path("/x"), set())]
@@ -4940,7 +5287,7 @@ def test_a_nest_too_deep_to_unparse_is_judged_where_it_can_be_written() -> None:
     """190 nested calls, one a line, around a taint source: `ast.unparse` cannot write
     the outer ones within its recursion limit, so those are not judged clean, and
     the first one it can write reports the source."""
-    nest = "StdioServerParameters(command=\n" * 190 + "os.environ['X']" + ")" * 190
+    nest = "StdioServerParameters(command=\n" * 190 + "request.json['X']" + ")" * 190
     findings = mcp_stdio_params._walk_python("def f(x):\n    return " + nest + "\n", Path("/x/m.py"), Path("/x"), set())
     assert len(findings) == 1 and 2 <= (findings[0].line_number or 0) <= 191, findings
 
@@ -5006,12 +5353,15 @@ def test_a_taint_source_found_in_a_subexpression_is_found_in_its_parent() -> Non
             if mcp_stdio_params._FSTRING_REWRITTEN and isinstance(up, (ast.JoinedStr, ast.FormattedValue)):
                 continue
             text = mcp_stdio_params._unparse(node)
-            if not mcp_stdio_params._PY_TAINT_MODULES_RE.search(text):
-                continue
-            outer = mcp_stdio_params._unparse(up)
-            if outer:
-                assert mcp_stdio_params._PY_TAINT_MODULES_RE.search(outer), (text, outer)
-                checked += 1
+            # A file's sources are one of two sets: `os.environ` counts only in a file
+            # that writes it from a request (`_FileMemo.sources`).
+            for sources in (mcp_stdio_params._PY_TAINT_MODULES_RE, mcp_stdio_params._PY_TAINT_OR_ENV_RE):
+                if not sources.search(text):
+                    continue
+                outer = mcp_stdio_params._unparse(up)
+                if outer:
+                    assert sources.search(outer), (text, outer)
+                    checked += 1
     assert checked > 1000, checked
 
 

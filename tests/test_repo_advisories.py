@@ -344,14 +344,18 @@ def test_the_reviewed_rows_and_a_bad_row(tmp_path: Path) -> None:
         ("PyPI", "fastmcp", "PrefectHQ/fastmcp"),
         ("PyPI", "fastmcp-slim", "PrefectHQ/fastmcp"),
         ("npm", "eve", "vercel/eve"),
-        ("npm", "n8n", "n8n-io/n8n")]
+        ("npm", "n8n", "n8n-io/n8n"),
+        ("npm", "vibe-kanban", "BloopAI/vibe-kanban"),
+        ("PyPI", "jupyter-mcp-server", "datalayer/jupyter-mcp-server"),
+        ("PyPI", "code-review-graph", "tirth8205/code-review-graph")]
     rows = json.loads(advisory_feed.REPO_SOURCES.read_text(encoding="utf-8"))["rows"]
     # Each row is dated the day its registry record was read: the first six on 21 Dec, awslabs/mcp on
-    # 22 Dec, mcp-gitlab, fastmcp, fastmcp-slim and eve on 23 Dec, and n8n on 24 Dec.
-    days = ("2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24")
+    # 22 Dec, mcp-gitlab, fastmcp, fastmcp-slim and eve on 23 Dec, n8n on 24 Dec, vibe-kanban and
+    # jupyter-mcp-server on 28 Dec, and code-review-graph on 1 Jan.
+    days = ("2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28", "2027-01-01")
     assert all(row["checked"] and row["reviewed"] in days for row in rows)
     dates = [row["reviewed"] for row in rows]
-    assert tuple(dates.count(day) for day in days) == (6, 1, 4, 1)
+    assert tuple(dates.count(day) for day in days) == (6, 1, 4, 1, 2, 1)
     bad = tmp_path / "rows.json"
     bad.write_text(json.dumps({"rows": [
         {"ecosystem": "PyPI", "name": "a", "repo": "https://gitlab.com/o/a", "reviewed": "2026-12-21"},
@@ -576,7 +580,7 @@ def _project(tmp_path: Path, requirement: str) -> Path:
 
 def test_mcp_server_git_2026_11_4_is_reported_and_2026_12_18_is_not(tmp_path: Path, bundled: Path) -> None:
     (finding,) = scan(_project(tmp_path, "mcp-server-git==2026.11.4"))[0]
-    assert finding.rule_id == RULE and finding.severity is Severity.MEDIUM
+    assert finding.rule_id == RULE and finding.severity is Severity.LOW  # CVSS 3.x 3.1; MEDIUM through 0.7.16
     assert (f"`mcp-server-git==2026.11.4` in requirements.txt installs mcp-server-git 2026.11.4, which {GIT_LOW} "
             "(advisory on "
             "github.com/modelcontextprotocol/servers, CVSS 3.x 3.1) lists as affected; it is fixed in 2026.12.18 "

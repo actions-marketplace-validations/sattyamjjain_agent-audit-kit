@@ -175,6 +175,42 @@ def test_the_low_level_handler_reads_only_the_arguments(tmp_path: Path) -> None:
 
 
 @requires_grammar
+@pytest.mark.parametrize("method", ['"tools/call"', "'tools/call'", "`tools/call`"])
+def test_sdk_2s_tools_call_handler_reads_only_the_arguments(tmp_path: Path, method: str) -> None:
+    """SDK 2.x names the request by its method string where 1.x named its schema."""
+    text = (
+        'import { exec } from "node:child_process";\n'
+        f"server.setRequestHandler({method}, async (request, ctx) => {{\n"
+        "  exec(request.params.name);\n"
+        "  const { command } = request.params.arguments;\n"
+        "  exec(command);\n"
+        "});\n"
+    )
+    assert _rules(_write(tmp_path, "server.ts", text)) == [("AAK-TAINT-001", 5)]
+
+
+@requires_grammar
+@pytest.mark.parametrize(
+    "registration",
+    [
+        'server.setRequestHandler("tools/list", async (request) => { exec(request.params.arguments.c); });',
+        'server.setRequestHandler(`tools/${kind}`, async (request) => { exec(request.params.arguments.c); });',
+        'server.setRequestHandler("tools/call", { params: P }, async (request) => { exec(request.params.arguments.c); });',
+        'client.setRequestHandler("tools/calls", async (request) => { exec(request.params.arguments.c); });',
+    ],
+)
+def test_another_request_handler_is_no_tool_call_handler(tmp_path: Path, registration: str) -> None:
+    """Another method, a method the code builds, and the three-argument form
+    (a custom method's schema) register no handler the engine reads, beside a
+    tools/call handler that makes the file one the engine decides."""
+    text = (
+        'import { exec } from "node:child_process";\n'
+        'server.setRequestHandler("tools/call", async () => ({ content: [] }));\n' + registration + "\n"
+    )
+    assert _rules(_write(tmp_path, "server.ts", text)) == []
+
+
+@requires_grammar
 def test_a_handler_named_by_reference_is_read(tmp_path: Path) -> None:
     text = _MCP_HEAD + (
         "async function run({ command }: { command: string }) {\n  exec(command);\n  return { content: [] };\n}\n"
@@ -247,6 +283,90 @@ def test_shell_sinks(tmp_path: Path, body: str, expected: list[tuple[str, int]])
     )
     text = _handler(body, head=head)
     assert _rules(_write(tmp_path, "server.ts", text)) == _at(text, expected)
+
+
+_SHELL_SCRIPT_HEAD = (
+    'import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";\n'
+    'import { execa } from "execa";\n'
+    'import { quote } from "shell-quote";\n'
+)
+
+
+@requires_grammar
+@pytest.mark.parametrize(("body", "expected"), [
+    # A POSIX shell named as the program runs its first operand after `-c`.
+    ("  spawnSync('sh', ['-c', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('bash', ['-lc', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawnSync('bash', ['-euc', `ls ${command}`]);", [("AAK-TAINT-001", 1)]),
+    ("  execFile('/bin/zsh', ['-c', 'ls ' + command]);", [("AAK-TAINT-001", 1)]),
+    ("  execFileSync('/usr/local/bin/dash', ['-c', command]);", [("AAK-TAINT-001", 1)]),
+    ("  await execa('ksh', ['-c', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('C:\\\\Program Files\\\\Git\\\\bin\\\\bash.exe', ['-c', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn(`sh`, ['-c', command]);", [("AAK-TAINT-001", 1)]),
+    # Options before and after the `-c`, and an option's value, are passed over.
+    ("  spawn('bash', ['--noprofile', '-o', 'pipefail', '-e', '-c', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('sh', ['-c', '-e', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('sh', ['-c', '--', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('bash', ['--rcfile', command, '-c', 'ls']);", []),
+    # The operands after the script are its `$0`, `$1` and on, which it does not parse.
+    ("  spawn('sh', ['-c', 'git log \"$1\"', 'sh', command]);", []),
+    # No `-c` before the first operand: the shell runs a script file.
+    ("  spawn('bash', ['deploy.sh', '-c', command]);", []),
+    ("  spawn('bash', ['--', '-c', command]);", []),
+    ("  spawn('sh', ['-e', command]);", []),
+    # A `-c` given to another program is that program's own option.
+    ("  spawn('git', ['-c', command]);", []),
+    ("  spawn('shellcheck', ['-c', command]);", []),
+    # The script a fixed shell is given, and one cleared by `quote`.
+    ("  spawn('sh', ['-c', 'ls', command]);", []),
+    ("  spawn('sh', ['-c', 'ls ' + quote([command])]);", []),
+    # cmd.exe runs every argument after `/c` or `/k`, PowerShell every argument
+    # after `-Command` or `-EncodedCommand`, until `-File` names a script.
+    ("  spawn('cmd.exe', ['/d', '/s', '/C', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('cmd', ['/c', 'echo', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('CMD.EXE', ['/K', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('cmd', ['echo', '/c', command]);", []),
+    ("  spawn('pwsh', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'Get-Item', command]);",
+     [("AAK-TAINT-001", 1)]),
+    ("  spawn('powershell.exe', ['-ec', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('pwsh', ['-c', command]);", [("AAK-TAINT-001", 1)]),
+    ("  spawn('pwsh', ['-File', 'run.ps1', '-Command', command]);", []),
+    ("  spawn('pwsh', ['-f', 'run.ps1', '-c', command]);", []),
+    # A shell option makes every argument a command already, and the call
+    # AAK-MCP-TOOL-ARG-OSCMD-001's: reported once.
+    ("  spawn('sh', ['-c', command], { shell: true });", [("AAK-MCP-TOOL-ARG-OSCMD-001", 1)]),
+])
+def test_the_script_a_shell_is_given(tmp_path: Path, body: str, expected: list[tuple[str, int]]) -> None:
+    text = _handler(body, head=_SHELL_SCRIPT_HEAD)
+    assert _rules(_write(tmp_path, "server.ts", text)) == _at(text, expected)
+
+
+@requires_grammar
+@pytest.mark.parametrize(("body", "expected"), [
+    ("  Bun.spawn(['sh', '-c', command]);", [("AAK-TAINT-001", 1)]),
+    ("  Bun.spawnSync({ cmd: ['bash', '-lc', command] });", [("AAK-TAINT-001", 1)]),
+    ("  Bun.spawn(['git', '-c', command]);", []),
+    ("  Bun.spawn(['sh', '-c', 'ls \"$1\"', 'sh', command]);", []),
+])
+def test_the_script_a_shell_is_given_through_bun(tmp_path: Path, body: str, expected: list[tuple[str, int]]) -> None:
+    text = _handler(body)
+    assert _rules(_write(tmp_path, "server.ts", text)) == _at(text, expected)
+
+
+@requires_grammar
+@pytest.mark.parametrize("body", [
+    # A shell named through a variable, or started through `env`.
+    "  const shell = 'sh';\n  spawn(shell, ['-c', command]);",
+    "  spawn(process.env.SHELL ?? 'sh', ['-c', command]);",
+    "  spawn('env', ['sh', '-c', command]);",
+    # An argument array held in a variable, or a `-c` that is not written as a string.
+    "  const argv = ['-c', command];\n  spawn('sh', argv);",
+    "  const flag = '-c';\n  spawn('sh', [flag, command]);",
+    "  spawn('sh', [...['-c'], command]);",
+])
+def test_a_shell_script_is_read_only_from_an_array_written_in_the_call(tmp_path: Path, body: str) -> None:
+    text = _handler(body, head=_SHELL_SCRIPT_HEAD)
+    assert _rules(_write(tmp_path, "server.ts", text)) == []
 
 
 @requires_grammar

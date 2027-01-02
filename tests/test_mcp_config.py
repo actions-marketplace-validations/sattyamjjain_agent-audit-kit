@@ -632,6 +632,41 @@ def test_mcp_003_a_crafted_value_scans_in_linear_time(tmp_path: Path, opener: st
     assert evidence == ["Server 's' env.API_KEY = (hardcoded value)"]
 
 
+# Gemini CLI resolves a bare `$NAME` as it resolves `${NAME}` in every string of a
+# `settings.json` and a `gemini-extension.json`, and again in each `env` value when it
+# starts the server; in another client's file a bare `$NAME` is still a literal.
+_BARE = "$" + "SVC_TOKEN"
+
+
+def _mcp_003_in(root: Path, rel: str, value: str) -> list[str]:
+    """The files AAK-MCP-003 reports in; where in them is the placement tests' concern."""
+    config = {"name": "ext", "version": "1.0.0", "mcpServers": {
+        "svc": {"command": "docker", "args": ["run", "-i", "--rm", "-e", "SVC_TOKEN", "img:1"],
+                "env": {"SVC_TOKEN": value}},
+    }}
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+    return [f.file_path for f in scan(root)[0] if f.rule_id == "AAK-MCP-003"]
+
+
+@pytest.mark.parametrize("rel", ["gemini-extension.json", "extensions/svc/gemini-extension.json", ".gemini/settings.json"])
+def test_mcp_003_reads_a_bare_name_in_a_gemini_file_as_a_reference(tmp_path: Path, rel: str) -> None:
+    assert _mcp_003_in(tmp_path, rel, _BARE) == []
+
+
+@pytest.mark.parametrize("value", ["pa" + _BARE, _BARE + "-live", "$" + "9SVC_TOKEN", _TOKEN_SHAPED])
+def test_mcp_003_reports_text_beside_a_bare_name_in_a_gemini_file(tmp_path: Path, value: str) -> None:
+    """Only the whole value is a reference, and only a name dotenv-expand reads (a
+    letter or `_` first): an unset `$9SVC_TOKEN` reaches the server as written."""
+    assert _mcp_003_in(tmp_path, "gemini-extension.json", value) == ["gemini-extension.json"]
+
+
+@pytest.mark.parametrize("rel", [".cursor/mcp.json", ".vscode/mcp.json", ".mcp.json"])
+def test_mcp_003_reports_a_bare_name_in_another_clients_file(tmp_path: Path, rel: str) -> None:
+    assert _mcp_003_in(tmp_path, rel, _BARE) == [rel]
+
+
 @pytest.mark.parametrize(("url", "loopback"), [
     ("http://localhost:8001/mcp", True),
     ("http://127.10.20.30/", True),
@@ -759,3 +794,390 @@ def test_mcp_007_on_a_subcommand_launch_is_gone_from_a_full_scan(tmp_path: Path)
     hits = [f for f in run_scan(tmp_path).findings if f.rule_id in ("AAK-MCP-007", "AAK-SUPPLY-001")]
     assert [(f.rule_id, f.evidence.split(" (")[0]) for f in hits] == [
         ("AAK-SUPPLY-001", "Server 'u' arg: aak-test-mcp-server")]
+
+
+# --- AAK-MCP-002, -003 and -005: each finding on its own server's line -------------
+#
+# Each was placed by a search for its key, the command or the variable's name, which
+# finds the first line naming it: two servers launched with `npx`, or with an
+# `API_KEY` each, were both reported at the first one's line, which GitHub code
+# scanning folds into one alert (#792).
+
+_FETCHED = "npx"
+_SHELLED = "run.sh | tee log"
+# Four servers: two that AAK-MCP-005 and -003 report, two that AAK-MCP-002 reports.
+_FOUR = (("one", _FETCHED, {"API_KEY": _TOKEN_SHAPED}), ("two", _FETCHED, {"API_KEY": _TOKEN_SHAPED}),
+         ("three", _SHELLED, {}), ("four", _SHELLED, {}))
+
+
+def _server_entry(shape: str, command: str, env: dict[str, str]) -> dict[str, Any]:
+    if shape == "zed-object":  # Zed's older form, the env inside `command`
+        return {"command": {"path": command, "args": ["-y", "pkg"], "env": env}}
+    if shape == "opencode":  # an argv `command` and an `environment`
+        return {"type": "local", "command": [command, "-y", "pkg"], "environment": env}
+    return {"command": command, "args": ["-y", "pkg"], "env": env}
+
+
+_SHAPES_BY_FILE = {
+    ".mcp.json": ("mcpServers", "plain"),
+    ".cursor/mcp.json": ("mcpServers", "plain"),
+    ".vscode/mcp.json": ("servers", "plain"),
+    ".gemini/settings.json": ("mcpServers", "plain"),
+    ".zed/settings.json": ("context_servers", "plain"),
+    ".zed/settings.json (older form)": ("context_servers", "zed-object"),
+    "opencode.json": ("mcp", "opencode"),
+}
+
+
+def _nth_lines(text: str, needle: str) -> list[int]:
+    return [i for i, line in enumerate(text.splitlines(), 1) if needle in line]
+
+
+def _lines_by_rule(findings: list[Any]) -> dict[str, list[tuple[str, int | None]]]:
+    out: dict[str, list[tuple[str, int | None]]] = {}
+    for f in findings:
+        if f.rule_id in ("AAK-MCP-002", "AAK-MCP-003", "AAK-MCP-005"):
+            out.setdefault(f.rule_id, []).append((f.evidence.split("'")[1], f.line_number))
+    return {rule: sorted(hits, key=lambda hit: hit[1] or 0) for rule, hits in out.items()}
+
+
+@pytest.mark.parametrize("label", sorted(_SHAPES_BY_FILE))
+def test_mcp_002_003_005_each_take_their_own_servers_line(tmp_path: Path, label: str) -> None:
+    map_key, shape = _SHAPES_BY_FILE[label]
+    rel = label.split(" ")[0]
+    text = json.dumps({map_key: {name: _server_entry(shape, cmd, env) for name, cmd, env in _FOUR}}, indent=2)
+    (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / rel).write_text(text, encoding="utf-8")
+    commands = _nth_lines(text, json.dumps(_FETCHED))
+    shelled = _nth_lines(text, json.dumps(_SHELLED))
+    assert _lines_by_rule(scan(tmp_path)[0]) == {
+        "AAK-MCP-002": [("three", shelled[0]), ("four", shelled[1])],
+        "AAK-MCP-003": [("one", _nth_lines(text, '"API_KEY"')[0]), ("two", _nth_lines(text, '"API_KEY"')[1])],
+        "AAK-MCP-005": [("one", commands[0]), ("two", commands[1])],
+    }
+
+
+def test_a_server_written_twice_takes_the_line_its_reader_keeps(tmp_path: Path) -> None:
+    """A JSON reader keeps the last of two entries under one name, so the finding
+    takes that one's line, not the first's."""
+    entry = json.dumps({"command": _FETCHED, "args": ["-y", "pkg"], "env": {"API_KEY": _TOKEN_SHAPED}})
+    text = '{\n  "mcpServers": {\n    "one": ' + entry + ',\n    "one": ' + entry + "\n  }\n}\n"
+    (tmp_path / ".mcp.json").write_text(text, encoding="utf-8")
+    assert _lines_by_rule(scan(tmp_path)[0]) == {"AAK-MCP-003": [("one", 4)], "AAK-MCP-005": [("one", 4)]}
+
+
+def test_a_project_server_of_the_user_claude_json_takes_its_own_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The user-scope server and a project's server of the same name are two
+    servers, each reported at its own command and variable."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    one = {"one": _server_entry("plain", _FETCHED, {"API_KEY": _TOKEN_SHAPED})}
+    text = json.dumps({"mcpServers": one, "projects": {"/work/app": {"mcpServers": one}}}, indent=2)
+    (home / ".claude.json").write_text(text, encoding="utf-8")
+    project = tmp_path / "project"
+    project.mkdir()
+    commands, names = _nth_lines(text, json.dumps(_FETCHED)), _nth_lines(text, '"API_KEY"')
+    assert _lines_by_rule(scan(project, include_user_config=True)[0]) == {
+        "AAK-MCP-003": [("one", names[0]), ("one (project /work/app)", names[1])],
+        "AAK-MCP-005": [("one", commands[0]), ("one (project /work/app)", commands[1])],
+    }
+
+
+def test_a_field_only_the_reader_spells_keeps_the_line_it_had(tmp_path: Path) -> None:
+    """An OpenCode `{env:NAME}` in a command is read as `${NAME}`, which the text
+    does not hold: the finding keeps its server's line, as before."""
+    text = json.dumps({"mcp": {"one": {"type": "local", "command": ["{env:TOOL} | tee log"]}}}, indent=2)
+    (tmp_path / "opencode.json").write_text(text, encoding="utf-8")
+    assert _lines_by_rule(scan(tmp_path)[0]) == {"AAK-MCP-002": [("one", _nth_lines(text, '"one"')[0])]}
+
+
+def test_a_command_outside_a_server_is_not_taken_for_its_line(tmp_path: Path) -> None:
+    """A hook's `command`, in an array, names no server, and a variable of an object
+    that is not an `env` is not one, so neither moves a finding."""
+    text = json.dumps({
+        "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": _FETCHED}]}]},
+        "mcpServers": {"one": _server_entry("plain", _FETCHED, {"API_KEY": _TOKEN_SHAPED})},
+        "one": {"options": {"API_KEY": _TOKEN_SHAPED}},
+    }, indent=2)
+    (tmp_path / ".mcp.json").write_text(text, encoding="utf-8")
+    commands, names = _nth_lines(text, json.dumps(_FETCHED)), _nth_lines(text, '"API_KEY"')
+    assert _lines_by_rule(scan(tmp_path)[0]) == {
+        "AAK-MCP-003": [("one", names[0])], "AAK-MCP-005": [("one", commands[1])]}
+
+
+def test_a_command_two_rules_report_gives_each_rule_its_own_servers_line(tmp_path: Path) -> None:
+    """AAK-MCP-002 and -005 both report a fetched command with a pipe in it; each
+    rule's two findings take their own servers' lines."""
+    command = "npx -y pkg | tee log"
+    text = json.dumps({"mcpServers": {name: {"command": command} for name in ("one", "two")}}, indent=2)
+    (tmp_path / ".mcp.json").write_text(text, encoding="utf-8")
+    lines = _nth_lines(text, json.dumps(command))
+    assert _lines_by_rule(scan(tmp_path)[0]) == {
+        "AAK-MCP-002": [("one", lines[0]), ("two", lines[1])],
+        "AAK-MCP-005": [("one", lines[0]), ("two", lines[1])],
+    }
+
+
+def test_a_yaml_config_keeps_the_first_line_naming_the_key(tmp_path: Path) -> None:
+    """The stated limit: Goose's YAML, like Codex's TOML, is placed as before, at the
+    first line naming the command, since the own-field pass reads JSON. A bracket in a
+    YAML value is not taken for JSON's."""
+    text = "extensions:\n" + "".join(
+        f"  {name}:\n    type: stdio\n    name: {name}\n    description: tools ] {name}\n"
+        f"    enabled: true\n    cmd: npx\n    args: [\"-y\", \"pkg\"]\n" for name in ("one", "two"))
+    (tmp_path / ".config" / "goose").mkdir(parents=True)
+    (tmp_path / ".config" / "goose" / "config.yaml").write_text(text, encoding="utf-8")
+    first = _nth_lines(text, "cmd: npx")[0]
+    assert _lines_by_rule(scan(tmp_path)[0]) == {"AAK-MCP-005": [("one", first), ("two", first)]}
+
+
+def test_a_field_written_over_two_lines_keeps_the_line_it_had(tmp_path: Path) -> None:
+    """A command written on the line after its key is reported at the command, and a
+    variable at its name, as each was when found by a search of the text."""
+    text = ('{\n  "mcpServers": {\n    "one": {\n      "command":\n        "npx",\n'
+            f'      "env": {{\n        "API_KEY":\n          "{_TOKEN_SHAPED}"\n      }}\n    }}\n  }}\n}}\n')
+    (tmp_path / ".mcp.json").write_text(text, encoding="utf-8")
+    assert _lines_by_rule(scan(tmp_path)[0]) == {"AAK-MCP-003": [("one", 7)], "AAK-MCP-005": [("one", 5)]}
+
+
+# ---------------------------------------------------------------------------
+# AAK-MCP-003 reads a key written as a `${NAME:-default}` fallback
+#
+# Claude Code and Gemini CLI use the default whenever NAME is unset, and it is in the
+# file whichever client reads it. The default is judged by `_could_be_credential`, as a
+# literal is, and must also read as a key (`secret_exposure.key_fallback`).
+# ---------------------------------------------------------------------------
+
+_KEY_IN_FALLBACK = ("Zq7Wm2Rt5Yp8Kd3N" * 2)[:24]
+
+
+def _fallback(default: str, name: str = "SVC_TOKEN") -> str:
+    return "${" + name + ":-" + default + "}"
+
+
+@pytest.mark.parametrize("rel", [".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", "gemini-extension.json"])
+def test_mcp_003_reports_a_key_written_as_a_fallback(tmp_path: Path, rel: str) -> None:
+    assert _mcp_003_in(tmp_path, rel, _fallback(_KEY_IN_FALLBACK)) == [rel]
+
+
+def test_mcp_003_and_secret_007_give_a_fallback_key_the_same_evidence(tmp_path: Path) -> None:
+    """The engine stands AAK-SECRET-007 down on the literal AAK-MCP-003 reports in the
+    same file by the whole evidence, so the two must say the same."""
+    from agent_audit_kit.scanners import secret_exposure
+
+    _mcp_003_in(tmp_path, ".cursor/mcp.json", _fallback(_KEY_IN_FALLBACK))
+    found = {f.rule_id: f.evidence for f in scan(tmp_path)[0] + secret_exposure.scan(tmp_path)[0]
+             if f.rule_id in ("AAK-MCP-003", "AAK-SECRET-007")}
+    assert found == dict.fromkeys(("AAK-MCP-003", "AAK-SECRET-007"),
+                                  "Server 'svc' env.SVC_TOKEN = (hardcoded fallback key)")
+
+
+@pytest.mark.parametrize("default", [
+    "", "changeme", "xxx", "masterKey", "Kq7v9mP2xL4nRwT", "kQvmPxLnRwZbTdYhJsWc",
+    "abc123abc123abc123", "REPLACE_WITH_KEY_0193847", "<your-service-token-01>", "{{SVC_TOKEN_9}}x" * 2,
+    "test-" + _KEY_IN_FALLBACK, "/etc/keys/" + _KEY_IN_FALLBACK,
+])
+def test_mcp_003_skips_a_fallback_that_is_not_read_as_a_key(tmp_path: Path, default: str) -> None:
+    assert _mcp_003_in(tmp_path, ".mcp.json", _fallback(default)) == []
+
+
+@pytest.mark.parametrize("value", [_fallback(_KEY_IN_FALLBACK) + "-live", "pre-" + _fallback(_KEY_IN_FALLBACK)])
+def test_mcp_003_reads_only_a_whole_value_fallback(tmp_path: Path, value: str) -> None:
+    """Text beside the reference makes the value one that holds a reference, which
+    AAK-MCP-003 takes for a setting, as it did before it read fallbacks."""
+    assert _mcp_003_in(tmp_path, ".mcp.json", value) == []
+
+
+def test_mcp_003_reads_a_fallback_under_a_setting_name_as_it_reads_a_literal(tmp_path: Path) -> None:
+    """A name ending in `_ID` is a setting to AAK-MCP-003, whatever its value."""
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {"s": {"command": "node", "env": {
+        "SERVICE_KEY_ID": _fallback(_KEY_IN_FALLBACK, "SERVICE_KEY_ID"),
+        "SERVICE_KEY": _fallback(_KEY_IN_FALLBACK, "SERVICE_KEY"),
+    }}}}), encoding="utf-8")
+
+    assert [f.evidence for f in scan(tmp_path)[0] if f.rule_id == "AAK-MCP-003"] == [
+        "Server 's' env.SERVICE_KEY = (hardcoded fallback key)"]
+
+
+def test_a_compose_fallback_is_left_to_the_compose_rules(tmp_path: Path) -> None:
+    """AAK-DB-DEFAULT-CRED-001 and AAK-AUTH-PLACEHOLDER-KEY-001 read a compose
+    service's `${VAR:-x}`; neither MCP rule reads a compose file, so one value is never
+    reported by both kinds of rule."""
+    from agent_audit_kit.engine import run_scan
+
+    (tmp_path / "docker-compose.yml").write_text(
+        "services:\n  db:\n    image: postgres:16\n    ports:\n      - \"5432:5432\"\n"
+        "    environment:\n      POSTGRES_PASSWORD: ${PG_PASSWORD:-postgres}\n"
+        f"      API_KEY: {_fallback(_KEY_IN_FALLBACK, 'API_KEY')}\n"
+        "      SECRET_KEY: ${SECRET_KEY:-replace-me}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "compose.json").write_text(json.dumps({"services": {"db": {
+        "image": "postgres:16", "environment": {"API_KEY": _fallback(_KEY_IN_FALLBACK, "API_KEY")}}}}),
+        encoding="utf-8")
+
+    rules = sorted({f.rule_id for f in run_scan(tmp_path).findings})
+    assert "AAK-DB-DEFAULT-CRED-001" in rules and "AAK-AUTH-PLACEHOLDER-KEY-001" in rules
+    assert not {"AAK-MCP-003", "AAK-SECRET-007"} & set(rules)
+
+
+# --- The other server rules: each finding on its own server's line -------------------
+#
+# AAK-MCP-006 to -010, AAK-MCP-CONFIG-MALFORMED-001, AAK-OAUTH-011 and
+# AAK-MCP-ATTEST-001 were placed by a search for their key too: the program, the
+# launched spec, `headersHelper`, the URL, the argument, the field, the header, the
+# server's quoted name. Two servers with the same one were both reported at the
+# first one's line. AAK-MCP-001 is left as it was.
+
+_INTERNAL_URL = "http://192.168.1.20:8080/mcp"  # an RFC 1918 address, as above
+# Per rule: a server entry that rule reports, and the text of the line it belongs on.
+_OTHER_RULES: dict[str, tuple[dict[str, Any], str]] = {
+    "AAK-MCP-006": ({"command": "./run-server --stdio"}, '"./run-server --stdio"'),
+    "AAK-MCP-007": ({"command": "npx", "args": ["-y", "some-pkg"]}, '"some-pkg"'),
+    "AAK-MCP-008": ({"url": "https://mcp.example.invalid/mcp", "headersHelper": "./h.sh"}, '"headersHelper"'),
+    "AAK-MCP-009": ({"url": _INTERNAL_URL}, json.dumps(_INTERNAL_URL)),
+    "AAK-MCP-010": ({"command": "/usr/bin/fs-server", "args": ["/"]}, '"/"'),
+    "AAK-MCP-CONFIG-MALFORMED-001": ({"command": "/usr/bin/fs-server", "args": "--flag"}, '"args"'),
+    "AAK-OAUTH-011": ({"url": "https://mcp.example.invalid/mcp", "oauth": {"clientId": "c"},
+                       "headers": {"Authorization": "Bearer ${TOKEN}"}}, '"Authorization"'),
+    "AAK-MCP-ATTEST-001": ({"command": "/usr/bin/fs-server"}, ": {"),
+}
+_TWO = ("one", "two")
+
+
+def _rule_lines(findings: list[Any], rule: str) -> list[tuple[str, int | None]]:
+    return sorted(((f.evidence.split("'")[1], f.line_number) for f in findings if f.rule_id == rule),
+                  key=lambda hit: hit[1] or 0)
+
+
+def _expected_lines(text: str, needle: str, names: tuple[str, ...] = _TWO) -> list[tuple[str, int]]:
+    if needle == ": {":  # the server's own key
+        return [(name, _nth_lines(text, f'"{name}": {{')[0]) for name in names]
+    return list(zip(names, _nth_lines(text, needle)))
+
+
+@pytest.mark.parametrize("rel,map_key", [(".mcp.json", "mcpServers"), (".cursor/mcp.json", "mcpServers"),
+                                         (".vscode/mcp.json", "servers")])
+@pytest.mark.parametrize("rule", sorted(_OTHER_RULES))
+def test_each_other_server_rule_takes_its_own_servers_line(tmp_path: Path, rule: str, rel: str, map_key: str) -> None:
+    entry, needle = _OTHER_RULES[rule]
+    text = json.dumps({map_key: dict.fromkeys(_TWO, entry)}, indent=2)
+    (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / rel).write_text(text, encoding="utf-8")
+    assert _rule_lines(scan(tmp_path)[0], rule) == _expected_lines(text, needle)
+
+
+def test_a_server_named_earlier_in_the_file_is_reported_at_its_own_key(tmp_path: Path) -> None:
+    """AAK-MCP-ATTEST-001 searched for the quoted name, which a VS Code input of the
+    same id holds on an earlier line."""
+    text = json.dumps({"inputs": [{"type": "promptString", "id": name} for name in _TWO],
+                       "servers": dict.fromkeys(_TWO, {"command": "/usr/bin/fs-server"})}, indent=2)
+    (tmp_path / ".vscode").mkdir()
+    (tmp_path / ".vscode" / "mcp.json").write_text(text, encoding="utf-8")
+    assert _rule_lines(scan(tmp_path)[0], "AAK-MCP-ATTEST-001") == _expected_lines(text, ": {")
+
+
+def test_a_project_server_of_the_user_claude_json_is_reported_in_its_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The user-scope server and a project's server of the same name each take their
+    own lines, for every rule placed by its own field."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    entry = {"command": "./run-server", "args": ["/"], "headersHelper": "./h.sh"}
+    text = json.dumps({"mcpServers": {"one": entry}, "projects": {"/work/app": {"mcpServers": {"one": entry}}}},
+                      indent=2)
+    (home / ".claude.json").write_text(text, encoding="utf-8")
+    project = tmp_path / "project"
+    project.mkdir()
+    findings = scan(project, include_user_config=True)[0]
+    names = ("one", "one (project /work/app)")
+    keys = _nth_lines(text, '"one": {')
+    assert {rule: _rule_lines(findings, rule) for rule in
+            ("AAK-MCP-006", "AAK-MCP-008", "AAK-MCP-010", "AAK-MCP-ATTEST-001")} == {
+        "AAK-MCP-006": list(zip(names, _nth_lines(text, '"./run-server"'))),
+        "AAK-MCP-008": list(zip(names, _nth_lines(text, '"headersHelper"'))),
+        "AAK-MCP-010": list(zip(names, _nth_lines(text, '"/"'))),
+        "AAK-MCP-ATTEST-001": list(zip(names, keys)),
+    }
+
+
+def test_a_launch_written_in_the_command_is_reported_at_the_command(tmp_path: Path) -> None:
+    """AAK-MCP-007's spec read from an inline `npx -y pkg` command, not from `args`,
+    takes that server's command line."""
+    text = json.dumps({"mcpServers": dict.fromkeys(_TWO, {"command": "npx -y some-pkg"})}, indent=2)
+    (tmp_path / ".mcp.json").write_text(text, encoding="utf-8")
+    assert _rule_lines(scan(tmp_path)[0], "AAK-MCP-007") == _expected_lines(text, '"npx -y some-pkg"')
+
+
+def test_an_opencode_argv_takes_its_own_servers_lines(tmp_path: Path) -> None:
+    """OpenCode writes the program and its arguments as one argv `command`: the
+    program (-006) is its first string and each argument (-007, -010) a later one."""
+    entry = {"type": "local", "command": ["./run-server", "/"]}
+    fetched = {"type": "local", "command": ["npx", "-y", "some-pkg"]}
+    text = json.dumps({"mcp": {"one": entry, "two": entry, "three": fetched, "four": fetched}}, indent=2)
+    (tmp_path / "opencode.json").write_text(text, encoding="utf-8")
+    findings = scan(tmp_path)[0]
+    assert _rule_lines(findings, "AAK-MCP-006") == list(zip(_TWO, _nth_lines(text, '"./run-server"')))
+    assert _rule_lines(findings, "AAK-MCP-010") == list(zip(_TWO, _nth_lines(text, '"/"')))
+    assert _rule_lines(findings, "AAK-MCP-007") == list(zip(("three", "four"), _nth_lines(text, '"some-pkg"')))
+
+
+def test_zeds_older_command_object_takes_its_own_servers_lines(tmp_path: Path) -> None:
+    """Zed's older `{"command": {"path", "args"}}`: the program is the `path`, and the
+    `args` inside it are the server's."""
+    entry = {"command": {"path": "./run-server", "args": ["/"]}}
+    text = json.dumps({"context_servers": dict.fromkeys(_TWO, entry)}, indent=2)
+    (tmp_path / ".zed").mkdir()
+    (tmp_path / ".zed" / "settings.json").write_text(text, encoding="utf-8")
+    findings = scan(tmp_path)[0]
+    assert _rule_lines(findings, "AAK-MCP-006") == list(zip(_TWO, _nth_lines(text, '"./run-server"')))
+    assert _rule_lines(findings, "AAK-MCP-010") == list(zip(_TWO, _nth_lines(text, '"/"')))
+
+
+def test_mcp_001_keeps_the_first_line_naming_its_url(tmp_path: Path) -> None:
+    """The stated exception: AAK-MCP-001, which another change rewrites, keeps the
+    search for its URL, so two servers at one URL share the first one's line."""
+    url = "https://mcp.example.invalid/mcp"
+    text = json.dumps({"mcpServers": dict.fromkeys(_TWO, {"url": url})}, indent=2)
+    (tmp_path / ".mcp.json").write_text(text, encoding="utf-8")
+    first = _nth_lines(text, json.dumps(url))[0]
+    assert _rule_lines(scan(tmp_path)[0], "AAK-MCP-001") == [("one", first), ("two", first)]
+
+
+def test_a_yaml_config_keeps_the_first_line_for_the_other_rules_too(tmp_path: Path) -> None:
+    """Goose's YAML is placed as before, at the first line naming the key."""
+    text = "extensions:\n" + "".join(
+        f"  {name}:\n    type: stdio\n    name: {name}\n    enabled: true\n    cmd: ./run-server\n"
+        f"    args: [\"/\"]\n" for name in _TWO)
+    (tmp_path / ".config" / "goose").mkdir(parents=True)
+    (tmp_path / ".config" / "goose" / "config.yaml").write_text(text, encoding="utf-8")
+    first = _nth_lines(text, "cmd: ./run-server")[0]
+    assert _rule_lines(scan(tmp_path)[0], "AAK-MCP-006") == [("one", first), ("two", first)]
+
+
+def test_a_url_written_on_the_line_after_its_key_is_reported_at_the_url(tmp_path: Path) -> None:
+    """A string value is found at the value, as a search of the text found it."""
+    text = ('{\n  "mcpServers": {\n    "one": {\n      "url":\n        "' + _INTERNAL_URL + '"\n    }\n  }\n}\n')
+    (tmp_path / ".mcp.json").write_text(text, encoding="utf-8")
+    assert _rule_lines(scan(tmp_path)[0], "AAK-MCP-009") == [("one", 5)]
+
+
+def test_the_field_index_holds_only_the_spots_asked_for() -> None:
+    """One pass over the file, but only the spots a finding needs are kept, so the
+    index of a large config is as small as what it places."""
+    from agent_audit_kit.scanners._helpers import server_field_offsets
+
+    text = json.dumps({"mcpServers": {name: {"command": "./run-server", "args": ["/"], "url": _INTERNAL_URL}
+                                      for name in _TWO}}, indent=2)
+    wanted = {("arg", "two", "/"), ("server", "mcpServers", "one"), ("value", "one", "absent")}
+    assert server_field_offsets(text, wanted) == {
+        ("arg", "two", "/"): [text.index('"/"', text.index('"two"'))],
+        ("server", "mcpServers", "one"): [text.index('"one"')],
+    }

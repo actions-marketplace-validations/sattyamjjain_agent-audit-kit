@@ -25,12 +25,15 @@ from pathlib import Path
 
 from agent_audit_kit.models import Finding
 from agent_audit_kit.scanners._helpers import (
+    blank_js_comments,
     in_skip_dir,
     make_finding,
     parse_python,
     read_text_refusing,
-    sub_up_to_last,
+    relative_posix,
+    walk_nodes,
 )
+from agent_audit_kit.scanners._test_paths import is_test_path
 
 _RULE_ID = "AAK-MCP-TOOLGATE-ASYMMETRY-001"
 
@@ -88,7 +91,7 @@ def _classify(fn: ast.AST) -> str | None:
 def _gate_in_body(fn: ast.AST) -> bool:
     """True if a gate control is referenced anywhere in the function body —
     as an identifier (Name/Attribute) or a string literal (env key)."""
-    for node in ast.walk(fn):
+    for node in walk_nodes(fn):
         if isinstance(node, ast.Name) and _GATE_RE.search(node.id):
             return True
         if isinstance(node, ast.Attribute) and _GATE_RE.search(node.attr):
@@ -111,7 +114,7 @@ def _scan_python(text: str, path: Path) -> bool:
     discovery_gated = False
     exec_funcs = 0
     exec_gated = False
-    for node in ast.walk(tree):
+    for node in walk_nodes(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         kind = _classify(node)
@@ -148,16 +151,10 @@ def _region_kind(marker: str) -> str | None:
     return None
 
 
-_TS_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
-_TS_LINE_COMMENT_RE = re.compile(r"//[^\n]*")
-
-
 def _strip_ts_comments(text: str) -> str:
     """Remove block + line comments so a comment mentioning the gate word
     (e.g. ``// TODO: add readOnly check``) cannot mask the asymmetry."""
-    text = sub_up_to_last(_TS_BLOCK_COMMENT_RE, " ", text, "*/")
-    text = _TS_LINE_COMMENT_RE.sub(" ", text)
-    return text
+    return blank_js_comments(text)
 
 
 def _scan_ts(text: str) -> bool:
@@ -211,7 +208,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     for path in project_root.rglob("*"):
         if path.suffix not in _PY_SUFFIXES + _TS_SUFFIXES:
             continue
-        if in_skip_dir(path, project_root):
+        if in_skip_dir(path, project_root) or is_test_path(relative_posix(path, project_root)):
             continue
         if not path.is_file():
             continue
@@ -230,7 +227,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
         if not asymmetric:
             continue
 
-        rel_path = path.relative_to(project_root).as_posix()
+        rel_path = relative_posix(path, project_root)
         scanned_files.add(rel_path)
         findings.append(make_finding(
             _RULE_ID,

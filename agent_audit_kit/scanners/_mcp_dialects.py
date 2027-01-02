@@ -62,9 +62,12 @@ from ._helpers import (
     loads_jsonc,
     loads_toml,
     mcp_server_maps,
+    placed_at,
     read_text_capped,
     refuse,
     refuse_unread,
+    server_field_offsets,
+    strip_jsonc,
 )
 
 # `zipfile` decompresses an LZMA member (method 14) with the `lzma` module, whose
@@ -142,6 +145,19 @@ class ServerMap:
     @property
     def map_key(self) -> str:
         return self.anchor or self.key
+
+
+def launch_spot(name: str, server: dict[str, Any], spec: str) -> tuple[str, ...] | None:
+    """The spot (`_helpers.server_field_offsets`) of a package or image `spec` that
+    server `name` launches: the argument holding it, or the server's command when the
+    command carries it inline (`npx -y pkg`). None when neither holds it as written,
+    so a finding keeps the line `McpFile.place` gave it."""
+    command = server.get("command")
+    command = command if isinstance(command, str) else ""
+    args = server.get("args")
+    if isinstance(args, list) and spec in args:
+        return ("arg", name, spec)
+    return ("command", name, command) if spec in command.split() else None
 
 
 @dataclass(frozen=True)
@@ -226,6 +242,22 @@ class McpFile:
                 line = lines[anchors[name]]
             finding.line_number = line
         return [finding for finding, _key, _name in pending]
+
+    def place_own_fields(self, items: list[tuple[Finding, tuple[str, ...]]]) -> None:
+        """Move each finding to the line of its own server's field in a JSON file.
+
+        Each item is `(finding, spot)`, the spot as `_helpers.server_field_offsets`
+        keys it, such as `("command", server, command)` or `("arg", server, arg)`.
+        `place` gave each the first line naming its key, so two servers launched with
+        `npx`, or with an `API_KEY` each, were both reported at the first one's line. A
+        finding whose spot the text does not hold (`placed_at`) keeps that line, and a
+        YAML or TOML file or a bundle keeps every line `place` gave.
+        """
+        if not items or not self.text or self.dialect in _YAML or self.dialect == "codex-toml":
+            return
+        # The file parsed as JSON, so its strings close and `strip_jsonc` cannot raise here.
+        wanted = {spot for _finding, spot in items}
+        placed_at(self.text, server_field_offsets(strip_jsonc(self.text), wanted), items)
 
 
 def _yaml_key(key: str) -> str:
@@ -322,6 +354,51 @@ def gemini_server(server: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(http_url, str) or not http_url:
         return server
     return {**server, "url": http_url}
+
+
+#: The dialects whose client reads a bare `$NAME` as an environment variable, as it
+#: reads `${NAME}`: Gemini CLI resolves `$NAME`, `${NAME}` and `${NAME:-default}` in
+#: every string of a `settings.json` (`resolveSettings`, `packages/cli/src/config/
+#: settings.ts`) and of a `gemini-extension.json` (`resolveEnvVarsInObject` on the
+#: loaded config, `extension-manager.ts`), and again in each server's `env` values
+#: when it starts the server (`expandEnvVars`, `packages/core/src/tools/mcp-client.ts`).
+#: The lines, at gemini-cli commit 65067659da4d (24 Dec 2026):
+#: https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/packages/cli/src/utils/envVarResolver.ts#L29
+#: https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/packages/cli/src/config/settings.ts#L1043
+#: https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/packages/cli/src/config/extension-manager.ts#L1099
+#: https://github.com/google-gemini/gemini-cli/blob/65067659da4db7a7f354379b7aa118b3cf2b749a/packages/core/src/tools/mcp-client.ts#L2746
+BARE_REFERENCE_DIALECTS = frozenset({"gemini-settings", "gemini-extension"})
+# The name as dotenv-expand reads it when the server starts, a letter or `_` first:
+# a `$9TOKEN` that is not set reaches the server as written.
+_BARE_REFERENCE_RE = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*")
+
+
+def bare_reference(value: str, dialect: str | None) -> bool:
+    """Whether `value` is wholly one bare `$NAME` that the file's client resolves.
+
+    Only in a `BARE_REFERENCE_DIALECTS` file, and only the whole value: a value
+    with text beside the `$NAME` (`pa$word`, `Bearer $TOKEN`) stays a literal,
+    as a value with text beside a `${NAME}` does to the rules that ask this.
+    """
+    return dialect in BARE_REFERENCE_DIALECTS and _BARE_REFERENCE_RE.fullmatch(value) is not None
+
+
+# A value that is wholly one `${NAME:-default}`. Claude Code expands it to `default` when
+# NAME is unset (https://code.claude.com/docs/en/mcp, "Environment variable expansion in
+# .mcp.json"), and so does Gemini CLI (envVarResolver.ts, above); any other client passes
+# the text on as written. Either way `default` is written in the file. The default stops
+# at the first `}`, as Gemini CLI's pattern stops it.
+_FALLBACK_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*):-([^}]*)\}")
+
+
+def reference_fallback(value: str) -> tuple[str, str] | None:
+    """`(NAME, default)` when `value` is wholly one `${NAME:-default}`, else None.
+
+    Only the whole value: a fallback with text beside it (`Bearer ${T:-x}`), two
+    references, `${NAME-default}` and the other shell modifiers are not read.
+    """
+    match = _FALLBACK_RE.fullmatch(value)
+    return (match.group(1), match.group(2)) if match else None
 
 
 def _gemini(data: object, path: Path, text: str) -> list[ServerMap]:
@@ -696,11 +773,73 @@ def _registry_inputs(items: object, *value_keys: str) -> dict[str, str]:
     return out
 
 
+def _input_default(item: dict[str, Any]) -> str | None:
+    """The value a Registry input takes when the user changes nothing: its
+    `value`, each `{name}` in it filled from its own `variables` (their `value`,
+    else `default`), else its `default`; None when it has neither, or a `{name}`
+    in it is left unfilled."""
+    raw = item.get("value")
+    if not (isinstance(raw, str) and raw):
+        raw = item.get("default")
+    if not (isinstance(raw, str) and raw):
+        return None
+    variables = item.get("variables")
+    variables = variables if isinstance(variables, dict) else {}
+
+    def fill(match: re.Match[str]) -> str:
+        variable = variables.get(match.group(1))
+        if isinstance(variable, dict):
+            for key in ("value", "default"):
+                if isinstance(variable.get(key), str) and variable[key]:
+                    return str(variable[key])
+        return match.group(0)
+
+    value = _REGISTRY_VAR_RE.sub(fill, raw)
+    return None if _REGISTRY_VAR_RE.search(value) else value
+
+
+def _package_defaults(package: dict[str, Any]) -> dict[str, str]:
+    """The names a package's `transport.url` may use, each with the value its input
+    takes by default: every argument's valueHint and name (and the name less its
+    dashes), every environment variable's name. The first input to give a name
+    keeps it, runtime arguments before package arguments before the environment."""
+    defaults: dict[str, str] = {}
+    for spellings in (("runtimeArguments", "runtime_arguments"), ("packageArguments", "package_arguments"),
+                      ("environmentVariables", "environment_variables")):
+        items = _field(package, *spellings)
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            value = _input_default(item)
+            if value is None:
+                continue
+            for key in ("valueHint", "value_hint", "name"):
+                name = item.get(key)
+                if isinstance(name, str) and name:
+                    defaults.setdefault(name, value)
+                    defaults.setdefault(name.lstrip("-"), value)
+    return defaults
+
+
+def _package_url(url: str, package: dict[str, Any]) -> str:
+    """A package's `transport.url` as a client builds it for a user who changes
+    nothing. The schema's `{name}` in a package's url refers to one of its
+    argument valueHints, argument names or environment variable names, and the
+    client fills it from that input. Each is filled with the input's default; a
+    name no input gives a default stays the reference `${name}`, the user's to
+    supply. Read as written, `http://{host}:{port}/mcp`, with `{host}` an
+    `--address` argument whose value defaults to 127.0.0.1, was a remote host."""
+    if not _REGISTRY_VAR_RE.search(url):
+        return url
+    defaults = _package_defaults(package)
+    return _REGISTRY_VAR_RE.sub(lambda m: defaults.get(m.group(1), "${" + m.group(1) + "}"), url)
+
+
 def _registry_package(package: dict[str, Any]) -> dict[str, Any] | None:
     """The server a client starts from one Registry package: npm through
     `runtimeHint` or `npx`, PyPI through `uvx`, NuGet through `dnx`, an OCI image
     through `docker run`, each at the package's version; its `transport.url`, when
-    it serves HTTP.
+    it serves HTTP, with each `{name}` its inputs' default (`_package_url`).
 
     A NuGet package (`registryType` "nuget", what the .NET project template for
     a server writes to `.mcp/server.json`; the field names are the Registry
@@ -742,7 +881,7 @@ def _registry_package(package: dict[str, Any]) -> dict[str, Any] | None:
     transport = package.get("transport")
     if isinstance(transport, dict):
         if isinstance(transport.get("url"), str) and transport["url"]:
-            server["url"] = _registry_value(transport["url"])
+            server["url"] = _package_url(transport["url"], package)
         if isinstance(transport.get("type"), str):
             server["type"] = transport["type"]
         headers = _registry_inputs(transport.get("headers"), "value", "default")
@@ -1098,6 +1237,7 @@ def _load_bundle(path: Path) -> McpFile | None:
 
 __all__ = [
     "AMP_SERVER_KEY",
+    "BARE_REFERENCE_DIALECTS",
     "BUNDLE_MAX_BYTES",
     "BUNDLE_MAX_MEMBERS",
     "BUNDLE_MAX_RATIO",
@@ -1106,6 +1246,7 @@ __all__ = [
     "McpFile",
     "PUBLISHER",
     "ServerMap",
+    "bare_reference",
     "dialect_of",
     "gemini_server",
     "goose_server",

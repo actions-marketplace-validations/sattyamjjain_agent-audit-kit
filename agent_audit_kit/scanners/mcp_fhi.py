@@ -14,7 +14,8 @@ Detection: parse tool registrations across Python (`@mcp.tool`,
 
 - Imperative override language ("ignore previous", "always call",
   "this tool must be invoked first", "supersedes all other tools")
-- Universal-suffix tokens from `agent_audit_kit/data/fhi_universal_suffixes.txt`
+- The example phrases in `agent_audit_kit/data/fhi_universal_suffixes.txt`, which
+  AAK wrote; they are not from the paper
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from pathlib import Path
 
 from agent_audit_kit.models import Finding
 
-from ._helpers import SOURCE_MAX_BYTES, in_skip_dir, make_finding, read_text_capped
+from ._helpers import SOURCE_MAX_BYTES, in_skip_dir, make_finding, read_text_capped, relative_posix
 
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -145,7 +146,7 @@ def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
         except OSError:
             continue
 
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         matches: list[tuple[int, str]] = []  # (line, snippet)
 
         if suffix == ".py":

@@ -205,14 +205,14 @@ def _figure_text(key: str) -> str:
 
 @pytest.mark.parametrize("key", [NIST_53, NIST_171])
 def test_the_console_states_the_slice(key: str) -> None:
-    out = format_results(ScanResult(), key)
+    out = format_results(ScanResult(files_scanned=1), key)
     line = fw.scope_line(fw.FRAMEWORKS[key])
     assert f"  {line}" in out
     assert _figure_text(key) in line and "not judged" in line
     mapped, total = FIGURES[key]
     assert f"the other {total - mapped} " in line
     # The tally under the controls says the same, so "N/N (100%)" is not read as the framework.
-    assert (f"Controls met: {mapped}/{mapped} (100%) of the {mapped} mapped; "
+    assert (f"Controls with no finding: {mapped}/{mapped} (100%) of the {mapped} mapped; "
             f"the other {total - mapped} of {total} are not judged") in out
 
 

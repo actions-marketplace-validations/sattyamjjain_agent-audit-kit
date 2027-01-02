@@ -29,6 +29,7 @@ from agent_audit_kit.scanners._helpers import (
     in_skip_dir,
     make_finding,
     read_text_capped,
+    relative_posix,
 )
 from agent_audit_kit.scanners._skill_commands import _FENCE_RE
 from agent_audit_kit.scanners.agent_config import (
@@ -63,6 +64,14 @@ _TRUSTED_NAMES = frozenset(
         "internal-comms",
     }
 )
+
+# Everyday words for the files the trusted skills handle. Each is one letter from
+# a trusted name or part of one, and none is a copy of it.
+_ORDINARY_NAMES = frozenset({"doc", "docs", "ppt", "xls"})
+
+# A name found inside a trusted one needs this many letters: `x` is in `xlsx` and
+# `df` is in `pdf`, and neither says anything about them.
+_MIN_CONTAINED = 3
 
 # ---- AAK-SKILL-001: post-install / side-effect command ----
 #
@@ -426,7 +435,7 @@ def _check_skill(path: Path, project_root: Path) -> list[Finding]:
         raw = read_text_capped(path, 512_000, errors="replace")
     except OSError:
         return findings
-    rel = path.relative_to(project_root).as_posix()
+    rel = relative_posix(path, project_root)
     meta, _ = _parse_frontmatter(raw)
 
     post_install = _post_install_command(raw)
@@ -543,21 +552,40 @@ def _check_skill(path: Path, project_root: Path) -> list[Finding]:
 
 
 def _looks_like(candidate: str, target: str) -> bool:
-    if candidate == target:
+    """Whether `candidate` could be taken for the trusted skill `target`.
+
+    True when one name contains the other, within two characters of its length, or
+    when one letter replaced, added or dropped turns one into the other. It used to
+    compare letters up to the end of the shorter name and ignore the rest, so
+    `docker` (d, o, c) read as `docx`.
+    """
+    if candidate == target or candidate in _ORDINARY_NAMES:
         return False
     if abs(len(candidate) - len(target)) > 2:
         return False
-    if target in candidate or candidate in target:
+    if target in candidate:
         return True
-    shared = sum(1 for a, b in zip(candidate, target) if a == b)
-    return shared >= min(len(candidate), len(target)) - 1
+    if candidate in target:
+        return len(candidate) >= _MIN_CONTAINED
+    return _one_edit_apart(candidate, target)
+
+
+def _one_edit_apart(a: str, b: str) -> bool:
+    """Whether replacing, adding or dropping one letter turns `a` into `b`."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    at = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    if len(a) == len(b):
+        return a[at + 1:] == b[at + 1:]
+    longer, shorter = (a, b) if len(a) > len(b) else (b, a)
+    return longer[at + 1:] == shorter[at:]
 
 
 def scan(project_root: Path) -> tuple[list[Finding], set[str]]:
     findings: list[Finding] = []
     scanned: set[str] = set()
     for path in _iter_skill_files(project_root):
-        rel = path.relative_to(project_root).as_posix()
+        rel = relative_posix(path, project_root)
         scanned.add(rel)
         findings.extend(_check_skill(path, project_root))
     return findings, scanned

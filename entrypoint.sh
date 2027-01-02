@@ -77,6 +77,11 @@ else
 fi
 PR_SUMMARY_FILE="agent-audit-pr-summary.md"
 
+# The checkout may hold a file or a link under either name, and a pull request
+# chooses what it holds. Both go first, so a scan that writes neither leaves
+# nothing here for the counts or the comment below to read as its own.
+rm -f -- "${SARIF_FILE}" "${PR_SUMMARY_FILE}" || true
+
 # ---------------------------------------------------------------------------
 # Build CLI command
 # ---------------------------------------------------------------------------
@@ -209,13 +214,17 @@ echo "::endgroup::"
 # and its provenance file, from `score`, which scans again with every rule and
 # the project's own suppressions, so no input that narrows the scan above can
 # raise the grade. A badge that could not be written is a warning: the scan's
-# exit code stays the step's. Any file already at the path goes first, so a
+# exit code stays the step's. Any file already at a path in the workspace goes first, so a
 # failed run leaves no badge behind and an attest step reading it fails rather
 # than sign an old grade.
 # ---------------------------------------------------------------------------
 if [ -n "${INPUT_BADGE_JSON}" ]; then
     echo "::group::AgentAuditKit badge"
-    rm -f -- "${INPUT_BADGE_JSON}"
+    # A directory the checkout links elsewhere is left alone: `score` refuses to write there.
+    BADGE_DIR="$(cd -P -- "$(dirname -- "${INPUT_BADGE_JSON}")" 2>/dev/null && pwd -P || true)"
+    case "${BADGE_DIR}/" in
+        "$(pwd -P)"/*) rm -f -- "${INPUT_BADGE_JSON}" ;;
+    esac
     BADGE_EXIT=0
     agent-audit-kit score "${INPUT_PATH}" --badge-json -o "${INPUT_BADGE_JSON}" || BADGE_EXIT=$?
     echo "::endgroup::"
@@ -346,7 +355,9 @@ fi
 # would duplicate the alerts of every workflow that already runs that step. So
 # the notice below names the step to add instead.
 # ---------------------------------------------------------------------------
-if [ "${INPUT_WRITE_SARIF}" = "true" ] && [ -f "${SARIF_FILE}" ] && [ -n "${GITHUB_WORKSPACE:-}" ]; then
+if [ "${INPUT_WRITE_SARIF}" = "true" ] && [ -f "${SARIF_FILE}" ] && [ -n "${GITHUB_WORKSPACE:-}" ] \
+    && ! [ "${SARIF_FILE}" -ef "${GITHUB_WORKSPACE}/${SARIF_FILE}" ]; then
+    rm -f -- "${GITHUB_WORKSPACE}/${SARIF_FILE}" || true
     cp "${SARIF_FILE}" "${GITHUB_WORKSPACE}/${SARIF_FILE}" 2>/dev/null || true
 fi
 
@@ -378,7 +389,7 @@ echo "========================================="
 if [ "${SCAN_EXIT}" -eq 0 ]; then
     echo "  Result: PASSED"
 elif [ "${SCAN_EXIT}" -eq 1 ] && [ "${INCOMPLETE_COUNT}" -gt 0 ]; then
-    echo "  Result: INCOMPLETE (${INCOMPLETE_COUNT} scanner failure(s): a crash or a refused file; see the scan log)"
+    echo "  Result: INCOMPLETE (${INCOMPLETE_COUNT} scanner failure(s): a crash, a refused file or the time budget; see the scan log)"
 elif [ "${SCAN_EXIT}" -eq 1 ]; then
     echo "  Result: FAILED (findings exceed --fail-on ${INPUT_FAIL_ON} threshold)"
 else
@@ -407,7 +418,7 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
         if [ "${SCAN_EXIT}" -eq 0 ]; then
             echo "**Result: PASSED**"
         elif [ "${SCAN_EXIT}" -eq 1 ] && [ "${INCOMPLETE_COUNT}" -gt 0 ]; then
-            echo "**Result: INCOMPLETE** -- ${INCOMPLETE_COUNT} scanner failure(s), a crash or a refused file, so the rules they own did not run on everything (see the scan log)"
+            echo "**Result: INCOMPLETE** -- ${INCOMPLETE_COUNT} scanner failure(s), a crash, a refused file or the time budget, so the rules they own did not run on everything (see the scan log)"
         elif [ "${SCAN_EXIT}" -eq 1 ]; then
             echo "**Result: FAILED** -- findings exceed \`--fail-on ${INPUT_FAIL_ON}\` threshold"
         else

@@ -11,7 +11,7 @@ bundle sorted by the five records an auditor asks for, and
 `agent_audit_kit/evidence.py` adds the manifest and packs the zip;
 `docs/evidence.md` lists the contents.
 
-It is offline: the config's `verify-secrets` and `llm-scan` are not run. `--sign`
+It is offline: `verify-secrets` and `llm-scan` in an org policy's defaults are not run. `--sign`
 is the one network use (Sigstore, as `aak update --export --sign` signs), and
 `verify --signature` refreshes Sigstore's trust root unless `--offline`.
 """
@@ -31,6 +31,7 @@ from typing import Any, NamedTuple
 
 import click
 
+from agent_audit_kit._output_file import write_output
 from agent_audit_kit import __version__
 from agent_audit_kit.commands import _policy_scan, _suppress
 from agent_audit_kit.commands._common import (
@@ -44,7 +45,7 @@ from agent_audit_kit.commands._config_keys import config_warnings
 from agent_audit_kit.engine import run_scan
 from agent_audit_kit.models import ScanResult, Severity
 from agent_audit_kit.output.frameworks import FRAMEWORK_KEYS
-from agent_audit_kit.policy.merge import layered_config
+from agent_audit_kit.policy.merge import layered_config, operator_settings
 from agent_audit_kit.rules import lookup
 from agent_audit_kit.sarif.fingerprints import LineCache
 
@@ -168,10 +169,10 @@ def evidence_create_cmd(path: str, output_file: str | None, config_path: str | N
     blob = evidence.manifest_bytes(manifest)
     signed = {evidence.SIGNATURE_NAME: _sign(blob)} if sign else {}
     data = evidence.pack({**members, evidence.MANIFEST_NAME: blob, **signed}, created)
-    _write(target, data, named=output_file is not None)
+    _write(target, data, project, named=output_file is not None)
     _report(target, data, manifest, signed=bool(signed))
     if predicate_file:
-        _write_predicate(Path(predicate_file), evidence.predicate(manifest, blob))
+        _write_predicate(Path(predicate_file), evidence.predicate(manifest, blob), project)
     _exit_incomplete(facts)
 
 
@@ -246,10 +247,9 @@ def _setup(project: Path, config_path: str | None) -> _Setup:
     except (ValueError, OSError, yaml.YAMLError) as exc:
         click.echo(f"Error: {exc}. Nothing was written.", err=True)
         sys.exit(EXIT_ERROR)
-    skipped = [key for key, param in (("verify-secrets", "verify_secrets"), ("llm-scan", "llm_scan"))
-               if merged.get(param)]
+    skipped = sorted(key for key, value in operator_settings(policy_run.policy).items() if value is True)
     if skipped:
-        click.echo(f"Note: {' and '.join(skipped)} in the config are not run; the evidence scan is offline.",
+        click.echo(f"Note: {' and '.join(skipped)} in the org policy are not run; the evidence scan is offline.",
                    err=True)
     default_file = project / ".agent-audit-kit.yml"
     config_file = Path(config_path) if config_path else (default_file if default_file.is_file() else None)
@@ -498,13 +498,14 @@ def _sign(blob: bytes) -> bytes:
         sys.exit(EXIT_ERROR)
 
 
-def _write(target: Path, data: bytes, *, named: bool) -> None:
-    """A named `--output` is written as given; the default goes through
-    `fix._write_inside_project`, which refuses a link, a FIFO or anything else
-    but a regular file under that name in the current directory."""
+def _write(target: Path, data: bytes, project: Path, *, named: bool) -> None:
+    """A named `--output` goes through `_output_file.write_output`, which checks it
+    inside the current directory and `project`; the default goes through
+    `fix._write_inside_project`, which refuses a link, a FIFO or anything else but a
+    regular file under that name in the current directory."""
     if named:
         try:
-            target.write_bytes(data)
+            write_output(target, data, project)
         except OSError as exc:
             click.echo(f"Cannot write {target}: {exc.strerror or exc}.", err=True)
             sys.exit(EXIT_ERROR)
@@ -527,11 +528,11 @@ def _report(target: Path, data: bytes, manifest: dict[str, Any], *, signed: bool
         click.echo(f"Signed with Sigstore: {evidence.SIGNATURE_NAME} inside the archive.")
 
 
-def _write_predicate(path: Path, doc: dict[str, Any]) -> None:
+def _write_predicate(path: Path, doc: dict[str, Any], project: Path) -> None:
     from agent_audit_kit import evidence
 
     try:
-        path.write_bytes(_json_member(doc))
+        write_output(path, _json_member(doc), project)
     except OSError as exc:
         click.echo(f"Cannot write the predicate {path}: {exc.strerror or exc}. The bundle was written.", err=True)
         sys.exit(EXIT_ERROR)

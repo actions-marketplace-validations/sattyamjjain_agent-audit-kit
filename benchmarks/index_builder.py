@@ -34,12 +34,13 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import html
+import hashlib
 import json
 import logging
 import re
 import shutil
 from collections import Counter
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
 
@@ -69,6 +70,13 @@ class ServerCard:
 
 EMBARGO_DAYS = 90
 
+# Grades whose server is shown unnamed until the ledger records a notice.
+UNNAMED_GRADES: frozenset[str] = frozenset({"D", "F"})
+# An unnamed row's slug. A ledger key must start with a letter or digit
+# (_SLUG_RE), and so does every slug _build_card derives, so no notice can
+# match this prefix and no real server's slug can collide with it.
+_UNNAMED_SLUG_PREFIX = "_unnamed-"
+
 LEDGER_CHANNELS: frozenset[str] = frozenset({"private-advisory", "security-md", "email"})
 _LEDGER_TOP_KEYS: frozenset[str] = frozenset({"_about", "notices"})
 _LEDGER_ENTRY_KEYS: frozenset[str] = frozenset({"notified_at", "channel", "reminders", "fixed_at"})
@@ -77,6 +85,9 @@ _LEDGER_ENTRY_KEYS: frozenset[str] = frozenset({"notified_at", "channel", "remin
 # nothing, so it is rejected instead.
 _SLUG_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DIGEST_RE = re.compile(r"[0-9a-f]{64}")
+# Read on every build, crawl and re-render alike, so no caller can leave it out.
+OMITTED_PATH = Path(__file__).resolve().parent / "index_omitted.json"
 
 
 class LedgerError(ValueError):
@@ -115,7 +126,8 @@ _TEMPLATE_INDEX = """<!doctype html>
 <p class="muted">Weekly grade across {total} public MCP servers. Scanner:
 <a href="https://github.com/sattyamjjain/agent-audit-kit">agent-audit-kit</a>. Snapshot: {snapshot}.</p>
 <p class="muted">Grades and severity counts are public from a server's first scan. We publish rule IDs and
-per-rule counts 90 days after we privately tell the maintainer, or sooner if a fix ships. See our
+per-rule counts 90 days after we privately tell the maintainer, or sooner if a fix ships. A server graded
+D or F is shown unnamed, with no link to its repository, until we have privately told its maintainer. See our
 <a href="https://github.com/sattyamjjain/agent-audit-kit/blob/main/docs/disclosure-policy.md">disclosure policy</a>.</p>
 
 <h2 style="margin-top:1.5rem;font-size:1.1rem">Week-over-week grade distribution</h2>
@@ -213,7 +225,7 @@ _TEMPLATE_CARD = """<!doctype html>
 </head><body>
 <p><a href="../index.html">← index</a></p>
 <h1>{name}</h1>
-<p><a href="{repo_url}">{repo_url}</a></p>
+{repo_line}
 <p><span class="grade grade-{grade_letter}">{grade}</span>
 <span class="stat">Score {score}/100</span>
 <span class="stat">Critical {critical}</span>
@@ -241,6 +253,10 @@ Until then, this page shows only the Critical, High, Medium and Low totals.</p>"
 
 _TEMPLATE_RULE_HIT_SECTION_WITHHELD_PENDING = """<p class="muted">We have not privately told the maintainer yet,
 so no publication date is set. For now, this page shows only the Critical, High, Medium and Low totals.</p>"""
+
+
+_TEMPLATE_UNNAMED_NOTE = """<p class="muted">A server graded D or F is shown without its name or repository
+until the private notice to its maintainer is recorded. Both appear at the first weekly scan after that.</p>"""
 
 
 _TEMPLATE_RULE_HIT_SECTION_PUBLIC = """<h2 style="margin-top:1.5rem;font-size:1.1rem">Rule hits</h2>
@@ -471,6 +487,32 @@ def load_ledger(ledger_path: Path | None, today: dt.date | None = None) -> dict[
     return ledger
 
 
+def load_omitted(path: Path = OMITTED_PATH) -> frozenset[str]:
+    """The SHA-256 of each slug the index leaves out (benchmarks/index_omitted.json).
+
+    A digest keeps the public list from naming the repository it takes off the
+    page. A missing or malformed list fails the build, since reading it as empty
+    would publish an entry again.
+
+    Raises:
+        LedgerError: The file is missing, not JSON, or holds anything but digests.
+    """
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise LedgerError(f"cannot read the omitted list {path}: {exc}") from None
+    digests = raw.get("omitted") if isinstance(raw, dict) else None
+    if not isinstance(digests, list) or not all(isinstance(d, str) and _DIGEST_RE.fullmatch(d) for d in digests):
+        raise LedgerError(f"omitted list {path}: 'omitted' must be a list of SHA-256 hex digests")
+    return frozenset(digests)
+
+
+def _drop_omitted(cards: list[ServerCard], omitted: frozenset[str]) -> list[ServerCard]:
+    """`cards` without every card whose slug the omitted list holds. A slug is one
+    repository, so all of its files go together."""
+    return [c for c in cards if hashlib.sha256(c.slug.encode("utf-8")).hexdigest() not in omitted]
+
+
 def _carry_first_seen(
     cards: list[ServerCard],
     prior_index: dict[str, dict],
@@ -545,6 +587,57 @@ def _apply_disclosure(
         if due and (allow_publish or was_public):
             card.disclosure_state = "public"
     return cards
+
+
+def _withhold_names(cards: list[ServerCard], ledger: dict[str, Notice]) -> list[ServerCard]:
+    """Show a server graded D or F unnamed until the ledger records a notice.
+
+    A D or F on a public page names a server before its maintainer has heard
+    from us. Until the ledger holds a notice for the card's slug, the card is
+    published as "Server #n (unnamed until notified)": a slug of the form
+    ``_unnamed-<n>``, so the server page's URL names nothing; no repository
+    link; no first_seen, which would let a reader follow one server across
+    weeks; and no rule ids, which a card with no notice withholds anyway. n
+    counts the unnamed cards in table order from 1, so it says nothing about
+    the server and is reassigned at every snapshot. Grades A to C, and every
+    card the ledger has a notice for, are unchanged.
+
+    A re-render of a published index keeps an unnamed card unnamed: its slug
+    can never match a ledger key, so a notice recorded since names the server
+    at the next crawl, not at a re-render.
+
+    Args:
+        cards: Cards after `_apply_disclosure`, in table order.
+        ledger: ``{slug: Notice}`` from `load_ledger`.
+
+    Returns:
+        New cards; the input cards are not changed.
+    """
+    out: list[ServerCard] = []
+    n = 0
+    for card in cards:
+        if card.grade in UNNAMED_GRADES and card.slug not in ledger:
+            n += 1
+            card = replace(
+                card,
+                slug=f"{_UNNAMED_SLUG_PREFIX}{n}",
+                name=f"Server #{n} (unnamed until notified)",
+                repo_url="",
+                first_seen="",
+                rule_hits={},
+            )
+        out.append(card)
+    return out
+
+
+def _repo_line(card: ServerCard) -> str:
+    """The card page's repository link, or the unnamed note."""
+    if card.slug.startswith(_UNNAMED_SLUG_PREFIX):
+        return _TEMPLATE_UNNAMED_NOTE
+    if not card.repo_url:
+        return ""
+    url = html.escape(card.repo_url)
+    return f'<p><a href="{url}">{url}</a></p>'
 
 
 def _public_row(card: ServerCard) -> dict:
@@ -668,8 +761,10 @@ def write_site(
         if prior_index is not None
         else _load_prior_index(site_dir)
     )
+    cards = _drop_omitted(cards, load_omitted())
     cards = _carry_first_seen(cards, prior_rows, now)
     cards = _apply_disclosure(cards, ledger or {}, now, allow_publish=not republish)
+    cards = _withhold_names(cards, ledger or {})
 
     index_json = site_dir / "data" / "index.json"
     index_json.write_text(
@@ -748,7 +843,7 @@ def write_site(
         (site_dir / "server" / f"{c.slug}.html").write_text(
             _TEMPLATE_CARD.format(
                 name=html.escape(c.name),
-                repo_url=html.escape(c.repo_url),
+                repo_line=_repo_line(c),
                 grade=c.grade,
                 grade_letter=c.grade,
                 score=c.score,
