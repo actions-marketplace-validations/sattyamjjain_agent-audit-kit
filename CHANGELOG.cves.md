@@ -20,6 +20,71 @@ while any such issue is open.
 > issue. The per-CVE latency figures in the tables are **measurements recorded at
 > the time**, kept as dated facts, not a standing promise.
 
+## 2027-01-02 (unreleased): 11 records, 10 filed as #1797 to #1806, 1 new pin, 8 left to the advisory feed, 2 out of scope
+
+VulnCheck and VulDB published three of these on 1 January. The other eight are advisories that Vercel and the
+Model Context Protocol project published on their own repositories on 1 and 2 January, none with a CVE id. NVD's
+records are saved, unedited, under tests/fixtures/nvd_cna, and the repositories' advisories, trimmed, under
+tests/fixtures/repo_advisories. Each claim is measured in tests/test_cve_batch_2027_01_02.py, which also runs the
+watcher offline on them: with this section it files none. CISA's catalogue of exploited flaws, version 2026.12.31,
+lists none of them. No floor moves.
+
+### CVE-2026-163791 (#1805): a new pin
+
+**mcp-sqlalchemy, PyPI `mcp-sqlalchemy`, from 0.2.0 below 0.2.5.** Its read-only mode looked only at the first word
+of a query, so a `WITH` query that ends in an UPDATE changed data. It gets AAK-MCP-SQLALCHEMY-CVE-2026-163791-001
+(MEDIUM). The project's own advisory for the flaw is GHSA-pfcq-rhxq-69q5, which scores it 6.5 where the record says
+4.3; both are MEDIUM. Read in PyPI's wheels: 0.2.1, 0.2.3 and 0.2.4, all yanked, run the query on an ordinary
+connection, and 0.2.5 runs it on one where the database refuses writes. 0.2.0 is a tag with the same check and was
+never on PyPI. NVD's record names the repository and not the package, so the feed does not report it.
+
+### Five advisories of 1 January for npm `eve` (#1798 to #1801 and #1804): left to the advisory feed
+
+**Take `eve` 1.34.0 or later.** GHSA-m5mm-pvjp-746j (CRITICAL) runs an attacker's code in the server of releases from
+0.11.9 below 1.11.0. Vercel's condition: "Exploitation requires the application to accept unauthorized workflow
+deliveries." It says it found no malicious exploitation on Vercel deployments. GHSA-m5vp-q3xq-jp2r (HIGH) lets a caller
+with no credential start workflows. The three MEDIUM ones are a GitHub checkout that hands the sandbox the whole
+installation's access, arguments of the `git__gh` tool that run commands inside the sandbox, and adapter routes that
+forward outside `/eve/v1`. The bundled feed carries all five from its next refresh, through the vercel/eve row.
+`aak update` does not read a repository's advisories.
+
+### GHSA-hw5f-c6cc-f6q2 (#1802) and GHSA-c258-5chc-p923 (#1806): left to the advisory feed
+
+**MCP Inspector, npm `@modelcontextprotocol/inspector`: a malicious server can exhaust its memory.** 2.22.0 fixes both,
+and 1.0.11 fixes the first on the 1.x line. The first also names `@modelcontextprotocol/inspector-server`, which no row
+of the feed names, so that package is not reported.
+
+### GHSA-767g-jfjh-q6cm (not filed): left to the advisory feed
+
+**PyPI `mcp-server-git` up to 2026.12.25 can return a remote's credential in an error.** It follows the server's
+advisory of 25 December and is fixed in 2027.1.1. The project rates it low and gives no score. The server's pin has
+another flaw's floor.
+
+### CVE-2026-163973 (#1797) and CVE-2026-163793 (#1803): out of scope
+
+**Data-Analysis-Agent below 1.7.2 let anyone who can reach it start an MCP STDIO server.** People install it from a
+Windows or macOS installer or a git clone, so nothing AAK reads states its version. The record names only the GitHub
+repository, and PyPI's `data-analysis-agent` is another project. A package, or an image with version tags, would reopen
+it.
+
+**mcp-network-tool's host check lets a request reach internal addresses.** The record names one commit and no fix. The
+repository has no tag and no release, and the name in its pyproject.toml, `mcp-network-tools`, is not on PyPI. A release
+or a package would reopen it.
+
+| CVE | CVSS | Package | What changed | Issue |
+|---|---|---|---|---|
+| CVE-2026-163791 | 4.3 | `mcp-sqlalchemy` (PyPI) | **New pin** `AAK-MCP-SQLALCHEMY-CVE-2026-163791-001` (MEDIUM): from 0.2.0 below 0.2.5, read in the wheels. | #1805 |
+| GHSA-m5mm-pvjp-746j | 9.8 | `eve` (npm) | **Advisory feed**: AAK-KNOWN-VULN-001 at CRITICAL from 0.11.9 below 1.11.0, measured. No pin. | #1798 |
+| GHSA-m5vp-q3xq-jp2r | 7.5 | `eve` (npm) | **Advisory feed**: AAK-KNOWN-VULN-001 at HIGH from 0.11.9 below 1.34.0, measured. No pin. | #1799 |
+| GHSA-p6jp-67cr-m7rg | 6.8 | `eve` (npm) | **Advisory feed**: AAK-KNOWN-VULN-001 at MEDIUM from 0.11.0 below 1.34.0, measured. No pin. | #1800 |
+| GHSA-7pxx-66m4-vx7f | 6.8 | `eve` (npm) | **Advisory feed**: AAK-KNOWN-VULN-001 at MEDIUM from 0.66.0 below 1.34.0, measured. No pin. | #1801 |
+| GHSA-gcff-c5fw-v576 | 5.3 | `eve` (npm) | **Advisory feed**: AAK-KNOWN-VULN-001 at MEDIUM from 0.11.0 below 1.34.0, measured. No pin. | #1804 |
+| GHSA-hw5f-c6cc-f6q2 | 6.5 | `@modelcontextprotocol/inspector` (npm) | **Advisory feed**: AAK-KNOWN-VULN-001 at MEDIUM up to 1.0.10 and from 2.0.0 up to 2.21.0, measured. No pin. | #1802 |
+| GHSA-c258-5chc-p923 | 4.3 | `@modelcontextprotocol/inspector` (npm) | **Advisory feed**: AAK-KNOWN-VULN-001 at MEDIUM from 2.2.0 up to 2.21.0, measured. No pin. | #1806 |
+| GHSA-767g-jfjh-q6cm | n/a | `mcp-server-git` (PyPI) | **Advisory feed**: AAK-KNOWN-VULN-001 at LOW, the project's rating, up to 2026.12.25, measured. No pin. | not filed |
+| CVE-2026-163973 | 9.8 | Data-Analysis-Agent (Zafer-Liu/Data-Analysis-Agent) | **Out of scope**: installed from an installer or a git clone, and the record names no package. No pin. | #1797 |
+| CVE-2026-163793 | 5.3 | mcp-network-tool (kerbart/mcp-network-tool) | **Out of scope**: one commit, with no release, package or fix. No pin. | #1803 |
+
 ## 2027-01-01 (unreleased): 16 records, 7 filed as #1782 to #1785 and #1787 to #1789, 1 new pin, 1 joins a rule, 10 left to the advisory feed, 2 out of scope, 1 not reported, 1 deferred
 
 VulnCheck, VulDB and GAdvisory published eight of these between 30 December and 1 January. The other eight

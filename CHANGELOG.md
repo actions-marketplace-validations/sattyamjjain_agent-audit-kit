@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- AAK-MCP-SQLALCHEMY-CVE-2026-163791-001 (MEDIUM) reports PyPI `mcp-sqlalchemy` from 0.2.0 below 0.2.5, where a crafted query gets past the read-only check.
 - AAK-MCP-STARROCKS-CVE-2026-163493-001 (HIGH) reports PyPI `mcp-server-starrocks` from 0.1.2 below 0.5.0. Its chart tool ran the caller's expression through `eval()`, so a prompt injection could run commands as the server's user.
 - A Kiro quickstart page (`docs/quickstart/kiro.md`) lists the project files a scan reads and how `aak integrate kiro` puts AAK into a project (#1502).
 

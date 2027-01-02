@@ -499,6 +499,7 @@ _AICM_TAGS: dict[str, list[str]] = {
     "AAK-MCP-MCPORTER-CVE-2026-159434-001": ["IAM-01", "AIS-08", "STA-08"],
     "AAK-MCP-CCGLASS-CVE-2026-160871-001": ["IAM-05", "DSP-17", "STA-08"],
     "AAK-MCP-STARROCKS-CVE-2026-163493-001": ["AIS-08", "STA-08"],
+    "AAK-MCP-SQLALCHEMY-CVE-2026-163791-001": ["AIS-07", "STA-08"],
     "AAK-MCP-PULUMI-CVE-2026-82515-001": ["IAM-01", "AIS-08", "STA-08"],
     "AAK-MCP-AGENTINFRA-CVE-2026-81735-001": ["IAM-01", "AIS-08", "STA-08"],
     "AAK-MCP-MAGPIE-CVE-2026-162057-001": ["IAM-05", "STA-08"],
@@ -37256,6 +37257,46 @@ _r(
         "version, not whether the client blocks the tool. NVD's record names the package, so "
         "after `aak update` the advisory feed reports it too, 0.1.0 included; on a line this rule "
         "reports, that finding stands down for this rule's. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 "
+        "levels deep in package.json, a TOML manifest or an MCP config (an MCP server more "
+        "than 62) is still judged, and reported without a line; a lockfile entry keeps its "
+        "line at any depth."
+    ),
+)
+
+
+_r(
+    "AAK-MCP-SQLALCHEMY-CVE-2026-163791-001",
+    "mcp-sqlalchemy from 0.2.0 below 0.2.5: a query that starts with a read-only word can change data in read-only mode",
+    "mcp-sqlalchemy (PyPI, woonstadrotterdam/mcp-sqlalchemy) lets an agent query SQLite, "
+    "PostgreSQL and MySQL. Read-only mode is on by default, and its check, "
+    "`_is_read_only_query`, looked only at the word a query starts with. A client or a "
+    "prompt-injected agent could change data with a `WITH` query that ends in an UPDATE "
+    "(CVE-2026-163791, CVSS 3.1 4.3, VulDB). The project's own advisory scores it 6.5 and "
+    "says that, with a privileged database account, a query could also run a command on the "
+    "PostgreSQL server or write a file on the MySQL server. Read in PyPI's wheels: 0.2.1, "
+    "0.2.3 and 0.2.4 run the query on an ordinary connection after that check, and 0.2.5 "
+    "runs it on a connection where the database refuses writes.",
+    Severity.MEDIUM,
+    Category.SUPPLY_CHAIN,
+    "Upgrade `mcp-sqlalchemy` to 0.2.5 and pin it. The project says 0.2.5 is its last planned "
+    "release, so plan to move to a maintained server. Either way, connect it with a database "
+    "account that has no write, administrator or file permissions.",
+    sarif_name="McpSqlalchemyReadOnlyBypass",
+    cve_references=["CVE-2026-163791"],
+    incident_references=["GHSA-pfcq-rhxq-69q5"],
+    owasp_mcp_references=["MCP02:2025", "MCP05:2025", "MCP04:2025"],
+    owasp_agentic_references=["ASI02", "ASI04"],
+    adversa_references=["ADV-INJECT-07"],
+    limitations=(
+        "Reports PyPI `mcp-sqlalchemy` from 0.2.0 below 0.2.5 where a version is stated: a "
+        "requirements*.txt entry at any depth, a pyproject.toml, Pipfile or lockfile entry at the "
+        "project root, or a `uvx` launch in the MCP configs AAK-SUPPLY-001 reads or "
+        "claude_desktop_config.json, a range that admits an affected version included. `latest` "
+        "was 0.2.5 on 2027-01-02, fixed, so a reference that states no version is not reported. "
+        "That covers the project's own example, `uvx mcp-sqlalchemy[postgresql]`. It reads the "
+        "version, not what the database account may do or whether read-only mode is on. NVD's "
+        "record names the repository and not the package, so the advisory feed does not report "
+        "it. A file over 2 MB, or a lockfile over 32 MiB, is not read. A declaration nested more than 64 "
         "levels deep in package.json, a TOML manifest or an MCP config (an MCP server more "
         "than 62) is still judged, and reported without a line; a lockfile entry keeps its "
         "line at any depth."

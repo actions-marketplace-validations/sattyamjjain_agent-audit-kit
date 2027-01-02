@@ -1,8 +1,8 @@
 {
   "schema_version": "1",
-  "last_updated": "2027-01-01T12:36:24Z",
+  "last_updated": "2027-01-02T14:05:55Z",
   "aak_version": "0.7.19",
-  "rule_count": 878,
+  "rule_count": 879,
   "coverage": [
     {
       "asi_id": "ASI01",
@@ -290,7 +290,7 @@
     {
       "asi_id": "ASI02",
       "title": "Tool Misuse and Exploitation",
-      "rule_density": 246,
+      "rule_density": 247,
       "detection": [
         {
           "mode": "static",
@@ -2059,6 +2059,17 @@
           "aicm_references": [
             "AIS-09",
             "BCR-01",
+            "STA-08"
+          ]
+        },
+        {
+          "id": "AAK-MCP-SQLALCHEMY-CVE-2026-163791-001",
+          "severity": "medium",
+          "cve_references": [
+            "CVE-2026-163791"
+          ],
+          "aicm_references": [
+            "AIS-07",
             "STA-08"
           ]
         },
@@ -6167,7 +6178,7 @@
     {
       "asi_id": "ASI04",
       "title": "Agentic Supply Chain Vulnerabilities",
-      "rule_density": 524,
+      "rule_density": 525,
       "detection": [
         {
           "mode": "static",
@@ -10880,6 +10891,17 @@
             "AIS-07",
             "AIS-09",
             "IAM-02",
+            "STA-08"
+          ]
+        },
+        {
+          "id": "AAK-MCP-SQLALCHEMY-CVE-2026-163791-001",
+          "severity": "medium",
+          "cve_references": [
+            "CVE-2026-163791"
+          ],
+          "aicm_references": [
+            "AIS-07",
             "STA-08"
           ]
         },

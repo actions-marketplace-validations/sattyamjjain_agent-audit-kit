@@ -4712,6 +4712,15 @@ _PINS: tuple[_Pin, ...] = (
     _Pin("AAK-MCP-STARROCKS-CVE-2026-163493-001", "mcp-server-starrocks", ("mcp-server-starrocks",),
          (0, 5, 0), introduced=(0, 1, 2), fix_label="0.5.0 (affected from 0.1.2)",
          requires_version=True, ecosystem="py"),
+    # --- 2027-01-02: mcp-sqlalchemy ---
+    # mcp-sqlalchemy (PyPI, woonstadrotterdam): read-only mode judged a query by its first word,
+    # so `WITH ... UPDATE` wrote to the database (CVE-2026-163791, CVSS 3.1 4.3, VulDB; the
+    # project's GHSA-pfcq-rhxq-69q5 says 6.5: 0.2.0 below 0.2.5). Read in PyPI's four wheels:
+    # 0.2.1, 0.2.3 and 0.2.4 (all yanked) run the query on an ordinary connection, 0.2.5
+    # (2026-12-30) on `_read_only_connection()`. 0.2.0 is a tag only, with the same check.
+    _Pin("AAK-MCP-SQLALCHEMY-CVE-2026-163791-001", "mcp-sqlalchemy", ("mcp-sqlalchemy",),
+         (0, 2, 5), introduced=(0, 2, 0), fix_label="0.2.5 (affected from 0.2.0)",
+         requires_version=True, ecosystem="py"),
     # --- 2026-12-30: Pulumi's and agent-infra's MCP servers (CHANGELOG.cves.md, 30 December) ---
     # Pulumi MCP Server (npm `@pulumi/mcp-server`): in HTTP mode it listens on every interface
     # and opens a session for anyone, and its registry tools hand the caller's provider to
