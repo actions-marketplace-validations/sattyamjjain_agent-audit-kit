@@ -91,6 +91,32 @@ def test_an_env_var_this_file_sets_from_anything_else_is_not(tmp_path: Path, lab
     assert not _fires(tmp_path, writer + _LAUNCH), label
 
 
+@pytest.mark.parametrize(
+    ("label", "body"),
+    [
+        ("get_json-direct", "    return StdioServerParameters(command=request.get_json()['cmd'], args=[])\n"),
+        ("get_json-local", "    d = request.get_json()\n"
+                           "    return StdioServerParameters(command=d['command'], args=d['args'])\n"),
+        ("get_json-or-empty", "    d = request.get_json() or {}\n"
+                              "    return StdioServerParameters(command=d['command'], args=d['args'])\n"),
+        ("get_json-force", "    d = request.get_json(force=True)\n"
+                           "    return StdioServerParameters(command=d['command'], args=d['args'])\n"),
+        ("get_data-direct", "    return StdioServerParameters(command=request.get_data(as_text=True), args=[])\n"),
+        ("get_data-local", "    cmd = request.get_data(as_text=True)\n"
+                           "    return StdioServerParameters(command=cmd, args=[])\n"),
+    ],
+)
+def test_flask_body_methods_are_request_input(tmp_path: Path, label: str, body: str) -> None:
+    """`request.get_json()` and `request.get_data()` read the same body as
+    `request.json` and `request.data`."""
+    assert _fires(tmp_path, "def route():\n" + body), label
+
+
+def test_a_constant_command_beside_get_json_passes(tmp_path: Path) -> None:
+    assert not _fires(tmp_path, "def route():\n    d = request.get_json()\n    log(d)\n"
+                                "    return StdioServerParameters(command='/usr/bin/server', args=[])\n")
+
+
 def test_constant_command_passes(tmp_path: Path) -> None:
     (tmp_path / "ok.py").write_text(
         "from mcp.client.stdio import StdioServerParameters\n"

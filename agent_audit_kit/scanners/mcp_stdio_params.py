@@ -69,7 +69,7 @@ from ._helpers import (
 
 
 _PY_NETWORK_SOURCES = r"""
-        \brequest\.(?:json|form|args|data|values|headers|files)\b
+        \brequest\.(?:json|form|args|data|values|headers|files|get_json|get_data)\b
       | \bflask\.request\.\w+\b
       | \bfastapi\.Request\.\w+
       | \bstarlette\.requests\.Request\.\w+

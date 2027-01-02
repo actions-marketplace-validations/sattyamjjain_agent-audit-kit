@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- AAK-MCP-STDIO-CMD-INJ-001 reads Flask's `request.get_json()` and `request.get_data()` as request input. A route that kept the JSON body in a variable and built `StdioServerParameters` from it got no finding.
 - `aak update` and the CVE watcher try an NVD page again after HTTP 524, a timeout at the proxy in front of NVD, which used to end the read at once.
 - `tests/test_quickstarts.py` fails when a client quickstart page is missing from either page that names every quickstart: the start page's "By assistant" list and the sentence in `docs/for/developers.md`. A new quickstart page had been added to the nav, the start page and `CLIENT_PAGES` while the developers page still named the older clients only.
 - The README states the measured precision on real public configs, 36 of 74 findings right (48.6%), and its benchmark badge no longer says "0 false" where there was no finding to judge.
